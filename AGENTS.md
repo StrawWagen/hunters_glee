@@ -7,6 +7,7 @@ README.md documents the extension points, read the matching section before diggi
 - Status effects: "Status Effects".
 - Round flow: "Round States".
 - Where things live: "Project Structure".
+- New entities and SWEPs: "Project Structure" also lists the bases to inherit from.
 
 HARD RULE: before starting anything that does HUD and menu drawing. make sure your plans leverage the style system, lua/glee_hud/. No hardcoded colors, fonts or sounds. See THE_SLOP_HOLE.md, "HUD and menus".
 

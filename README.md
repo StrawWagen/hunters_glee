@@ -21,14 +21,14 @@ Spawn. Buy. Escape? or Die.
 hunters_glee/
 ├── gamemodes/hunters_glee/
 │   ├── gamemode/                      # Core gamemode logic
-│   │   ├── init.lua / cl_init.lua     # Entry points, include the sv_ / cl_ modules in order
+│   │   ├── init.lua / cl_init.lua     # Entry points, includes the sv_ / cl_ modules in order
 │   │   ├── shared.lua                 # Round states, includes the sh_ modules
-│   │   ├── lib/                       # Generic helpers used everywhere
-│   │   ├── player_class/              # The player class and its taunts
+│   │   ├── lib/                       # Generic helpers used by gamemode logic
+│   │   ├── player_class/              # The base player class and its taunts
 │   │   └── modules/                   # One folder (or file) per concern
 │   │       ├── shop/                  # Shop GUI, purchasing, categories, cooldowns
 │   │       ├── shopitems/             # Loads and verifies lua/glee_shopitems, shopHelpers
-│   │       ├── spawnset/              # Spawnset loading, voting, bosses, !rtm
+│   │       ├── spawnset/              # Spawnset(misery) loading, voting, bosses, !rtm
 │   │       ├── proceduralspawner/     # Crates, beartraps, flares, vehicles, etc
 │   │       ├── statuseffects/         # The status effect system
 │   │       ├── banking/               # Bank and envoy
@@ -46,16 +46,21 @@ hunters_glee/
 ├── lua/
 │   ├── glee_shopitems/                # Shop item definitions (auto-loaded)
 │   ├── glee_sethelpers/               # Addon-defined spawnset helpers (auto-loaded)
+│   ├── glee_spawnsetroles/            # Custom player loadouts for spawnsets (auto-loaded)
 │   ├── glee_spawnsets/                # Enemy spawnset(misery) definitions (auto-loaded)
 │   ├── glee_music/                    # Music track definitions (auto-loaded)
 │   ├── glee_hud/                      # HUD drawing, fonts, and the swappable HUD styles
 │   ├── glee_actions/                  # For when players need to choose between an entity's actions
-│   ├── glee_carrying/                 # Carrying big entities as weapons, and the use wheel
+│   ├── glee_carrying/                 # Carrying big entities as weapons
 │   ├── glee_wearing/                  # Wearables, goggles and the like, one SWEP and hooks each
 │   ├── glee_turrets/                  # The shop's turrets: names, ammo, recharging
 │   ├── autorun/                       # Loaded by gmod itself, so it runs outside the gamemode too
 │   ├── entities/                      # Custom entities
+│   │   ├── screamer_crate/            # Base for everything ghosts can place
+│   │   └── dynamic_resupply_fake/     # Base for loot that rolls into a random item
 │   ├── weapons/                       # Custom weapons
+│   │   ├── glee_backpackable_base.lua # SWEP base for carrying big things, see glee_carrying/
+│   │   └── glee_wearable_base.lua     # SWEP base for wearables, see glee_wearing/
 │   ├── vgui/                          # Custom panels
 │   └── effects/                       # Visual effects
 ├── materials/                         # Textures and UI assets
@@ -64,6 +69,9 @@ hunters_glee/
 ├── resource/                          # Fonts, sent to clients automatically
 └── sound/                             # Audio files
 ```
+
+Making something new? Start from the base it belongs under, not from `base_anim`.
+Nextbots build on the terminator addon's `terminator_nextbot`, see [Making Your Own Bot](../terminator-hunter/README.md#making-your-own-bot).
 
 ---
 

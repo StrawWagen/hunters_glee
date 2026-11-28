@@ -568,6 +568,14 @@ function GM:GetHeartAttackThreshold( ply )
 
 end
 
+-- pushes them along towards a heart attack, as racing beats would, see the beat hook below
+-- DoHeartAttackThink takes it from there, it fades back out unless it's pushed past the point of no return
+function GM:GiveHeartAttackScore( ply, amount )
+    local threshold = self:GetHeartAttackThreshold( ply )
+    setHeartAttackScore( ply, ( ply.glee_HeartAttackScore or 0 ) + amount, threshold )
+
+end
+
 hook.Add( "huntersglee_heartbeat_beat", "glee_heartattack_think", function( ply, BPM )
     local threshold = GAMEMODE:GetHeartAttackThreshold( ply )
     if BPM > threshold then -- above thresh, add

@@ -18,7 +18,7 @@ Questions only the maintainer can answer, like whether an idea fits, are what th
 
 ## Investigate before you build
 
-- **Check whether it already exists.** Glee is big, and the thing you're about to write is often already here.
+- **Check whether it already exists.** Glee is big, and the scaffolding you're about to write is often already here.
   Grep for it before designing anything.
 - **Build it the way Glee already builds that kind of thing.** If something similar exists, make sure you don't miss the lessons of the past.
   Each choice in it was likely made for a reason, so learn the reason, not just the shape.
