@@ -36,7 +36,7 @@ function gunship.LiftedPos( groundPos )
 
 end
 
-function gunship.CanSpawnOnMap()
+local function hasEnoughSky()
     if not GAMEMODE:MapHasEFlags( GAMEMODE.NavEFlags.UNDER_SKY ) then return false end
 
     -- plenty of open ground, an outdoor map
@@ -53,6 +53,27 @@ function gunship.CanSpawnOnMap()
     if shadedSurfaceArea <= 0 then return false end
 
     return deepUnderSkySurfaceArea / shadedSurfaceArea >= minDeepUnderSkyShare
+
+end
+
+-- the spawner only tries under-sky areas, the gunship's preferredEFlags are firm
+local function anyAreaPassesFilter()
+    local underSky = GAMEMODE.NavEFlags.UNDER_SKY
+    for _, area in ipairs( navmesh.GetAllNavAreas() ) do
+        if not GAMEMODE:HasAllExtraFlags( area, underSky ) then continue end
+        if gunship.AreaFilter( nil, area ) then return true end
+
+    end
+    return false
+
+end
+
+function gunship.CanSpawnOnMap()
+    if not hasEnoughSky() then return false end
+
+    -- plenty of sky can still be too low, or too cramped, for AreaFilter to pass anywhere
+    -- then every gunship would be dropped from its wave, and the misery spawns nothing
+    return anyAreaPassesFilter()
 
 end
 
