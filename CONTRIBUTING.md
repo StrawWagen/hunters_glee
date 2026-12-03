@@ -45,3 +45,11 @@ A few things specific to Glee:
 - [ ] `glualint lint` is relatively clean on the files you touched
 - [ ] `send.txt` updated for new client files
 - [ ] README updated if you changed an extension point
+
+Adding models, textures, sounds, or any other assets?
+[Assets](DESIGN_GUIDELINES.md#assets) has the why, and tips for making them smaller.
+
+- [ ] Credited whoever ported it, the original author or game, and anyone who made custom parts
+- [ ] New files are properly moved to a /glee folder, icons aside
+- [ ] Only the files it needs, ideally under 5 MB
+- [ ] Works with the original addon uninstalled

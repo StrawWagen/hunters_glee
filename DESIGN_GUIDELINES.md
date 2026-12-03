@@ -137,58 +137,56 @@ High contrast mode and switching styles on death come along for free.
 
 A hardcoded `Color()` or font opts out of all of that, and becomes one more thing to hunt down next time the look changes.
 
-### Models and materials
+### Assets
 
-New models go under `models/glee/`, and their materials under `materials/models/glee/`.
+Models, textures, sounds, particles, icons, this goes for all of them.
 
-Overriding base game models, or another addon's, is best avoided.
-Keeping everything under `glee/` means we rarely conflict with other addons.
+**Credit everyone.**
+Whoever ported it to Garry's Mod, then the original author, or the game it came from.
+Anyone who made custom parts for Glee gets credited too.
+It goes at the top of the Lua file that uses it, [termhunt_annabelle.lua](lua/weapons/termhunt_annabelle.lua) is a good example.
 
-It's easy to assume you can just move a model's materials to a new folder.
-You can't, a model finds its materials through a path hardcoded inside the `.mdl` file, its [$cdmaterials](https://developer.valvesoftware.com/wiki/$cdmaterials).
-Moving them means editing that path in the file itself,
-or decompiling and recompiling the model with [Crowbar](https://developer.valvesoftware.com/wiki/Crowbar).
+**Keep it in a glee folder.**
+That's `models/glee/`, `materials/models/glee/`, `sound/hunters_glee/` and `particles/glee/`.
+It means we rarely conflict with other addons.
+Icons are named after their class instead, see [Icons](README.md#icons).
+Overriding the base game's files, or another addon's, is best avoided.
 
-### File size
+Models remember where their materials are, so moving the files isn't enough.
+Recompile the model with [Crowbar](https://developer.valvesoftware.com/wiki/Crowbar), pointed at the new folder.
 
+**Only bring what it needs.**
 Every player downloads all of Glee, so every megabyte counts.
-A small change or a single weapon shouldn't bring a mountain of models, materials and textures with it.
-Around 1 to 5 MB per weapon is ideal.
-
-Find the cheapest fix for the asset in front of you.
-Shrink it in the format it's already in, and don't convert it to another format just to make it smaller.
-
-The biggest win is almost always lowering resolution.
-A 4k texture is never needed in a game this old.
-1024 is a ceiling for a viewmodel, like the AR3's, not a target.
-Things seen from across a room, or only as a world model, can go much lower.
-
-**Textures**
-- Lower the resolution first, ideally keeping a power of two.
-- A `.vtf` that's already DXT1 or DXT5 at a sensible size is done, leave it.
-- If one needs shrinking, [VTFEdit](https://nemstools.github.io/pages/VTFLib-Download.html) resizes it and the `.vmt` stays the same.
-- Uncompressed `BGRA8888` is the thing to avoid, DXT1 is fine, or DXT5 if it has alpha.
-  Normal maps are the exception, DXT can smear them, so check those in game.
-
-**PNGs**
-- Resize and compress them as PNGs.
-  They don't need to become a `.vtf` and `.vmt` to get smaller.
-- Icons have their own process, from reusing one to a transparent cut-out, including the size to save them at.
-  The README is the ground truth, [How much icon does it need?](README.md#how-much-icon-does-it-need) and [Making an icon](README.md#making-an-icon).
-
-**Sounds**
-- Compressing them is fine, `.ogg` or `.mp3` instead of `.wav`.
-- Source only accepts specific bitrates, so a file in the wrong one won't play right.
-  Test every converted sound in game.
-- Seamless loops may need to stay `.wav`.
-
-**Models**
-- Don't try to compress them, it's not worth the pain.
-  Keep the size down by finding and using ones from authors who understand model optimisation.
-  (AND ALWAYS GIVE CREDIT!!!!)
+Around 1 to 5 MB is ideal, for everything you're adding.
+Ported addons often come with files nothing uses, leave those behind.
 
 Big additions can still be worth it, the music update was.
+Custom work made for Glee gets more room too.
 They just need to earn their size.
+
+**Test it without the original addon.**
+While it's installed, the game can quietly load missing files from it.
+It'll look fine to you, and broken to everyone else.
+
+#### Making assets smaller
+
+Find the cheapest fix for the asset in front of you.
+Shrink it in the format it's already in, and don't convert it just to make it smaller.
+Lowering the resolution is almost always the biggest win.
+
+- **Textures:** A 4k texture is never needed in a game this old.
+  1024 is a ceiling for a viewmodel, like the AR3's, not a target.
+  Things seen from across a room can go much lower.
+  [VTFEdit](https://nemstools.github.io/pages/VTFLib-Download.html) resizes a `.vtf`, keep it a power of two.
+  Save as DXT1, or DXT5 if it has alpha, not uncompressed `BGRA8888`.
+  DXT can smear normal maps, so check those in game.
+  One that's already DXT at a sensible size is done, leave it.
+- **PNGs:** Resize and compress them, they don't need to become a `.vtf`.
+  Icons have their own process, see [Making an icon](README.md#making-an-icon).
+- **Sounds:** The exception, `.ogg` or `.mp3` instead of `.wav` is fine, but seamless loops may need to stay `.wav`.
+  Source only plays certain bitrates, so test every converted sound in game.
+- **Models:** Don't try to compress them, it's not worth the pain.
+  Pick ones from authors who understand model optimisation.
 
 ### New enemies
 

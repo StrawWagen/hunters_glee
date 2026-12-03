@@ -376,10 +376,23 @@ The ones to copy:
 
 ---
 
-## Moving a model's materials under glee/
+## Assets
 
-New materials belong under `materials/models/glee/`, see DESIGN_GUIDELINES.md, "Models and materials".
-Moving the files there isn't enough, two kinds of file point at the old folder.
+The rules are in DESIGN_GUIDELINES.md, "Assets".
+
+- **Never guess a credit.** Ask your contributor who ported it, and what it's originally from.
+  Lay it out like the top of [termhunt_annabelle.lua](lua/weapons/termhunt_annabelle.lua), a link to the port, then who made what.
+- **Use the same folder name everywhere.** `models/glee/nvg/`, `materials/models/glee/nvg/`, `sound/hunters_glee/nvg/`.
+- **Don't copy older paths.** Plenty of assets predate the glee folders, leave them where they are.
+- **Music goes in a folder named after its artist.** `sound/hunters_glee/music/VACANT/`, the folder is the credit when a track doesn't set `author`.
+- **Look for files nothing uses.** Grep for each new texture's path, in the `.vmt` files and the Lua.
+  Gloss maps and `_old` copies are the usual leftovers.
+- **Asked to add an asset rule? Make it fit every kind of asset.**
+  If it only makes sense for one kind, it's a tip, and goes in "Making assets smaller" or here.
+
+### Moving a model's materials
+
+Moving the files isn't enough, two kinds of file point at the old folder.
 
 The recommended way is to have your contributor decompile and recompile the model with [Crowbar](https://developer.valvesoftware.com/wiki/Crowbar), pointing it at the new folder.
 Editing the files directly, below, is an optional, experimental alternative.
@@ -402,7 +415,8 @@ If it doesn't fit, pick a shorter folder name, or fall back to Crowbar.
 Repoint the ones you moved.
 Some point at textures from the base game, or elsewhere, leave those be.
 
-Then load the model in game.
+Then delete the old copies of what you moved, and load the model in game.
+While they're still there, a half finished move looks fine.
 A purple and black checkerboard means something is still pointing at the old folder.
 
 ---
