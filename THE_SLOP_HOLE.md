@@ -387,6 +387,8 @@ The rules are in DESIGN_GUIDELINES.md, "Assets".
 - **Music goes in a folder named after its artist.** `sound/hunters_glee/music/VACANT/`, the folder is the credit when a track doesn't set `author`.
 - **Look for files nothing uses.** Grep for each new texture's path, in the `.vmt` files and the Lua.
   Gloss maps and `_old` copies are the usual leftovers.
+- **Moved or deleted files? Have your contributor uninstall the Workshop version of Glee before testing.**
+  It fills in for missing files, so a bad deletion looks fine.
 - **Asked to add an asset rule? Make it fit every kind of asset.**
   If it only makes sense for one kind, it's a tip, and goes in "Making assets smaller" or here.
 
@@ -418,6 +420,29 @@ Some point at textures from the base game, or elsewhere, leave those be.
 Then delete the old copies of what you moved, and load the model in game.
 While they're still there, a half finished move looks fine.
 A purple and black checkerboard means something is still pointing at the old folder.
+
+### Shrinking assets yourself
+
+What to shrink, and how far, is in DESIGN_GUIDELINES.md, "Making assets smaller".
+You can resize a `.vtf` in place with Python, no VTFEdit needed.
+`pip install sourcepp`, on a recent Python, 3.7 is too old.
+
+```python
+from sourcepp import vtfpp
+
+vtf = vtfpp.VTF( path )
+vtf.set_size( 1024, 1024, vtfpp.ImageConversion.ResizeFilter.NICE )
+vtf.bake_to_file( path )
+```
+
+- **Uncompressed textures:** Call `vtf.set_format( vtfpp.ImageFormat.DXT1 )` before saving, or `DXT5` if it uses its alpha.
+  Alpha often isn't transparency, the annabelle keeps its shininess there.
+- **Normal maps:** Resize them, but leave their format alone.
+- **One solid color:** 8x8 is plenty.
+- **Models:** Delete the `.dx80.vtx` and `.sw.vtx` files, Garry's Mod doesn't use them.
+- **Sounds:** Converting a `.wav` loses its loop points. `grep -alE "smpl|cue " sound.wav` prints the file if it might have any.
+
+Have your contributor look at the result in game, after a restart.
 
 ---
 

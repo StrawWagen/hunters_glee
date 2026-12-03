@@ -164,9 +164,11 @@ Big additions can still be worth it, the music update was.
 Custom work made for Glee gets more room too.
 They just need to earn their size.
 
-**Test it without the original addon.**
-While it's installed, the game can quietly load missing files from it.
+**Test it on its own.**
+Other addons can quietly fill in for missing files, like the one you ported from, or the Workshop version of Glee.
 It'll look fine to you, and broken to everyone else.
+Uninstall them first, then check with `whereis materials/path/to/file.vtf` in console.
+It should only find your copy, or nothing if you deleted the file.
 
 #### Making assets smaller
 
