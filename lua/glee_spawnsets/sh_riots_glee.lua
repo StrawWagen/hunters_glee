@@ -49,10 +49,7 @@ function set:Activate()
     if CLIENT then return end
 
     setHelpers.setBaseRole( self, "swatGrunt" )
-
-    setHelpers.addRoleVariant( self, "medic" )
-    setHelpers.addRoleVariant( self, "tank" )
-    setHelpers.addRoleVariant( self, "sniper" )
+    setHelpers.addAllRoleVariants( self )
 
 end
 

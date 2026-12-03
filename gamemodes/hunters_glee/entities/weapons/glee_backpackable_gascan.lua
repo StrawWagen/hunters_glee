@@ -8,7 +8,7 @@ SWEP.Instructions = "Primary on a vehicle to fuel it. Reload to place it down."
 SWEP.Slot = 4
 
 if CLIENT then
-    language.Add( "glee_backpackable_gascan", SWEP.PrintName )
+    terminator_Extras.glee_CL_SetupSwep( SWEP, "glee_backpackable_gascan", "materials/entities/glee_backpackable_gascan.png" )
 
 end
 

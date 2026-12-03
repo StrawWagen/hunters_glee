@@ -6,10 +6,25 @@ Read [CONTRIBUTING.md](CONTRIBUTING.md) and [DESIGN_GUIDELINES.md](DESIGN_GUIDEL
 Most slop isn't bad code.
 It's confident code built on a guess, and changes nobody asked for.
 
-AI-written PRs get held to a higher bar.
-They tend to be bigger and less focused than ones a human wrote by hand, and every line costs review time.
-Keep the PR small, and about one thing.
+---
 
+## AI-written PRs
+
+What an agent writes is low effort by default.
+It has never played the game, so it can't know what the change is like to experience.
+Its first draft will happily build a complicated system, with no thought for how it fits with everything else, here or in other projects.
+
+A good AI-written PR has been tested to death, in game, by a person who doesn't trust the agent's output.
+Every draft gets challenged, the first, the second, the third, the fourth.
+These are the questions to challenge it with, learned cleaning up the night vision goggles:
+- What does this copy, and why was the original built that way?
+- Would a shared base be worth it, is there a next one coming?
+- Is the faithful version worth what it costs? What would play just as well, cheaper?
+- Has anyone designed how this looks and feels, or did it just come out that way?
+- What else does this touch, here and in other projects?
+- Does this elegantly solve an odd shape of logic in the project?
+
+Keep the PR small, and about one thing.
 Your contributor owns the PR, and should understand every line in it.
 Most questions are theirs to answer.
 Questions only the maintainer can answer, like whether an idea fits, are what the draft PR is for.
@@ -283,6 +298,53 @@ The engine's call still works, but skips something Glee relies on.
   See [sv_weapondropper.lua](gamemodes/hunters_glee/gamemode/modules/weapondropper/sv_weapondropper.lua).
 - **Stripping weapons:** `StripWeapons` runs `glee_PreStripWeapons` first.
   Hook that for anything that should leave the player's hands, instead of vanishing with them.
+
+---
+
+## Carryable entities
+
+```lua
+ENT.GleeActions = { glee_Carrying.PickUpAction }
+ENT.GleeUseWheelOnly = true
+```
+
+When pick up is an ent's only action, pressing use doesn't carry it.
+The engine's +use lifts it, then reload carries what's being lifted, see [IsLiftThenReload](lua/glee_carrying/sh_carrying.lua#L168).
+If the engine's +use never lifts it, reload has nothing to carry, and it can't be picked up at all.
+
+- **Pick it up in game before calling it done.** The coughing baby shipped like this, and nobody could pick it back up.
+- **Light? Lift it from `ENT:Use`.** Under the engine's 35 kg use limit, call `activator:PickupObject( self )` from `ENT:Use`, with `SetUseType( SIMPLE_USE )`.
+  Scripted entities don't get the engine's lift for free, without it pressing use lifts nothing.
+  Like [the small bomb](lua/entities/termhunt_bombsmall/shared.lua#L128) and [the coughing baby](lua/entities/glee_coughing_baby.lua).
+- **Too heavy to lift? Set `GleeUseWheelOnly`.** Pressing use then runs the pick up straight away.
+  Like [Maxwell](lua/entities/glee_maxwell_dancing/shared.lua) and [the heavy turret](lua/entities/glee_heavyturret/shared.lua).
+  Classes registered with `RegisterCarryable` pass it in `extras`, like [the shield](lua/weapons/glee_backpackable_shield.lua).
+
+### Scaled entities
+
+```lua
+function ENT:Initialize()
+    self:SetModel( model )
+    self:PhysicsInit( SOLID_VPHYSICS )
+    self:SetSolid( SOLID_VPHYSICS )
+    self:SetModelScale( 1.5, 0.000001 )
+
+    if not SERVER then return end
+    -- the rest
+end
+```
+
+A scripted entity with a model scale other than 1 can be invisible to the client's traces.
+Use finds its target with one, so pressing use on it does nothing, with no error.
+The coughing baby did this, its line went straight through to the world behind it.
+
+- **Initialize shared**, model, physics and scale on both sides, like [the shield](lua/entities/glee_shield/shared.lua#L142) and [the coughing baby](lua/entities/glee_coughing_baby.lua).
+- **A tiny deltaTime on SetModelScale**, the wiki says client traces break otherwise, see [Entity:SetModelScale](https://wiki.facepunch.com/gmod/Entity:SetModelScale).
+- **Check it from the client**, a `util.TraceLine` from your eyes in luapad should hit it, not what's behind it.
+
+Scripted entities don't get the engine's prop behaviour for free.
+- **Physics damage:** call `self:TakePhysicsDamage( dmgInfo )` from `ENT:OnTakeDamage`. Without it, shots and blasts hurt it but never push it.
+  Like [the flare](lua/entities/termhunt_flare/shared.lua#L187).
 
 ---
 

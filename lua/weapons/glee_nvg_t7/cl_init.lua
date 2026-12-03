@@ -320,11 +320,19 @@ local function feedGlow( motion, rts, now, stale )
     end
 end
 
+-- in HDR, drawing through a material multiplies by the tonemap scale
+-- the glow's drawn back into itself every feed, so a scale over 1 compounds to white
+-- and this picture's mostly black, so auto exposure pushes the scale up
+local tonemapNeutral = Vector( 1, 1, 1 )
+
 function SWEP:DrawGleeVision()
     local motion = self.Motion
     local w, h = ScrW(), ScrH()
     local rts = getTargets( w, h )
     local now = RealTime()
+
+    local tonemapScale = render.GetToneMappingScaleLinear()
+    render.SetToneMappingScaleLinear( tonemapNeutral )
 
     local stale = targetsFresh or now - lastDraw > staleAfter
     lastDraw = now
@@ -346,5 +354,7 @@ function SWEP:DrawGleeVision()
     render.DrawTextureToScreen( rts.shown.target )
 
     drawGrain( motion.grain, w, h )
+
+    render.SetToneMappingScaleLinear( tonemapScale )
 
 end

@@ -66,190 +66,25 @@ function GM:getNearestPosOnNav( pos, distance )
 
 end
 
-local ladderOffset = 800000
-
-local function AreaOrLadderGetID( areaOrLadder )
-    if not areaOrLadder then return end
-    if areaOrLadder.GetTop then
-        -- never seen a navmesh with 800k areas
-        return areaOrLadder:GetID() + ladderOffset
-
-    else
-        return areaOrLadder:GetID()
-
-    end
-end
-
-local function getNavAreaOrLadderById( areaOrLadderID )
-    local area = navmesh.GetNavAreaByID( areaOrLadderID )
-    if area then
-        return area
-
-    end
-    local ladder = navmesh.GetNavLadderByID( areaOrLadderID + -ladderOffset )
-    if ladder then
-        return ladder
-
-    end
-end
-
-local function AreaOrLadderGetCenter( areaOrLadder )
-    if not areaOrLadder then return end
-    if areaOrLadder.GetTop then
-        return ( areaOrLadder:GetTop() + areaOrLadder:GetBottom() ) / 2
-
-    else
-        return areaOrLadder:GetCenter()
-
-    end
-end
-
-local function AreaOrLadderGetAdjacentAreas( areaOrLadder )
-    local adjacents = {}
-    if not areaOrLadder then return adjacents end
-    if areaOrLadder.GetTop then -- is ladder
-        table.Add( adjacents, areaOrLadder:GetBottomArea() )
-        table.Add( adjacents, areaOrLadder:GetTopForwardArea() )
-        table.Add( adjacents, areaOrLadder:GetTopBehindArea() )
-        table.Add( adjacents, areaOrLadder:GetTopRightArea() )
-        table.Add( adjacents, areaOrLadder:GetTopLeftArea() )
-
-    else
-        adjacents = table.Add( areaOrLadder:GetAdjacentAreas(), areaOrLadder:GetLadders() )
-
-    end
-    return adjacents
-
-end
-
--- iterative function that finds connected area with the best score
--- areas with highest return from scorefunc are selected
--- areas that return 0 score from scorefunc are ignored
--- returns the best scoring area if it's further than dist or no other options exist
+-- glee's own start lookup, it checks ground and won't start on props
 function GM:findValidNavResult( data, start, radius, scoreFunc, noMoreOptionsMin )
-    local pos = nil
-    local res = nil
-    local cur = nil
+    local startArea
     if isvector( start ) then
-        pos = start
-        res = self:getNearestPosOnNav( pos )
-        cur = res.area
-
-    elseif start and start.IsValid and start:IsValid() then
-        pos = AreaOrLadderGetCenter( start )
-        cur = start
+        startArea = self:getNearestPosOnNav( start ).area
 
     end
-    if not cur or not cur:IsValid() then return nil, NULL, nil end
-    local curId = AreaOrLadderGetID( cur )
+    -- looked up at call time, the terminator entity code loads after the gamemode
+    return terminator_Extras.FindValidNavResult( {
+        data = data,
+        start = start,
+        radius = radius,
+        scoreFunc = scoreFunc,
+        noMoreOptionsMin = noMoreOptionsMin,
+        maxOperations = 300,
+        canUseLadders = true,
+        startArea = startArea,
 
-    noMoreOptionsMin = noMoreOptionsMin or 8
-
-    local opened = { [curId] = true }
-    local closed = {}
-    local openedSequential = {}
-    local closedSequential = {}
-    local distances = { [curId] = AreaOrLadderGetCenter( cur ):Distance( pos ) }
-    local scores = { [curId] = 1 }
-    local opCount = 0
-    local isLadder = {}
-
-    if cur.GetTop then
-        isLadder[curId] = true
-
-    end
-
-    while not table.IsEmpty( opened ) do
-        local bestScore = 0
-        local bestArea = nil
-
-        for _, currOpenedId in ipairs( openedSequential ) do
-            local myScore = scores[currOpenedId]
-
-            if isnumber( myScore ) and myScore > bestScore then
-                bestScore = myScore
-                bestArea = currOpenedId
-
-            end
-        end
-        if not bestArea then
-            _, bestArea = table.Random( opened )
-
-        end
-
-        opCount = opCount + 1
-
-        local areaId = bestArea
-        opened[areaId] = nil
-        closed[areaId] = true
-        -- table.removebyvalue fucking crashes the session
-        for key, value in ipairs( openedSequential ) do
-            if value == areaId then
-                table.remove( openedSequential, key )
-            end
-        end
-        table.insert( closedSequential, areaId )
-
-        local area = getNavAreaOrLadderById( areaId )
-        local myDist = distances[areaId]
-        local noMoreOptions = #openedSequential == 1 and #closedSequential >= noMoreOptionsMin
-
-        if noMoreOptions or opCount >= 300 then
-            local _,bestClosedAreaId = table.Random( closed )
-            local bestClosedScore = 0
-
-            for _, currClosedId in ipairs( closedSequential ) do
-                local currClosedScore = scores[currClosedId]
-
-                if isnumber( currClosedScore ) and currClosedScore > bestClosedScore and isLadder[currClosedId] ~= true then
-                    bestClosedScore = currClosedScore
-                    bestClosedAreaId = currClosedId
-
-                end
-            end
-            local bestClosedArea = navmesh.GetNavAreaByID( bestClosedAreaId )
-            return bestClosedArea:GetCenter(), bestClosedArea, nil
-
-        elseif myDist > radius and not area.GetTop then
-            return area:GetCenter(), area, true
-
-        end
-
-        local adjacents = AreaOrLadderGetAdjacentAreas( area )
-
-        for _, adjArea in ipairs( adjacents ) do
-            local adjID = AreaOrLadderGetID( adjArea )
-
-            if not closed[adjID] then
-
-                local theScore = 0
-                if area.GetTop or adjArea.GetTop then
-                    -- just let the algorithm pass through this
-                    theScore = scores[areaId]
-
-                else
-                    theScore = scoreFunc( data, area, adjArea )
-
-                end
-                if theScore <= 0 then continue end
-
-                local adjDist = AreaOrLadderGetCenter( area ):Distance( AreaOrLadderGetCenter( adjArea ) )
-                local distance = myDist + adjDist
-
-                distances[adjID] = distance
-                scores[adjID] = theScore
-                opened[adjID] = true
-
-                if adjArea.GetTop then
-                    isLadder[adjID] = true
-
-                end
-
-                table.insert( openedSequential, adjID )
-
-            end
-        end
-    end
+    } )
 end
 
 function GM:IsOverDisplacement( pos )
@@ -349,11 +184,22 @@ function GM:GetNearbyWalkableArea( playerReference, start, count, occupiedSpawnA
     scoreData.allowUnderwater = startArea:IsUnderwater()
     scoreData.traceOffset = spawnTraceOffset
     scoreData.occupiedSpawnAreas = occupiedSpawnAreas or {}
+    scoreData.behindClip = {} -- areas we only reached through a playerclip
 
     local scoreFunction = function( scoreData, area1, area2 )
+        local area2Id = area2:GetID()
+        local behindClip = scoreData.behindClip
 
-        if scoreData.occupiedSpawnAreas[area2:GetID()] then return 0 end
+        if scoreData.occupiedSpawnAreas[area2Id] then return 0 end
         if area2:IsUnderwater() and not canBeUnderwater then return 0 end
+
+        -- past a clip, everything stays last choice, or the search leaks into clipped off areas
+        -- ladders skip this func and copy the score, so clip -> ladder -> area loses the mark. probably won't ever happen
+        if behindClip[area1:GetID()] then
+            behindClip[area2Id] = true
+            return 1
+
+        end
 
         local area2Center = area2:GetCenter()
         local distanceTravelled = area2Center:DistToSqr( scoreData.startPos )
@@ -386,12 +232,18 @@ function GM:GetNearbyWalkableArea( playerReference, start, count, occupiedSpawnA
 
             local trace = util.TraceLine( traceData )
 
-            if trace.Hit or trace.StartSolid then return 0 end
+            -- crappy too, open but last choice, so another neighbour can still rescore it
+            if trace.Hit or trace.StartSolid then
+                behindClip[area2Id] = true
+                return 1
 
+            end
         end
 
         --debugoverlay.Text( area2:GetCenter(), math.Round( math.sqrt( score ) ), 5, false  )
 
+        -- a clean way in, the search keeps whichever score came last
+        behindClip[area2Id] = nil
         return score
 
     end
@@ -401,6 +253,8 @@ function GM:GetNearbyWalkableArea( playerReference, start, count, occupiedSpawnA
     local outPos, outArea = self:findValidNavResult( scoreData, start, math.random( 300, 800 ) + radAdd, scoreFunction )
 
     if not outPos then return end
+    -- escaping the radius ignores score, so a clipped off area can still come back
+    if scoreData.behindClip[outArea:GetID()] then return end
 
     local traceData = {
         start = playerReference:GetShootPos(),

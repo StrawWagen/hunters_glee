@@ -10,6 +10,11 @@ SWEP.Author = "ye"
 SWEP.Spawnable = true
 SWEP.WorldModel = "models/glee/nvg/nvg_gpnvg.mdl"
 
+if CLIENT then
+    terminator_Extras.glee_CL_SetupSwep( SWEP, "glee_nvg_gpnvg", "materials/vgui/hud/glee_nvg_gpnvg.png" )
+
+end
+
 SWEP.GleeNVG = {
     lamp = 0.01, -- any brighter washes out up close
     gain = 5,

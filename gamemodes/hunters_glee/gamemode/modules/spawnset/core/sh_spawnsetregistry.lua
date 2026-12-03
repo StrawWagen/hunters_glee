@@ -41,3 +41,13 @@ function GM:IsSpawnsetEasy( setName )
     return registered.easy
 
 end
+
+-- every player kill is sanctioned, see sv_sanctionedpvpkills.lua
+function GM:IsPVPMisery( setName )
+    setName = setName or self:GetSpawnSetName()
+    local registered = self.RegisteredSpawnSets[setName]
+    if not registered then return false end
+
+    return registered.pvp == true
+
+end

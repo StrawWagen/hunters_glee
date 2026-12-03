@@ -9,3 +9,7 @@ huntersGlee_StatPickups = {
     item_healthvial = true,
     item_battery = true,
 }
+
+-- ammo type to the weapon class whose icon its pickup notice shows
+-- weapons add their own, so it's kept through a refresh of this file
+huntersGlee_AmmoPickupIcons = huntersGlee_AmmoPickupIcons or {}

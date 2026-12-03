@@ -25,11 +25,13 @@
         Its name only has to be unique inside its base, two bases can each have a medic.
 
     How setHelpers.addRoleVariant picks who gets a variant, every round.
-    Leave these out and only setHelpers.setPlayerRoleVariant hands it out.
+    Leave out ratio and count to make a scripted variant, only setHelpers.setPlayerRoleVariant hands it out.
         ratio: of the players on its base, rounded up, 0.25 of 5 is 2.
         count: a flat number of players, instead of ratio.
         minPlayers: with fewer on its base, nobody gets it.
         leastGuiltyFirst, mostGuiltyFirst: by persistent guilt, random otherwise.
+        pickOrder: for setHelpers.addAllRoleVariants, lowest picks first.
+            Slots round up, so there's rarely enough players for all of them, the last few miss out.
 --]]
 
 -- every player model in a folder, eg "/group03/"
@@ -134,12 +136,14 @@ local roles = {
                 minPlayers = 2,
                 -- the squad's trusted with their lives
                 leastGuiltyFirst = true,
+                pickOrder = 1,
             },
             -- documents the glee
             ["reporter"] = {
-                startWeapons = { "weapon_glee_crapvidcam" },
+                startWeapons = { "glee_weapon_crapvidcam" },
                 count = 1,
                 minPlayers = 5,
+                pickOrder = 4,
             },
             ["engineer"] = {
                 startWeapons = {
@@ -151,6 +155,7 @@ local roles = {
                     }
                 },
                 ratio = 0.25,
+                pickOrder = 2,
             },
             -- walks point, the squad shoots from behind it
             ["shieldbearer"] = {
@@ -158,6 +163,7 @@ local roles = {
                 ratio = 0.15,
                 -- any fewer, and there's barely a squad to hide behind it
                 minPlayers = 3,
+                pickOrder = 3,
             },
             ["juggernaut"] = {
                 startWeapons = {
@@ -174,6 +180,7 @@ local roles = {
                 leastGuiltyFirst = true, -- reward innocent players with the best class
                 ratio = 0.05,
                 minPlayers = 5,
+                pickOrder = 5,
             },
         },
     },

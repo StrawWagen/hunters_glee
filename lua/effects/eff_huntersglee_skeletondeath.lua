@@ -6,10 +6,8 @@
 
 local vecUp = Vector( 0, 0, 1 )
 local debrisGravity = Vector( 0, 0, -600 )
-local dustDrift = Vector( 0, 0, -20 )
 
 -- all at model scale 1, multiplied by scale squared so big skeletons visibly fall apart
-local dustCount = 4
 local chipCount = 16
 local emberCount = 6
 
@@ -30,8 +28,8 @@ function EFFECT:Init( data )
 
     end
 
-    if skeleton.IgniteOnHit then
-        skeleton:CreateParticleEffect( "glee_infernal_skeleton_death", 0 )
+    if skeleton.InfernalSkeletonDeathPcf then
+        terminator_Extras.PlayPFXOnEnt( skeleton.InfernalSkeletonDeathPcf, skeleton )
 
     end
 
@@ -40,26 +38,6 @@ function EFFECT:Init( data )
     local getBonePos = terminator_Extras.GetRandomHitboxPoint
 
     local emitter = ParticleEmitter( data:GetOrigin() )
-
-    -- same bone dust as eff_huntersglee_skullcrush
-    for _ = 1, math.ceil( dustCount * scaleSqr ) do
-        local dust = emitter:Add( "particle/particle_smokegrenade1", getBonePos( skeleton ) )
-        if dust then
-            dust:SetVelocity( burstVelocity( scale, 20, 60 ) )
-            dust:SetDieTime( math.Rand( 1, 2 ) * scale )
-            dust:SetColor( 250, 255, 220 )
-            dust:SetStartAlpha( 120 )
-            dust:SetEndAlpha( 0 )
-            dust:SetStartSize( 8 * scale )
-            dust:SetEndSize( 35 * scale )
-            dust:SetRoll( math.Rand( 0, 360 ) )
-            dust:SetRollDelta( math.Rand( -1, 1 ) )
-            dust:SetAirResistance( 60 )
-            dust:SetGravity( dustDrift )
-            dust:SetCollide( false )
-
-        end
-    end
 
     -- solid all the way down like eff_huntersglee_skeletonhurt's, fading and shrinking made them read as goop
     for _ = 1, math.ceil( chipCount * scaleSqr ) do

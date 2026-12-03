@@ -146,6 +146,10 @@ end
 if CLIENT then
     terminator_Extras.glee_CL_SetupSwep( SWEP, CLASS, "materials/vgui/hud/" .. CLASS .. ".png" )
     language.Add( "GLEE_RECLAMATION_MATERIAL_ammo", "Reclamation Juice" )
+    if huntersGlee_AmmoPickupIcons then -- glee's, not there in sandbox
+        huntersGlee_AmmoPickupIcons.GLEE_RECLAMATION_MATERIAL = CLASS
+
+    end
 
 end
 
@@ -765,17 +769,10 @@ hook.Add( "PlayerCanPickupItem", "glee_reclaimer_absorbsitems", function( ply, i
 
     timer.Simple( 0, function()
         if not IsValid( ply ) then return end
-        ply:GiveAmmo( toGive, "GLEE_RECLAMATION_MATERIAL", true ) -- has its own notice, below
+        ply:GiveAmmo( toGive, "GLEE_RECLAMATION_MATERIAL" ) -- the same notice as buying another, so they add to one total
         local pit = 100 + ( 200 / toGive )
         ply:EmitSound( AbsorbSound, 55, pit, 1, CHAN_BODY )
         SafeRemoveEntity( item )
-
-        huntersGlee_Notify( { ply }, {
-            text = "Reclamation Juice +{num}",
-            iconWeapon = CLASS, -- one icon for kits and vials alike, so they add to the same total
-            addNum = toGive,
-            kind = "good",
-        } )
 
     end )
 end )

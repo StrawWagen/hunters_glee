@@ -98,6 +98,8 @@ gamemodes\hunters_glee\gamemode\modules\unsandboxing\sh_unsandboxing.lua
 
 gamemodes\hunters_glee\gamemode\modules\stickyslams\sh_stickyslams.lua
 
+gamemodes\hunters_glee\gamemode\modules\glee_christmas\cl_glee_christmas_snow.lua
+
 gamemodes\hunters_glee\gamemode\modules\shopitems\cl_shopgobbler.lua
 gamemodes\hunters_glee\gamemode\modules\shopitems\sh_shoptags.lua
 gamemodes\hunters_glee\gamemode\modules\shopitems\sh_shopslots.lua

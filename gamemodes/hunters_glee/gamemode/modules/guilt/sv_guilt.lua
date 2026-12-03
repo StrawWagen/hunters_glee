@@ -240,15 +240,19 @@ hook.Add( "PlayerDeath", "glee_storeslights", function( died, inflictor, attacke
 
     -- some guilt-free inflictors still punish killing the innocent
     -- only divine lightning sets glee_InnocentVictimGuiltMul, and it rewards smiting the wicked
-    if inflictor.glee_GuiltFreeInflictor then
-        local innocentMul = inflictor.glee_InnocentVictimGuiltMul
+    local guiltFreeInflictor = inflictor.glee_GuiltFreeInflictor
+    local innocentMul = guiltFreeInflictor and inflictor.glee_InnocentVictimGuiltMul
+
+    -- before the sanctioned check, a free kill still relieves guilt when it smites the wicked
+    if innocentMul and diedsGuiltData.godlySlayingRelievesGuilt and GAMEMODE:PersistentGuiltIsEnabled() then
+        GAMEMODE:IncrementPersistentGuilt( attacker, -smitingRelief, "A guilty player is smitten...\nYou feel less guilty already." )
+
+    end
+
+    if GAMEMODE:IsSanctionedPvpKill( died, attacker ) then return end
+
+    if guiltFreeInflictor then
         if not innocentMul then return end
-
-        if diedsGuiltData.godlySlayingRelievesGuilt and GAMEMODE:PersistentGuiltIsEnabled() then
-            GAMEMODE:IncrementPersistentGuilt( attacker, -smitingRelief, "A guilty player is smitten...\nYou feel less guilty already." )
-
-        end
-
         if diedsGuiltData.killedForNoGuilt then return end
 
         persistGuiltMul = innocentMul
@@ -325,6 +329,7 @@ end )
 
 hook.Add( "glee_shover_shove", "glee_shover_slights", function( shoved, shover )
     if not shoved:IsPlayer() then return end
+    if GAMEMODE:IsSanctionedPvpKill( shoved, shover ) then return end
     GAMEMODE:AddSlight( shover, shoved, 0.5, "shoved them" )
 
 end )
@@ -385,8 +390,13 @@ local function isNotGuiltFree( inflictor )
 
 end
 
+local function isSanctionedPvpKill( attacker, victim )
+    return GAMEMODE:IsSanctionedPvpKill( victim, attacker )
+
+end
+
 -- read top to bottom, the first rule that applies is the one used
--- appliesIf leaves out whoever doesn't matter
+-- appliesIf leaves out whoever doesn't matter, pair is for rules about the two of them together
 -- ballMaxHealth replaces the combine ball's damage, as a fraction of the victim's max health
 -- everythingElse is bullets, melee, fire, anything not an explosion or a ball
 local pvpDamageRules = {
@@ -400,6 +410,12 @@ local pvpDamageRules = {
     { -- guilty enough to trigger homicidal glee, no protection
         appliesIf = {
             victim = isHomicidallyGleeful,
+        },
+        fullDamage = true,
+    },
+    { -- fair game, see sv_sanctionedpvpkills.lua
+        appliesIf = {
+            pair = isSanctionedPvpKill,
         },
         fullDamage = true,
     },
@@ -451,6 +467,7 @@ local function firstApplyingRule( attacker, victim, inflictor )
         if appliesIf.attacker and not appliesIf.attacker( attacker ) then continue end
         if appliesIf.victim and not appliesIf.victim( victim ) then continue end
         if appliesIf.inflictor and not appliesIf.inflictor( inflictor ) then continue end
+        if appliesIf.pair and not appliesIf.pair( attacker, victim ) then continue end
 
         return rule
 
@@ -621,6 +638,23 @@ end
 -- developer 1 enables it for testing
 function GM:PersistentGuiltIsEnabled()
     return game.IsDedicated() or developerVar:GetBool()
+
+end
+
+--[[---------------------------------------------------------
+    GM:AddItemGuilt
+    @desc Guilt for using an evil item, eg summoning hunters on people.
+      Every evil item goes through here, so pvp miseries can let them be used freely.
+    @param ply: The player who used it.
+    @param days: Days of guilt to add.
+    @param msg: What they're told, nil for the usual message.
+    @return: None
+--]]---------------------------------------------------------
+function GM:AddItemGuilt( ply, days, msg )
+    if not self:PersistentGuiltIsEnabled() then return end
+    if self:IsPVPMisery() then return end
+
+    self:IncrementPersistentGuilt( ply, days, msg )
 
 end
 

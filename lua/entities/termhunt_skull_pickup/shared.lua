@@ -22,6 +22,9 @@ function ENT:SetupDataTables()
     self:NetworkVar( "Int", "Skulls" )
     -- whose head this was, "" for skulls nobody died for. A SteamID, so it survives them rejoining
     self:NetworkVar( "String", "OwnerSteamID64" )
+    -- particle effect that starts when the skull appears on a client, "" for none
+    -- set it in the same tick as :Spawn, so it arrives with the skull
+    self:NetworkVar( "String", "AttachedEffect" )
 
     if SERVER then
         self:SetSkulls( 1 )
@@ -133,6 +136,14 @@ function ENT:Initialize()
     if self:GetSkulls() ~= 1 then
         self:ApplyScale()
 
+    end
+
+    if CLIENT then
+        local attachedEffect = self:GetAttachedEffect()
+        if attachedEffect ~= "" then
+            terminator_Extras.PlayPFXOnEnt( attachedEffect, self )
+
+        end
     end
 end
 
@@ -276,7 +287,11 @@ function ENT:Touch( touched )
     local parent = entMeta.GetParent( self )
 
     if not IsValid( parent ) then
-        myTbl.DoScore( self, touched )
+        -- infected skulls have to be +use'd, see sv_infection.lua
+        if not myTbl.glee_Infection then
+            myTbl.DoScore( self, touched )
+
+        end
 
     elseif touchedIsPly and entMeta.IsRagdoll( parent ) and touchedTbl.glee_skullhinted and not touchedTbl.glee_skullInBodyHint then
         -- the ragdoll trigger is big, don't hint through walls
@@ -416,9 +431,89 @@ function ENT:OnTakeDamage( dmg )
     end
 end
 
+-- fresh skulls, just out of something that died, splat blood on whatever they hit
+
+local bleedDuration = 5 -- seconds after spawning that the skull still counts as fresh
+local bleedSprayDuration = 3 -- blood also sprays off it on impact, for the first few of those seconds
+local metalBleedMul = 0.5 -- metal skulls only have the flesh on the outside, they bleed out faster
+local bleedChanceDecay = 0.75 -- each bounce that bleeds makes the next one less likely to
+
+-- anything not listed bleeds red
+local bloodDecals = {
+    [BLOOD_COLOR_YELLOW] = "YellowBlood",
+    [BLOOD_COLOR_GREEN] = "YellowBlood",
+    [BLOOD_COLOR_ANTLION] = "YellowBlood",
+    [BLOOD_COLOR_ANTLION_WORKER] = "YellowBlood",
+    [BLOOD_COLOR_ZOMBIE] = "YellowBlood",
+}
+
+local bloodlessColors = {
+    [DONT_BLEED] = true,
+    [BLOOD_COLOR_MECH] = true,
+}
+
+--[[---------------------------------------------------------
+    ENT:StartBleeding
+    @desc Makes the skull splat blood on what it hits, for a few seconds, a little less often with every splat.
+    @param bloodColor: A BLOOD_COLOR_ enum, from whatever this skull came out of.
+---------------------------------------------------------]]
+function ENT:StartBleeding( bloodColor )
+    if bloodlessColors[bloodColor] then return end
+
+    local bloodDecal = bloodDecals[bloodColor]
+    if not bloodDecal then -- unlisted colors bleed red, the spray has to match the decal
+        bloodDecal = "Blood"
+        bloodColor = BLOOD_COLOR_RED
+
+    end
+
+    self.bloodDecal = bloodDecal
+    self.bloodColor = bloodColor
+    self.bleedStart = CurTime()
+    self.bleedChance = 1
+    self.nextBleed = 0
+
+end
+
+function ENT:BleedOnCollide( colData )
+    if not self.bloodDecal then return end
+
+    -- checked here, not in StartBleeding, SpawnASkull only marks it metal after that runs
+    local bleedMul = 1
+    if self:GetIsTerminatorSkull() then
+        bleedMul = metalBleedMul
+
+    end
+
+    local cur = CurTime()
+    local bledFor = cur - self.bleedStart
+    if bledFor > bleedDuration * bleedMul then return end
+    if self.nextBleed > cur then return end
+    self.nextBleed = cur + math.Rand( 0.05, 0.1 ) -- failed rolls wait too, or one bounce's contacts would reroll every tick
+
+    if math.Rand( 0, 1 ) > self.bleedChance then return end
+    self.bleedChance = self.bleedChance * bleedChanceDecay
+
+    -- HitNormal points from us into what we hit, so this traces into the floor, wall, or ceiling
+    local hitPos = colData.HitPos
+    local hitNormal = colData.HitNormal
+    util.Decal( self.bloodDecal, hitPos - hitNormal * 4, hitPos + hitNormal * 8, self )
+
+    if bledFor > bleedSprayDuration * bleedMul then return end
+
+    local spray = EffectData()
+    spray:SetOrigin( hitPos )
+    spray:SetNormal( -hitNormal ) -- back out of the surface
+    spray:SetColor( self.bloodColor )
+    util.Effect( "BloodImpact", spray )
+
+end
+
 function ENT:PhysicsCollide( colData, _ )
     self:DoScore( colData.HitEntity )
     if colData.Speed < 30 then return end
+
+    self:BleedOnCollide( colData )
 
     local volume = colData.Speed / 100
 
@@ -583,6 +678,9 @@ function ENT:Decapitate()
             util.Effect( "BloodImpact", blood )
 
         end
+        -- nothing copies blood color onto ragdolls, so red, like the burst above
+        self:StartBleeding( BLOOD_COLOR_RED )
+
     end
 
     self:SetPos( skullsPos )

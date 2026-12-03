@@ -260,13 +260,14 @@ function GM:FindValidNavAreaCenter( navAreaGroups )
 
     -- choose a random navarea group
     local group = navAreaGroups[math.random( #navAreaGroups )]
+    local groupFoundAt = navAreaGroups == GAMEMODE.biggestNavmeshGroups and GAMEMODE.navmeshGroupsBuiltAt
 
     -- add a random sample of 30 navarea centers to the array
     for _ = 1, 150 do
         if #navAreaCenters > 30 then break end
         -- choose a random navarea from the group
         local navArea = group[math.random( #group )]
-        if not IsValid( navArea ) then continue end
+        if not terminator_Extras.fastAreaIsValid( navArea, groupFoundAt ) then continue end
 
         if navArea:IsUnderwater() then continue end
 
@@ -329,9 +330,12 @@ end
 
 -- groups aren't rebuilt, so areas removed since they were built are NULL in them
 -- with noUnderWater, falls back to an underwater area if all are underwater. nil if none are valid
+-- areas must come from GAMEMODE.biggestNavmeshGroups
 local function randomValidArea( areas, noUnderWater )
+    local fastAreaIsValid = terminator_Extras.fastAreaIsValid
+    local foundAt = GAMEMODE.navmeshGroupsBuiltAt
     local area = areas[math.random( 1, #areas )]
-    if IsValid( area ) and not ( noUnderWater and area:IsUnderwater() ) then return area end
+    if fastAreaIsValid( area, foundAt ) and not ( noUnderWater and area:IsUnderwater() ) then return area end
 
     local clone = terminator_Extras.tableCopySimple( areas )
     local underwaterArea
@@ -341,7 +345,7 @@ local function randomValidArea( areas, noUnderWater )
         area = clone[pick]
         clone[pick] = clone[remaining]
 
-        if IsValid( area ) then
+        if fastAreaIsValid( area, foundAt ) then
             if not noUnderWater or not area:IsUnderwater() then return area end
             underwaterArea = area
 
@@ -408,6 +412,7 @@ function GM:GetAreaInOccupiedBigGroupOrRandomBigGroup( noUnderWater )
 end
 
 -- matches ALL flags in the mask
+-- also returns when the areas were found, for terminator_Extras.fastAreaIsValid. nil when there's no groups to go by
 function GM:GetAreasInOccupiedGroupWithEFlag( flagMask )
     local allWithFlags = self:GetAreasWithEFlags( flagMask )
     if #allWithFlags <= 0 then return {} end
@@ -435,7 +440,7 @@ function GM:GetAreasInOccupiedGroupWithEFlag( flagMask )
         end
     end
 
-    return result
+    return result, GAMEMODE.navmeshGroupsBuiltAt
 
 end
 
@@ -475,6 +480,7 @@ end
 -- TODO: remove need for "someone was off the navmesh" path
 function GM:TeleportRoomCheck()
     if not GAMEMODE.biggestNavmeshGroups or not GAMEMODE.navmeshGroups then
+        GAMEMODE.navmeshGroupsBuiltAt = SysTime()
         GAMEMODE.navmeshGroups = GAMEMODE:GetConnectedNavAreaGroups( navmesh.GetAllNavAreas() )
         GAMEMODE.biggestNavmeshGroups = GAMEMODE:FilterNavareaGroupsForGreaterThanPercent( GAMEMODE.navmeshGroups, GAMEMODE.biggestGroupsRatio or 0.4 )
         GAMEMODE:BuildNavAreaReverseMap( GAMEMODE.biggestNavmeshGroups )

@@ -32,9 +32,7 @@ function set:Activate()
     if CLIENT then return end
 
     setHelpers.setBaseRole( self, "helplessBystander" )
-    -- first pick, so the photographers can't take everyone in a small group
-    setHelpers.addRoleVariant( self, "reporter" )
-    setHelpers.addRoleVariant( self, "photographer" )
+    setHelpers.addAllRoleVariants( self )
 
 end
 

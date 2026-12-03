@@ -24,16 +24,19 @@ local roles = {
     ["helplessBystander"] = {
         models = citizenModels,
         variants = {
+            -- documents the suffering
+            ["reporter"] = {
+                startWeapons = { "glee_weapon_crapvidcam" },
+                count = 1,
+                minPlayers = 5,
+                -- first pick, so the photographers can't take everyone in a small group
+                pickOrder = 1,
+            },
             ["photographer"] = {
                 startWeapons = { "gmod_camera" },
                 ratio = 0.25,
                 minPlayers = 2,
-            },
-            -- documents the suffering
-            ["reporter"] = {
-                startWeapons = { "weapon_glee_crapvidcam" },
-                count = 1,
-                minPlayers = 5,
+                pickOrder = 2,
             },
         },
     },

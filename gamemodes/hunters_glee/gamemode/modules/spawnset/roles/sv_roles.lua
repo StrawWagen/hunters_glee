@@ -369,7 +369,7 @@ function setHelpers.addRoleVariant( lifecycle, name, pick )
 
     end
     if not pick.ratio and not pick.count then
-        error( "GLEE: Variant '" .. name .. "' has no ratio or count, hand it out with setPlayerRoleVariant instead", 2 )
+        error( "GLEE: Variant '" .. name .. "' is scripted, it has no ratio or count, hand it out with setPlayerRoleVariant instead", 2 )
 
     end
     if pick.leastGuiltyFirst and pick.mostGuiltyFirst then
@@ -382,6 +382,51 @@ function setHelpers.addRoleVariant( lifecycle, name, pick )
 
     fillVariant( roles, variant, player.GetAll() )
 
+end
+
+--[[---------------------------------------------------------
+    setHelpers.addAllRoleVariants
+    @desc addRoleVariant for every variant of the base role, except scripted ones, those with no ratio or count.
+
+    setHelpers.setBaseRole( self, "rebel" )
+    setHelpers.addAllRoleVariants( self )
+
+    So a new variant in the role file shows up in every misery using this, no misery edits.
+    They pick by their pickOrder field, lowest first, see lua/glee_spawnsetroles/.
+
+    Call from a spawnset's Activate, serverside, after setBaseRole.
+--]]---------------------------------------------------------
+function setHelpers.addAllRoleVariants( lifecycle )
+    local roles = lifecycle.glee_Roles
+    if not roles then
+        error( "GLEE: Call setBaseRole before addAllRoleVariants", 2 )
+
+    end
+
+    local variants = roles.base.role.variants or {}
+    local names = {}
+    for name, variantRole in pairs( variants ) do
+        if not variantRole.ratio and not variantRole.count then continue end
+        table.insert( names, name )
+
+    end
+
+    -- no pickOrder picks last, ties alphabetical, so the result never depends on pairs
+    table.sort( names, function( a, b )
+        local orderA = variants[a].pickOrder or math.huge
+        local orderB = variants[b].pickOrder or math.huge
+        if orderA ~= orderB then
+            return orderA < orderB
+
+        end
+        return a < b
+
+    end )
+
+    for _, name in ipairs( names ) do
+        setHelpers.addRoleVariant( lifecycle, name )
+
+    end
 end
 
 --[[---------------------------------------------------------

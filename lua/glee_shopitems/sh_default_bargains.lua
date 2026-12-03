@@ -1396,14 +1396,15 @@ end
 
 -- Coughing Baby
 -- linked to the baby it handed them, see glee_coughing_baby
--- once that baby dies, it haunts them every life, on the schedule its cries were on
+-- once that baby dies, its soul haunts them every life, crying on the schedule the baby's cries were on
+-- see glee_coughing_baby_soul
 local babyClass = "glee_coughing_baby"
 local babyWeaponClass = "glee_backpackable_coughingbaby"
-local hauntCryingUntilKey = "glee_babyhaunt_cryinguntil" -- CurTime, networked on the parent
 
 if SERVER then
     local parentPanicRadius = 1500
     local parentPanic = 30 -- on top of the cry's own panic, for anyone in its radius
+    local parentHurtPanic = 40 -- per hit they land on it themselves
     local hauntHeartAttackScore = 50
 
     local function cryPeriodForAge( age )
@@ -1424,18 +1425,42 @@ if SERVER then
 
             end )
 
-            self:Hook( "glee_coughingbaby_died", function( baby )
+            self:Hook( "glee_coughingbaby_hurt", function( baby, attacker )
+                if baby ~= self.baby then return end
+                if attacker ~= owner then return end
+                if owner:Health() <= 0 then return end
+
+                GAMEMODE:GivePanic( owner, parentHurtPanic )
+
+            end )
+
+            self:Hook( "glee_coughingbaby_died", function( baby, _, soul )
                 if baby ~= self.baby then return end
 
                 self.babyBornAt = baby.glee_BornAt
                 self.nextHauntCry = CurTime() + cryPeriodForAge( CurTime() - self.babyBornAt )
 
+                if IsValid( soul ) then
+                    self.soul = soul
+                    soul:Haunt( owner )
+
+                end
+
                 huntersGlee_Announce( { owner }, 10, 8, "My Coughing Baby...\nIs dead...\nI have failed as a parent." )
 
             end )
 
+            -- at the cry's loudest, its death cry too
+            self:Hook( "glee_coughingbaby_soulcried", function( soul )
+                if soul ~= self.soul then return end
+                if owner:Health() <= 0 then return end
+
+                GAMEMODE:GiveHeartAttackScore( owner, hauntHeartAttackScore )
+
+            end )
+
             self:Timer( "haunt", 0.25, 0, function()
-                if not self.babyBornAt then return end
+                if not IsValid( self.soul ) then return end
 
                 local now = CurTime()
                 if now < self.nextHauntCry then return end
@@ -1444,46 +1469,20 @@ if SERVER then
 
                 if owner:Health() <= 0 then return end
 
-                owner:SetNW2Float( hauntCryingUntilKey, now + scripted_ents.GetMember( babyClass, "CryDuration" ) )
-                GAMEMODE:GiveHeartAttackScore( owner, hauntHeartAttackScore )
+                self.soul:Cry()
 
-            end )
-        end
-    )
-else
-    local hauntPitch = 90 -- lower than the living baby's
-
-    -- the haunting's cries, only they hear them
-    GAMEMODE:RegisterStatusEffect( "coughing_baby_parent",
-        function( self, owner ) -- setup func
-            if LocalPlayer() ~= owner then return end
-
-            function self:StopHauntSound()
-                if self.hauntSound then
-                    self.hauntSound:Stop()
-
-                end
-                self.hauntSound = nil
-
-            end
-
-            self:Hook( "Think", function()
-                if owner:Health() <= 0 or CurTime() >= owner:GetNW2Float( hauntCryingUntilKey, 0 ) then
-                    self:StopHauntSound()
-                    return
-
-                end
-                if self.hauntSound and self.hauntSound:IsPlaying() then return end
-
-                self:StopHauntSound()
-                self.hauntSound = CreateSound( owner, scripted_ents.GetMember( babyClass, "CrySound" ) )
-                self.hauntSound:PlayEx( 1, hauntPitch )
+                huntersGlee_Notify( { owner }, {
+                    text = "DEAD CHILD'S SOUL DETECTED",
+                    description = "Suggested action, Grieve.",
+                    kind = "bad",
+                    replaceKey = "glee_babyhaunt",
+                    time = 15,
+                } )
 
             end )
         end,
         function( self, _ ) -- teardown func
-            if not self.StopHauntSound then return end -- someone else's, nothing was played
-            self:StopHauntSound()
+            SafeRemoveEntity( self.soul )
 
         end
     )
@@ -1888,11 +1887,11 @@ local items = {
     },
     ["coughingbaby"] = {
         name = "Coughing Baby",
-        desc = "A coughing baby, yours to raise.\nPut it down, and it cries.\nLet it die, and it haunts you." .. GAMEMODE.glee_BargainDescrip,
-        shCost = -150,
+        desc = "A coughing baby, yours to raise.\nTake care of it, it's your responsibility." .. GAMEMODE.glee_BargainDescrip,
+        shCost = -400,
         markup = 0.25,
         cooldown = math.huge,
-        tags = { "MUTATIONS", "Debuff", "Bargain" },
+        tags = { "MUTATIONS", "Debuff", "Bargain", "RareBargain" },
         purchaseTimes = {
             GAMEMODE.ROUND_INACTIVE,
             GAMEMODE.ROUND_ACTIVE,

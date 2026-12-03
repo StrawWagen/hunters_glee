@@ -6,10 +6,11 @@
 
     Its cry score climbs while it's loose, and holding it calms it, see GetCryScoreRate.
     Upset, it cries once a period, the period stretching as it ages, see CryPeriodForAge.
-    Each cry panics everyone nearby, and runs glee_coughingbaby_cried( baby ).
-    Dying runs glee_coughingbaby_died( baby, attacker ), before it bursts.
+    Each cry panics everyone nearby at its loudest, and runs glee_coughingbaby_cried( baby ) then.
+    Every hit runs glee_coughingbaby_hurt( baby, attacker ), the killing one too.
+    Dying runs glee_coughingbaby_died( baby, attacker, soul ), before it bursts, see glee_coughing_baby_soul.
 
-    The Coughing Baby bargain hooks both, see sh_default_bargains.lua.
+    The Coughing Baby bargain hooks all three, see sh_default_bargains.lua.
 
     Server blocks run Coughing, Health, Crying, Dying, all driven from Think at their bottom.
     The cry is heard through the clientside block after them.
@@ -26,20 +27,26 @@ ENT.Category = "Hunter's Glee"
 ENT.Spawnable = true
 ENT.AdminSpawnable = true
 
+if CLIENT then
+    terminator_Extras.glee_CL_SetupSent( ENT, "glee_coughing_baby", "materials/entities/glee_coughing_baby.png" )
+
+end
+
 local glee_Carrying = terminator_Extras.glee_Carrying
 
 glee_Carrying.MakeCarryable( ENT, "glee_backpackable_coughingbaby" )
-ENT.GleeActions = { glee_Carrying.PickUpAction }
+ENT.GleeActions = { glee_Carrying.PickUpAction } -- lifted with use, see ENT:Use, then reload carries it
 
 
 -- Crying, what the bargain reads too -----------------------------------------
 
--- a loop, it's played for CryDuration then stopped, see UpdateCrySound
-ENT.CrySound = "ambient/voices/crying_loop1.wav"
-ENT.CryDuration = 3
+-- played once per cry, see UpdateCrySound
+ENT.CrySound = "hunters_glee/babycrysoundeveryoneknows.mp3"
+ENT.CryDuration = 10 -- the mp3's length
+ENT.CryPeakDelay = 5 -- seconds in, when the mp3's loudest, the panic hits then
 
-local firstCryPeriod = 5
-local lastCryPeriod = 60
+local firstCryPeriod = 20
+local lastCryPeriod = 90
 local cryPeriodRampTime = 600 -- seconds alive, until it's down to one cry every lastCryPeriod
 
 -- seconds between cries, for a baby this many seconds old
@@ -51,6 +58,8 @@ end
 
 function ENT:SetupDataTables()
     self:NetworkVar( "Float", "CryingUntil" ) -- CurTime, see UpdateCrySound
+    self:NetworkVar( "Bool", "Upset" ) -- cry score's at upsetCryScore, the sad loop plays, see UpdateCrySound
+    self:NetworkVar( "Float", "LastCough" ) -- CurTime, the carrier's viewmodel puffs on it, see glee_backpackable_coughingbaby
 
 end
 
@@ -58,7 +67,7 @@ end
 -- Tuning ---------------------------------------------------------------------
 
 local babyModel = "models/props_c17/doll01.mdl"
-local babyScale = 1.5 -- the soul's too
+local babyScale = 1.5
 
 local maxHealth = 50
 local regenInterval = 10 -- seconds per point of health
@@ -70,15 +79,19 @@ local cryScoreOnBack = 0.1
 local cryScoreInHands = -1
 local cryScoreRocked = -3 -- instead of InHands
 
+local rockedCoughQuiet = 6 -- seconds without a cough, after it stops being rocked
+
 local cryScoreMax = 20
 local upsetCryScore = 10 -- at or above this, it cries
 
-local cryPitch = 140
 local cryPanic = 25
 local cryPanicRadius = 700
 local cryHearRadius = 2000 -- for the hunters, the alerter ignores sounds from glee_ classes
 
-local soulLifetime = 10 -- its cry's a loop too, it'd never stop
+-- "the baby's sad right now", under the cries, ducked while one plays
+local sadLoopSound = "ambient/voices/crying_loop1.wav"
+local sadPitch = 140
+local sadDuckFade = 0.5 -- seconds
 
 
 -- Sounds and gibs ------------------------------------------------------------
@@ -89,6 +102,8 @@ local coughSounds = {
     "ambient/voices/cough3.wav",
     "ambient/voices/cough4.wav",
 }
+
+local vecDown = Vector( 0, 0, -1 )
 
 local bloodDecals = {
     "Blood",
@@ -131,17 +146,18 @@ local chunkModels = {
 local skullGib = "models/Gibs/HGIBS.mdl"
 local spineGib = "models/Gibs/HGIBS_spine.mdl"
 
-local soulColor = Color( 52, 133, 132, 100 )
 
-
+-- shared, or the client's traces miss it, and use can't find it, see THE_SLOP_HOLE.md "Scaled entities"
 function ENT:Initialize()
-    if not SERVER then return end
-
     self:SetModel( babyModel )
     self:PhysicsInit( SOLID_VPHYSICS )
-    self:SetMoveType( MOVETYPE_VPHYSICS )
     self:SetSolid( SOLID_VPHYSICS )
-    self:SetModelScale( babyScale, 0 )
+    self:SetModelScale( babyScale, 0.000001 )
+
+    if not SERVER then return end
+
+    self:SetMoveType( MOVETYPE_VPHYSICS )
+    self:SetUseType( SIMPLE_USE )
 
     local phys = self:GetPhysicsObject()
     if IsValid( phys ) then
@@ -163,6 +179,39 @@ function ENT:Initialize()
 end
 
 
+-- Lifting --------------------------------------------------------------------
+
+-- scripted entities don't get the engine's +use lift, see THE_SLOP_HOLE.md "Carryable entities"
+function ENT:Use( user )
+    if not user:IsPlayer() then return end
+    if user:Health() <= 0 then return end
+
+    if user:IsPlayerHolding() then
+        user:DropObject()
+
+    else
+        user:PickupObject( self )
+
+    end
+end
+
+
+-- How it's carried -----------------------------------------------------------
+
+-- carried weapons are always glee_backpackable_coughingbaby, or its twin
+function ENT:IsOnBack()
+    local wep = glee_Carrying.GetCarrierWeapon( self )
+    return IsValid( wep ) and wep:GetOnBack()
+
+end
+
+function ENT:IsBeingRocked()
+    local wep = glee_Carrying.GetCarrierWeapon( self )
+    return IsValid( wep ) and not wep:GetOnBack() and wep:GetRocking()
+
+end
+
+
 -- Coughing -------------------------------------------------------------------
 
 function ENT:RollAbout()
@@ -173,16 +222,22 @@ function ENT:RollAbout()
 
 end
 
+-- no filter, the baby gets splattered too
+function ENT:SprayDecals( decals, count )
+    local center = self:WorldSpaceCenter()
+
+    for _ = 1, count do
+        local decalEnd = center + ( vecDown * 100 ) + ( VectorRand() * 75 )
+        util.Decal( decals[math.random( #decals )], center, decalEnd )
+
+    end
+end
+
 function ENT:Vomit()
     self:EmitSound( vomitSounds[math.random( #vomitSounds )], 75, math.random( 90, 110 ) )
     self:RollAbout()
 
-    local radius = 50
-    for _ = 1, math.random( 50, 100 ) do
-        local decalPos = self:GetPos() + Vector( math.random( -radius, radius ), math.random( -radius, radius ), 0 )
-        util.Decal( yellowBloodDecals[math.random( #yellowBloodDecals )], decalPos + Vector( 0, 0, 10 ), decalPos - Vector( 0, 0, 10 ) )
-
-    end
+    self:SprayDecals( yellowBloodDecals, math.random( 50, 100 ) )
 
     local effectData = EffectData()
     effectData:SetOrigin( self:GetPos() )
@@ -191,9 +246,15 @@ function ENT:Vomit()
 end
 
 function ENT:CoughThink()
+    if self:IsBeingRocked() then
+        self.glee_NextCough = math.max( self.glee_NextCough, CurTime() + rockedCoughQuiet )
+
+    end
+
     if CurTime() > self.glee_NextCough then
         self:EmitSound( coughSounds[math.random( #coughSounds )] )
         self:RollAbout()
+        self:SetLastCough( CurTime() )
 
         self.glee_NextCough = CurTime() + math.Rand( 0.5, 3 )
 
@@ -214,15 +275,10 @@ function ENT:RegenThink()
 
 end
 
--- carried weapons are always glee_backpackable_coughingbaby, or its twin
-function ENT:IsOnBack()
-    local wep = glee_Carrying.GetCarrierWeapon( self )
-    return IsValid( wep ) and wep:GetOnBack()
-
-end
-
 function ENT:OnTakeDamage( dmgInfo )
     if self:Health() <= 0 then return end -- already bursting, see Die
+
+    self:TakePhysicsDamage( dmgInfo )
 
     local damage = dmgInfo:GetDamage()
     if self:IsOnBack() then
@@ -239,11 +295,11 @@ function ENT:OnTakeDamage( dmgInfo )
     self:SetHealth( self:Health() - wholeDamage )
     self:RollAbout()
 
-    for _ = 1, math.random( 5, 10 ) do
-        local decalPos = self:GetPos() + Vector( math.random( -50, 50 ), math.random( -50, 50 ), 0 )
-        util.Decal( bloodDecals[math.random( #bloodDecals )], decalPos + Vector( 0, 0, 10 ), decalPos - Vector( 0, 0, 10 ) )
+    -- run even when the hit's too small to take health yet
+    -- so the bargain panics a parent for every hit, that's intended
+    hook.Run( "glee_coughingbaby_hurt", self, dmgInfo:GetAttacker() )
 
-    end
+    self:SprayDecals( bloodDecals, math.random( 5, 10 ) )
 
     if self:Health() <= 0 then
         self:Die( dmgInfo:GetAttacker() )
@@ -267,7 +323,7 @@ function ENT:GetCryScoreRate()
     local wep = glee_Carrying.GetCarrierWeapon( self )
     if not IsValid( wep ) then return cryScoreLoose end
     if wep:GetOnBack() then return cryScoreOnBack end
-    if wep:GetRocking() then return cryScoreRocked end
+    if self:IsBeingRocked() then return cryScoreRocked end
 
     return cryScoreInHands
 
@@ -280,6 +336,17 @@ function ENT:Cry()
 
     sound.EmitHint( SOUND_COMBAT, self:GetPos(), cryHearRadius, self.CryDuration, self )
 
+    self.glee_CryPeakAt = now + self.CryPeakDelay
+
+end
+
+-- at the cry's loudest
+function ENT:CryPeakThink()
+    if not self.glee_CryPeakAt then return end
+    if CurTime() < self.glee_CryPeakAt then return end
+
+    self.glee_CryPeakAt = nil
+
     -- the gamemode's, there's no panic outside it
     if GAMEMODE.PanicSource then
         GAMEMODE:PanicSource( self:WorldSpaceCenter(), cryPanic, cryPanicRadius )
@@ -291,9 +358,14 @@ function ENT:Cry()
 end
 
 function ENT:CryThink( dt )
+    self:CryPeakThink()
+
     self.glee_CryScore = math.Clamp( self.glee_CryScore + self:GetCryScoreRate() * dt, 0, cryScoreMax )
 
-    if self.glee_CryScore < upsetCryScore then return end
+    local upset = self.glee_CryScore >= upsetCryScore
+    self:SetUpset( upset )
+
+    if not upset then return end
     if CurTime() < self.glee_NextCry then return end
 
     self:Cry()
@@ -303,40 +375,21 @@ end
 
 -- Dying ----------------------------------------------------------------------
 
+-- returns the soul, NULL if it couldn't be made
 function ENT:SpawnSoul()
-    local soul = ents.Create( "prop_physics" )
-    if not IsValid( soul ) then return end
+    local soul = ents.Create( "glee_coughing_baby_soul" )
+    if not IsValid( soul ) then return soul end
 
     soul:SetModel( babyModel )
-    soul:SetPos( self:GetPos() + Vector( 0, 0, 10 ) )
-    soul:SetRenderMode( RENDERMODE_TRANSALPHA )
-    soul:SetColor( soulColor )
     soul:SetModelScale( babyScale, 0 )
+    soul:SetPos( self:GetPos() + Vector( 0, 0, 10 ) )
     soul:Spawn()
-    soul:Activate()
 
-    soul:SetCollisionGroup( COLLISION_GROUP_WORLD )
-    local phys = soul:GetPhysicsObject()
-    if IsValid( phys ) then
-        phys:EnableGravity( false )
-        phys:SetMass( 1 )
-        phys:ApplyForceCenter( Vector( math.random( -100, 100 ), math.random( -100, 100 ), math.random( -100, 100 ) ) )
+    return soul
 
-    end
-
-    local crySound = self.CrySound
-    soul:EmitSound( crySound, 75, 100 )
-    soul:SetRenderFX( kRenderFxHologram )
-
-    timer.Simple( soulLifetime, function()
-        if not IsValid( soul ) then return end
-        soul:StopSound( crySound )
-        soul:Remove()
-
-    end )
 end
 
--- gibs, a soul, and gone
+-- gibs, and gone
 function ENT:Explode()
     local effectData = EffectData()
     effectData:SetOrigin( self:GetPos() )
@@ -375,7 +428,6 @@ function ENT:Explode()
         end )
     end
 
-    self:SpawnSoul()
     self:Remove()
 
 end
@@ -383,7 +435,8 @@ end
 -- only from health running out
 -- being removed isn't dying, escaping with it on your back removes it, so does cleanup
 function ENT:Die( attacker )
-    hook.Run( "glee_coughingbaby_died", self, attacker )
+    local soul = self:SpawnSoul()
+    hook.Run( "glee_coughingbaby_died", self, attacker, soul )
     self:Explode()
 
 end
@@ -425,24 +478,60 @@ if CLIENT then
 
     end
 
+    function ENT:StopSadSound()
+        if self.glee_SadSound then
+            self.glee_SadSound:Stop()
+
+        end
+        self.glee_SadSound = nil
+
+    end
+
     -- every tick
     function ENT:UpdateCrySound()
-        if CurTime() >= self:GetCryingUntil() then
+        local cryingUntil = self:GetCryingUntil()
+        local crying = CurTime() < cryingUntil
+
+        -- once per cry, it'd restart when the mp3 ends a hair before CryingUntil
+        if not crying then
             self:StopCrySound()
+
+        elseif self.glee_CryHeardFor ~= cryingUntil then
+            self.glee_CryHeardFor = cryingUntil
+            self:StopCrySound()
+            self.glee_CrySound = CreateSound( self, self.CrySound )
+            self.glee_CrySound:SetSoundLevel( 80 )
+            self.glee_CrySound:Play()
+
+        end
+
+        if not self:GetUpset() then
+            self:StopSadSound()
             return
 
         end
-        if self.glee_CrySound and self.glee_CrySound:IsPlaying() then return end
 
-        self:StopCrySound()
-        self.glee_CrySound = CreateSound( self, self.CrySound )
-        self.glee_CrySound:SetSoundLevel( 80 )
-        self.glee_CrySound:PlayEx( 1, cryPitch )
+        -- restarted when the engine cuts it, like leaving the PVS
+        if not ( self.glee_SadSound and self.glee_SadSound:IsPlaying() ) then
+            self:StopSadSound()
+            self.glee_SadSound = CreateSound( self, sadLoopSound )
+            self.glee_SadSound:SetSoundLevel( 80 )
+            self.glee_SadSound:PlayEx( crying and 0 or 1, sadPitch )
+            self.glee_SadDucked = crying
 
+        end
+
+        -- only on change, every call restarts the fade
+        if self.glee_SadDucked ~= crying then
+            self.glee_SadDucked = crying
+            self.glee_SadSound:ChangeVolume( crying and 0 or 1, sadDuckFade )
+
+        end
     end
 
     function ENT:OnRemove()
         self:StopCrySound()
+        self:StopSadSound()
 
     end
 end

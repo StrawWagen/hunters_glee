@@ -6,6 +6,7 @@ function GM:SpawnASkull( pos, ang, termSkull, persistParent )
     if not IsValid( skull ) then return end
     if IsValid( persistParent ) then -- something died to make this skull, it will persist thru rounds
         skull.persistentSkull = true
+        skull:StartBleeding( persistParent:GetBloodColor() )
 
         local mdlScale = persistParent:GetModelScale()
         if mdlScale >= terminator_Extras.MDLSCALE_LARGE then
@@ -112,6 +113,8 @@ local function spawnTermSkull( died, dmg, _ )
     local newSkull = GAMEMODE:SpawnASkull( died:GetShootPos(), died:GetAimVector():Angle(), died.DoMetallicDamage, died )
     GAMEMODE:MarkSkullFromDeath( newSkull, dmg and dmg:GetAttacker() )
 
+    hook.Run( "glee_skullontermdeath", newSkull, died, dmg )
+
 end
 
 hook.Add( "OnTerminatorKilledRagdoll", "glee_dropterminatorskulls", spawnTermSkull )
@@ -126,6 +129,8 @@ hook.Add( "PlayerDeath", "glee_dropplayerskulls", function( died, _, attacker )
     local newSkull = GAMEMODE:SpawnASkull( died:GetShootPos(), died:GetAimVector():Angle(), nil, died )
     GAMEMODE:MarkSkullFromDeath( newSkull )
     newSkull:SetOwnerSteamID64( died:SteamID64() )
+
+    hook.Run( "glee_playerdroppedskull", died, newSkull )
 
 end )
 
@@ -372,8 +377,15 @@ hook.Add( "glee_procskulls_skullspawned", "glee_nailskulltowall", function( skul
     local hitPos = wallTrace.HitPos
     local hitNormal = wallTrace.HitNormal
 
-    local centerOffset = skull:WorldSpaceCenter() - skull:GetPos()
-    skull:SetPos( hitPos + hitNormal * skull:BoundingRadius() - centerOffset )
+    -- skulls spawn at a random yaw, so measure the rotated box's reach toward the wall
+    local toWallLocal = skull:WorldToLocal( skull:GetPos() - hitNormal )
+    local mins, maxs = skull:OBBMins(), skull:OBBMaxs()
+    local reach = 0
+    for _, axis in ipairs( { "x", "y", "z" } ) do
+        reach = reach + math.max( toWallLocal[axis] * mins[axis], toWallLocal[axis] * maxs[axis] )
+
+    end
+    skull:SetPos( hitPos + hitNormal * reach )
 
     local nailPos = skull:WorldToLocal( hitPos + hitNormal * nailSinkDist )
     local nailAng = skull:WorldToLocalAngles( ( -hitNormal ):Angle() )

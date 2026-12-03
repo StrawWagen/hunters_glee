@@ -11,7 +11,7 @@ SWEP.Category = "Hunter's Glee"
 SWEP.Spawnable = true
 
 if CLIENT then
-    terminator_Extras.glee_CL_SetupSwep( SWEP, "glee_backpackable_radio", "materials/entities/swepts_radio_old.png" )
+    terminator_Extras.glee_CL_SetupSwep( SWEP, "glee_backpackable_radio", "materials/entities/glee_backpackable_radio.png" )
 
 end
 

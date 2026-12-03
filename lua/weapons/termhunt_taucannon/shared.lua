@@ -67,8 +67,10 @@ end
 
 local max_Charge = 20
 local charge_SlowdownThresh = 10
+SWEP.MaxCharge = max_Charge -- cl_chargeglow.lua reads these too
+SWEP.ChargeSlowdownThresh = charge_SlowdownThresh
 local gauss_Dmg = 75
-local gauss_Hull = Vector( 2, 2, 2 )
+local gauss_HullSize = 2
 
 function SWEP:SetupDataTables()
     self:NetworkVar( "Int", 0, "ChargeLevel" )
@@ -113,6 +115,65 @@ local instaKillBlacklist = {
     ["npc_combinegunship"] = true,
 }
 
+-- Beam, what others see and hear ----------------------------------------
+
+-- near miss sounds, for anyone the beam passes close to
+-- other clients never run FireBullets, so the server has to tell them
+local flybySounds = {
+    "weapons/gauss/fire1.wav",
+}
+local flybyBulletors = {
+    "weapons/fx/nearmiss/bulletltor03.wav",
+    "weapons/fx/nearmiss/bulletltor04.wav",
+    "weapons/fx/nearmiss/bulletltor14.wav",
+    "weapons/fx/nearmiss/bulletltor06.wav",
+}
+local flybyRadius = 150
+
+local function beamFlyby( shooter, start, hitPos, chargeLevel )
+    local radius = flybyRadius + chargeLevel * 10
+
+    for _, ply in player.Iterator() do
+        if ply == shooter then continue end
+
+        local earPos = ply:EyePos()
+        local dist, nearest, distAlong = util.DistanceToLine( start, hitPos, earPos )
+        if dist > radius then continue end
+        if distAlong <= 0 then continue end -- behind the muzzle, the beam never passed them
+
+        local occluded = util.TraceLine( {
+            start = nearest,
+            endpos = earPos,
+            mask = MASK_SOLID_BRUSHONLY,
+        } ).Hit
+        if occluded then continue end
+
+        local filter = RecipientFilter()
+        filter:AddPlayer( ply )
+
+        local closeness = 1 - dist / radius
+        local snd = flybySounds[math.random( #flybySounds )]
+        EmitSound( snd, nearest, 0, CHAN_STATIC, 0.25 + closeness * 0.5, 75 + chargeLevel, SND_NOFLAGS, math.random( 140, 180 ) - chargeLevel, 0, filter )
+
+        local sndBulletor = flybyBulletors[math.random( #flybyBulletors )]
+        EmitSound( sndBulletor, nearest, 0, CHAN_ITEM, 0.1 + closeness * 0.5, 75 + chargeLevel, SND_NOFLAGS, math.random( 180, 200 ) - chargeLevel, 0, filter )
+
+    end
+end
+
+-- sent from the server so everyone sees one impact, the shooter included
+local function beamImpact( hitPos, hitNormal, chargeLevel, hitWorld )
+    local impactData = EffectData()
+    impactData:SetOrigin( hitPos )
+    impactData:SetNormal( hitNormal )
+    impactData:SetScale( chargeLevel )
+    impactData:SetFlags( hitWorld and 1 or 0 )
+    util.Effect( "eff_huntersglee_tauimpact", impactData, true, true )
+
+end
+
+-- Firing and handling ---------------------------------------------------
+
 function SWEP:DumpCharge()
     local owner = self:GetOwner()
 
@@ -140,9 +201,19 @@ function SWEP:DumpCharge()
 
     end
 
+    -- every bullet in the volley shares one line, so only the first one's trace is kept
+    local beamStart, beamEnd, beamNormal, beamHitSky, beamHitWorld
     bullet.Callback = function( _attacker, trace, dmginfo )
+        if not beamEnd then
+            beamStart = trace.StartPos
+            beamEnd = trace.HitPos
+            beamNormal = trace.HitNormal
+            beamHitSky = trace.HitSky
+            beamHitWorld = trace.HitWorld
+
+        end
+
         if needsSplode then
-            isFirstBullet = nil
             local attacker = IsValid( owner ) and owner or self
             terminator_Extras.GleeFancySplode( trace.HitPos + trace.HitNormal * 10, 10 * chargeLevel, 8 * chargeLevel, attacker, self )
 
@@ -185,13 +256,30 @@ function SWEP:DumpCharge()
     bullet.Src      = start
     bullet.Force    = 500 + chargeLevel * 5
     bullet.Spread   = Vector( 0, 0, 0 )
-    bullet.HullSize = 1
+    bullet.HullSize = gauss_HullSize
     bullet.Damage   = damage
-    bullet.Tracer	= 1
-    bullet.TracerName = "HL1GaussBeam_GMOD"
+    bullet.Tracer	= 0 -- drawn below, so the width can follow the charge
     bullet.Attacker = owner
-    bullet.HullSize = gauss_Hull
     self:FireBullets( bullet )
+
+    if beamEnd then
+        local beamData = EffectData()
+        beamData:SetStart( beamStart )
+        beamData:SetOrigin( beamEnd )
+        beamData:SetEntity( self )
+        beamData:SetAttachment( 1 )
+        beamData:SetScale( chargeLevel )
+        util.Effect( "eff_huntersglee_taubeam", beamData )
+
+        if SERVER then
+            beamFlyby( owner, beamStart, beamEnd, chargeLevel )
+
+            if not beamHitSky then
+                beamImpact( beamEnd, beamNormal, chargeLevel, beamHitWorld )
+
+            end
+        end
+    end
 
     if validOwner then
         local forceDir = -dir
@@ -228,6 +316,11 @@ function SWEP:DumpCharge()
         end
     else
         self:GetPhysicsObject():ApplyForceCenter( -dir * chargeLevel * 1000 )
+
+    end
+
+    if chargeLevel >= charge_SlowdownThresh then
+        self:EmitSound( "weapons/physcannon/superphys_launch4.wav", 90, 140 + -chargeLevel, 1, CHAN_STATIC )
 
     end
 
@@ -401,7 +494,11 @@ function SWEP:PrimaryAttack()
     bullet.TracerName		= "HL1GaussBeam_GMOD"
     bullet.Attacker = owner
 
+    local beamStart, beamEnd
     bullet.Callback = function( _, trace, dmginfo )
+        beamStart = trace.StartPos
+        beamEnd = trace.HitPos
+
         local hitEnt = trace.Entity
         if not hitEnt.isGleeRescueHeli then
             dmginfo:SetDamageType( bit.bor( DMG_AIRBOAT, DMG_BLAST ) )
@@ -434,11 +531,10 @@ function SWEP:PrimaryAttack()
                 bulletCallback.Src = trace.HitPos
                 bulletCallback.Force = 100
                 bulletCallback.Spread = Vector( 0.01, 0.01, 0 )
-                bulletCallback.HullSize = 1
+                bulletCallback.HullSize = gauss_HullSize
                 bulletCallback.Damage = gauss_Dmg
                 bulletCallback.Tracer		= 0
                 bulletCallback.Attacker = owner
-                bulletCallback.HullSize = gauss_Hull
                 self:FireBullets( bulletCallback )
 
             end )
@@ -454,6 +550,10 @@ function SWEP:PrimaryAttack()
 
     self:FireBullets( bullet )
 
+    if SERVER and beamEnd then
+        beamFlyby( owner, beamStart, beamEnd, 1 )
+
+    end
 end
 
 -- always drop tau cannon and trigger DumpCharge on death
@@ -584,6 +684,12 @@ function SWEP:SecondaryAttack()
 
         end
     end
+end
+
+AddCSLuaFile( "cl_chargeglow.lua" )
+if CLIENT then
+    include( "cl_chargeglow.lua" )
+
 end
 
 if not SERVER then return end

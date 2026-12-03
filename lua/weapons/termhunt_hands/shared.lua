@@ -1,4 +1,4 @@
-SWEP.Author         = "Based off of pac3 hands."
+SWEP.Author         = "Straw W Wagen.\nViewmodel by Reshed\nBased off of pac3 hands."
 SWEP.Contact         = ""
 SWEP.Purpose         = "To shove"
 SWEP.Instructions   = "Left click to shove"

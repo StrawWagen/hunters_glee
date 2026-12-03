@@ -11,6 +11,11 @@ SWEP.Author = "ye + Straw W Wagen"
 SWEP.Spawnable = true
 SWEP.WorldModel = "models/glee/nvg/nvg_pvs14.mdl"
 
+if CLIENT then
+    terminator_Extras.glee_CL_SetupSwep( SWEP, "glee_nvg_t7_deep", "materials/vgui/hud/glee_nvg_t7.png" )
+
+end
+
 -- range = past this, nothing shows through walls
 -- fadeFrom = from this far out, they dim, to nothing at range
 SWEP.Deep = {

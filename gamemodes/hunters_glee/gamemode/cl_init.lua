@@ -96,6 +96,8 @@ include( "modules/clhud/cl_bosshealthbar.lua" )
 include( "modules/clhud/cl_noticefeed.lua" )
 include( "modules/pickupnotices/cl_pickupnotices.lua" )
 
+include( "modules/glee_christmas/cl_glee_christmas_snow.lua" )
+
 
 -- from https://github.com/Facepunch/garrysmod/blob/e189f14c088298ca800136fcfcfaf5d8535b6648/garrysmod/lua/includes/modules/killicon.lua#L202
 local killIconColor = Color( 255, 80, 0, 255 )

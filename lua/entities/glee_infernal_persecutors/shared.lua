@@ -245,7 +245,7 @@ function ENT:Place()
 
     GAMEMODE:AddMischievousness( self.player, 10, "summoned infernal hecklers" )
     if self.PersistGuiltAdded and self.PersistGuiltAdded > 0 then
-        GAMEMODE:IncrementPersistentGuilt( self.player, self.PersistGuiltAdded, "Your guilt grows..." )
+        GAMEMODE:AddItemGuilt( self.player, self.PersistGuiltAdded, "Your guilt grows..." )
 
     end
 

@@ -6,6 +6,7 @@
     A weapon you've never held stays up until you hold it, so it's not forgotten in the inventory.
     SWEP.glee_NoticePickupIcon = false shows no notice, for weapons that come with something that has its own.
     Ammo and items keep a running count, the same pickup again adds to it.
+    Ammo shows no icon, unless its weapon put itself in huntersGlee_AmmoPickupIcons.
     Health and armor items are the server's, see sv_pickupnotices.lua.
     Only the living pick things up, so it's all alive only.
 --]]-------------------------------------
@@ -97,8 +98,10 @@ function GM:HUDWeaponPickedUp( wep )
 end
 
 function GM:HUDAmmoPickedUp( name, amount )
+    local iconClass = huntersGlee_AmmoPickupIcons[name]
     huntersGlee_Notify( nil, {
         text = { alive = phrase( name .. "_ammo" ) .. " +{num}" },
+        iconWeapon = iconClass and { alive = iconClass },
         addNum = amount,
         time = PICKUP_TIME,
     } )

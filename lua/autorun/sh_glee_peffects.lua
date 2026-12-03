@@ -4,6 +4,7 @@ terminator_Extras = terminator_Extras or {}
 local TYPE_FROMENT = 1
 local TYPE_ATPOS = 2
 local TYPE_EFFECT = 3
+local TYPE_STOPFROMENT = 4
 
 if SERVER then
     util.AddNetworkString( "glee_peffect_play" )
@@ -46,6 +47,13 @@ local function doPrecache()
 
     game.AddParticles( "particles/glee/glee_infernal_skeleton_death.pcf" )
     PrecacheParticleSystem( "glee_infernal_skeleton_death" )
+    game.AddParticles( "particles/glee/glee_infernal_skeleton_death_ambler.pcf" )
+    PrecacheParticleSystem( "glee_infernal_skeleton_death_ambler" )
+    game.AddParticles( "particles/glee/glee_infernal_skeleton_skull.pcf" )
+    PrecacheParticleSystem( "glee_infernal_skeleton_skull" )
+    game.AddParticles( "particles/glee/glee_infernal_skeleton_boss_death.pcf" )
+    PrecacheParticleSystem( "glee_infernal_skeleton_boss_death" )
+    PrecacheParticleSystem( "glee_infernal_skeleton_boss_explosion" )
 
 end
 if engine.ActiveGamemode() == "hunters_glee" then
@@ -100,7 +108,54 @@ if SERVER then
         net.Broadcast()
 
     end
+
+    --[[---------------------------------------------------------
+        terminator_Extras.StopPFXFromEnt
+        @desc Stops one named particle effect on an entity, for every client that can see it.
+            Ordered with DoPFXFromEnt, so stop then play lets the new effect take over.
+        @param effString: The particle system's name.
+        @param ent: The entity it was playing on.
+    ---------------------------------------------------------]]
+    function terminator_Extras.StopPFXFromEnt( effString, ent )
+        timer.Simple( 0, function()
+            if not IsValid( ent ) then return end
+            local recipFilter = RecipientFilter()
+            recipFilter:AddPAS( ent:WorldSpaceCenter() )
+            net.Start( "glee_peffect_play" )
+                net.WriteUInt( TYPE_STOPFROMENT, 4 )
+                net.WriteString( effString )
+                net.WriteEntity( ent )
+            net.Send( recipFilter )
+
+        end )
+    end
 else
+    --[[---------------------------------------------------------
+        terminator_Extras.PlayPFXOnEnt
+        @desc Plays a particle effect on an entity, right now, on this client only.
+            Call it from the entity's client Initialize to start an effect the moment it appears,
+            DoPFXFromEnt's net message can arrive before a just-spawned entity does.
+        @param effString: The particle system's name.
+        @param ent: The entity it follows.
+    ---------------------------------------------------------]]
+    function terminator_Extras.PlayPFXOnEnt( effString, ent )
+        if not precached then doPrecache() end
+        ent:CreateParticleEffect( effString, 0 )
+
+    end
+
+    --[[---------------------------------------------------------
+        terminator_Extras.StopPFXOnEnt
+        @desc Stops one named particle effect on an entity, right now, on this client only.
+            Other effects on the entity keep playing.
+        @param effString: The particle system's name, same as given to PlayPFXOnEnt.
+        @param ent: The entity it was playing on.
+    ---------------------------------------------------------]]
+    function terminator_Extras.StopPFXOnEnt( effString, ent )
+        ent:StopParticlesNamed( effString )
+
+    end
+
     net.Receive( "glee_peffect_play", function()
         if not precached then doPrecache() end
         local readType = net.ReadUInt( 4 )
@@ -109,7 +164,14 @@ else
             local ent = net.ReadEntity()
             if not IsValid( ent ) then return end
 
-            ent:CreateParticleEffect( effString, 0 )
+            terminator_Extras.PlayPFXOnEnt( effString, ent )
+
+        elseif readType == TYPE_STOPFROMENT then
+            local effString = net.ReadString()
+            local ent = net.ReadEntity()
+            if not IsValid( ent ) then return end
+
+            terminator_Extras.StopPFXOnEnt( effString, ent )
 
         elseif readType == TYPE_ATPOS then
             local effString = net.ReadString()

@@ -13,10 +13,18 @@ SWEP.Author = "ye + Straw W Wagen"
 SWEP.Spawnable = true
 SWEP.WorldModel = "models/glee/nvg/nvg_pvs14.mdl"
 
+if CLIENT then
+    terminator_Extras.glee_CL_SetupSwep( SWEP, "glee_nvg_t7", "materials/vgui/hud/glee_nvg_t7.png" )
+
+end
+
 SWEP.GleeNVG = {
-    lamp = 0.001,
+    -- the same light as the haptic goggles
+    lamp = 0.6,
+    lampColor = Color( 70, 70, 100 ),
+    lampFarZ = 2500,
     -- the goggles hum while they're down, the same sweep loop the haptic radar runs on
-    runSound = "sound/glee/nvg/motiontracker_noise_loop.wav",
+    runSound = "sound/hunters_glee/nvg/motiontracker_noise_loop.wav",
     runSoundVolume = 0.35,
 }
 

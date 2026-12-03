@@ -6,6 +6,8 @@ Have an idea? Read [DESIGN_GUIDELINES.md](DESIGN_GUIDELINES.md) first, it covers
 Want to add content? The [README](README.md) documents miseries, shop items and status effects.
 Using an AI agent? Point it at [THE_SLOP_HOLE.md](THE_SLOP_HOLE.md) too.
 AI-written PRs get held to a higher bar, because every line could be a hallucination, so don't get attached to them.
+What an agent writes is low effort by default, it's on you to question every draft until it isn't.
+THE_SLOP_HOLE.md, "AI-written PRs", says what that takes.
 
 ---
 

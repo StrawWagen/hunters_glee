@@ -155,6 +155,38 @@ Every player downloads all of Glee, so every megabyte counts.
 A small change or a single weapon shouldn't bring a mountain of models, materials and textures with it.
 Around 1 to 5 MB per weapon is ideal.
 
+Find the cheapest fix for the asset in front of you.
+Shrink it in the format it's already in, and don't convert it to another format just to make it smaller.
+
+The biggest win is almost always lowering resolution.
+A 4k texture is never needed in a game this old.
+1024 is a ceiling for a viewmodel, like the AR3's, not a target.
+Things seen from across a room, or only as a world model, can go much lower.
+
+**Textures**
+- Lower the resolution first, ideally keeping a power of two.
+- A `.vtf` that's already DXT1 or DXT5 at a sensible size is done, leave it.
+- If one needs shrinking, [VTFEdit](https://nemstools.github.io/pages/VTFLib-Download.html) resizes it and the `.vmt` stays the same.
+- Uncompressed `BGRA8888` is the thing to avoid, DXT1 is fine, or DXT5 if it has alpha.
+  Normal maps are the exception, DXT can smear them, so check those in game.
+
+**PNGs**
+- Resize and compress them as PNGs.
+  They don't need to become a `.vtf` and `.vmt` to get smaller.
+- Icons have their own process, from reusing one to a transparent cut-out, including the size to save them at.
+  The README is the ground truth, [How much icon does it need?](README.md#how-much-icon-does-it-need) and [Making an icon](README.md#making-an-icon).
+
+**Sounds**
+- Compressing them is fine, `.ogg` or `.mp3` instead of `.wav`.
+- Source only accepts specific bitrates, so a file in the wrong one won't play right.
+  Test every converted sound in game.
+- Seamless loops may need to stay `.wav`.
+
+**Models**
+- Don't try to compress them, it's not worth the pain.
+  Keep the size down by finding and using ones from authors who understand model optimisation.
+  (AND ALWAYS GIVE CREDIT!!!!)
+
 Big additions can still be worth it, the music update was.
 They just need to earn their size.
 

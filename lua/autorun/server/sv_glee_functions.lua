@@ -28,6 +28,32 @@ function terminator_Extras.GleeFancySplode( pos, damage, radius, attacker, infli
 
 end
 
+local maxPlayerIgniteTime = 6 -- seconds, lightning's powa * 5 burn is a death sentence for players
+
+--[[---
+terminator_Extras.glee_IgniteThingSafe
+@desc Ignites a thing, credited to the attacker. Skips non solids, the attacker itself, and weapons held by players.
+@param thing Entity to burn.
+@param time Burn length in seconds, players are capped at maxPlayerIgniteTime.
+@param attacker Entity that gets the credit, and never burns from this.
+@param inflictor Optional, the attacker's weapon or projectile.
+@return true if it was set on fire.
+---]]
+function terminator_Extras.glee_IgniteThingSafe( thing, time, attacker, inflictor )
+    if thing == attacker then return end
+    if not thing:IsSolid() then return end
+    if thing:IsWeapon() and IsValid( thing:GetOwner() ) and thing:GetOwner():IsPlayer() then return end
+
+    if thing:IsPlayer() then
+        time = math.min( time, maxPlayerIgniteTime )
+
+    end
+
+    thing:Ignite( time, 0, attacker, inflictor )
+    return true
+
+end
+
 -- for single use weapons, call once it's used up
 -- switches the holder to shove, then removes it
 -- removing it straight away auto-switches to their next gun while attack's still held, and fires it

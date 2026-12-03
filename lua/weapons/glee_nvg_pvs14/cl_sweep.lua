@@ -391,7 +391,7 @@ end
 -- a loop on its own channel, so it runs under the sweep instead of pinging over it
 -- the file loads in the background, so it's asked for once, and dropped if the radar stopped meanwhile
 
-local radarLoopSound = "sound/glee/nvg/motiontracker_noise_loop.wav"
+local radarLoopSound = "sound/hunters_glee/nvg/motiontracker_noise_loop.wav"
 local radarLoopVolume = 0.35
 local radarLoop = nil -- the playing IGModAudioChannel
 local radarLoopLoading = false

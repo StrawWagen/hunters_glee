@@ -305,6 +305,7 @@ if SERVER then
 
         local _, damagedsGuiltData = GAMEMODE:GetPlysGuiltLevel( damaged )
         if damagedsGuiltData.killedForNoGuilt then return end
+        if GAMEMODE:IsSanctionedPvpKill( damaged, attacker ) then return end
 
         GAMEMODE:SurfaceHomicidalGlee( attacker, damaged, "harmedInnocent" )
 

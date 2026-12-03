@@ -52,6 +52,8 @@ function GAMEMODE:DoGreedyPatch()
 
     GAMEMODE:SpeakAsHuntersGlee( "Made " .. breakablePatches .. " New navareas in breakable windows/brushes." )
 
+    local fastAreaIsValid = terminator_Extras.fastAreaIsValid
+    local areasFoundAt = SysTime()
     local navmeshGroups, groupCorners, navAreas = GAMEMODE:GetConnectedNavAreaGroups( navmesh.GetAllNavAreas() )
 
     GAMEMODE:SpeakAsHuntersGlee( "Understanding navmesh..." )
@@ -63,7 +65,7 @@ function GAMEMODE:DoGreedyPatch()
             coroutine_yield()
 
         end
-        if not IsValid( area ) then continue end
+        if not fastAreaIsValid( area, areasFoundAt ) then continue end
         -- cool hook that visits every navarea once per session!!!
         hook.Run( "glee_navmesh_visit", area )
 
@@ -76,7 +78,7 @@ function GAMEMODE:DoGreedyPatch()
             coroutine_yield()
 
         end
-        if not IsValid( area ) then continue end
+        if not fastAreaIsValid( area, areasFoundAt ) then continue end
         hook.Run( "glee_navmesh_postvisit", area )
 
     end
@@ -85,7 +87,7 @@ function GAMEMODE:DoGreedyPatch()
 
     GAMEMODE:SpeakAsHuntersGlee( "Finding spots to patch..." )
 
-    local potentialLinkages = GAMEMODE:FindPotentialLinkagesBetweenNavAreaGroups( navmeshGroups, groupCorners, nil )
+    local potentialLinkages = GAMEMODE:FindPotentialLinkagesBetweenNavAreaGroups( navmeshGroups, groupCorners, nil, areasFoundAt )
 
     GAMEMODE:SpeakAsHuntersGlee( "Patching..." )
 
@@ -110,16 +112,18 @@ local distanceToJustIgnore = 750
 local distanceToJustIgnoreSqr = distanceToJustIgnore^2
 local groupDistToJustIgnore = ( distanceToJustIgnore * 2 )
 
-function GAMEMODE:FindPotentialLinkagesBetweenNavAreaGroups( groups, groupCorners, maxLinksPerGroup )
+-- groupsFoundAt is SysTime() from before the groups were built, see terminator_Extras.fastAreaIsValid
+function GAMEMODE:FindPotentialLinkagesBetweenNavAreaGroups( groups, groupCorners, maxLinksPerGroup, groupsFoundAt )
 
     local AreasHaveAnyOverlap = terminator_Extras.AreasHaveAnyOverlap
+    local fastAreaIsValid = terminator_Extras.fastAreaIsValid
 
     -- yay! caching!
     local centers = {}
     local function areasCenter( area )
         local currCenter = centers[area]
         if currCenter then return currCenter end
-        if not IsValid( area ) then return vec_zero end
+        if not fastAreaIsValid( area, groupsFoundAt ) then return vec_zero end
         currCenter = area:GetCenter()
 
         centers[area] = currCenter
@@ -160,13 +164,13 @@ function GAMEMODE:FindPotentialLinkagesBetweenNavAreaGroups( groups, groupCorner
 
         for _, area1 in ipairs( group1 ) do
             coroutine_yield()
-            if not IsValid( area1 ) then continue end
+            if not fastAreaIsValid( area1, groupsFoundAt ) then continue end
             local perfectConnectionCount = 0
 
             for _, area2 in ipairs( group2 ) do
                 coroutine_yield()
-                if not IsValid( area1 ) then break end
-                if not IsValid( area2 ) then continue end
+                if not fastAreaIsValid( area1, groupsFoundAt ) then break end
+                if not fastAreaIsValid( area2, groupsFoundAt ) then continue end
 
                 local area2sId = area2:GetID()
 
@@ -256,7 +260,7 @@ function GAMEMODE:FindPotentialLinkagesBetweenNavAreaGroups( groups, groupCorner
             coroutine_yield()
             local group1Ids = {}
             for _, area in ipairs( group1 ) do
-                if not IsValid( area ) then continue end
+                if not fastAreaIsValid( area, groupsFoundAt ) then continue end
                 group1Ids[area:GetID()] = true
 
             end
@@ -271,7 +275,7 @@ function GAMEMODE:FindPotentialLinkagesBetweenNavAreaGroups( groups, groupCorner
             local fauxGroup2 = {}
             for _, found in ipairs( foundInTheBox ) do
                 coroutine_yield()
-                if not IsValid( found ) then continue end
+                if not fastAreaIsValid( found, groupsFoundAt ) then continue end
                 if not group1Ids[found:GetID()] then
                     table.insert( fauxGroup2, found )
 

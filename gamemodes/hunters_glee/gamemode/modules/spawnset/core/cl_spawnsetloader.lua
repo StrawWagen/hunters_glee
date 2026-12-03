@@ -15,6 +15,7 @@ local function readPublicSet()
     local author = net.ReadString()
     if author == "" then author = nil end
     local easy = net.ReadBool()
+    local pvp = net.ReadBool()
     local tutorialExit = net.ReadBool()
     local chanceToBeVotable = readOptionalFloat()
     local chanceToBeVotableWhenHard = readOptionalFloat()
@@ -25,6 +26,7 @@ local function readPublicSet()
         description = description,
         author = author,
         easy = easy,
+        pvp = pvp,
         tutorialExit = tutorialExit,
         chanceToBeVotable = chanceToBeVotable,
         chanceToBeVotableWhenHard = chanceToBeVotableWhenHard,

@@ -19,6 +19,11 @@ SWEP.Author = "ye + Straw W Wagen"
 SWEP.Spawnable = true
 SWEP.WorldModel = "models/glee/nvg/nvg_t7.mdl"
 
+if CLIENT then
+    terminator_Extras.glee_CL_SetupSwep( SWEP, "glee_nvg_pvs14", "materials/vgui/hud/glee_nvg_pvs14.png" )
+
+end
+
 SWEP.GleeNVG = {
     lamp = 0.6,
     lampColor = Color( 70, 70, 100 ),

@@ -33,7 +33,6 @@ terminator_Extras.glee_Carrying.RegisterCarryable( "npc_turret_floor", "glee_bac
 -- upper arms swung in towards each other, palms facing in
 SWEP.ViewModelBoneMods = terminator_Extras.glee_Carrying.ElitesBoneMods( -20, 0, 0 )
 
--- starting points, needs tuning in game
 SWEP.HeldModelPos, SWEP.HeldModelAng = terminator_Extras.glee_Carrying.SCKToLocal( Vector( 4, 4, 18 ), Angle( 180, 160, -1 ) )
 SWEP.HeldModelScale = 0.6
 

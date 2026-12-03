@@ -566,14 +566,14 @@ local items = {
         weight = 900,
         shPurchaseCheck = { shopHelpers.aliveCheck,
             function( purchaser )
-                if purchaser:HasWeapon( "weapon_glee_crapvidcam" ) then return false, "You already have a Crappy Video Camera." end
+                if purchaser:HasWeapon( "glee_weapon_crapvidcam" ) then return false, "You already have a Crappy Video Camera." end
                 return true
 
             end
         },
         svOnPurchaseFunc = function( purchaser )
             shopHelpers.purchaseWeapon( purchaser, {
-                class = "weapon_glee_crapvidcam",
+                class = "glee_weapon_crapvidcam",
                 confirmSoundWeight = 1,
 
             } )
