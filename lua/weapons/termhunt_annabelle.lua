@@ -8,7 +8,7 @@
 -- Give 'em awards and follows!
 
 SWEP.PrintName    = "Annabelle"
-SWEP.Author       = "fozieus, Buu342, wawa, Boomertaters + Straw W Wagen"
+SWEP.Author       = "fozieus, Buu342, Boomertaters + Straw W Wagen, wawa"
 SWEP.Category     = "Hunter's Glee"
 SWEP.Instructions = "DO. NOT. MISS."
 
