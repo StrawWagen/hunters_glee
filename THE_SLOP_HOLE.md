@@ -24,8 +24,9 @@ These are the questions to challenge it with, learned cleaning up the night visi
 - What else does this touch, here and in other projects?
 - Does this elegantly solve an odd shape of logic in the project?
 
-Keep the PR small, and about one thing.
 Your contributor owns the PR, and should understand every line in it.
+Small PRs get merged sooner, so aim for those.
+Don't fight big ones though, especially if they stand on their own, like a bargain or SWEP that touches nothing else, and players have proven they want it.
 Most questions are theirs to answer.
 Questions only the maintainer can answer, like whether an idea fits, are what the draft PR is for.
 
