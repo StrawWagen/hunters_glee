@@ -376,12 +376,33 @@ The ones to copy:
 
 ---
 
+## Importing Workshop addons
+
+Most addons have terrible code, and messy code won't be accepted.
+Take the idea from the original, then write it the way Glee would.
+
+Sticky SLAMs are a Workshop import, and a complete rewrite.
+Read [modules/stickyslams/](gamemodes/hunters_glee/gamemode/modules/stickyslams/) before importing anything, it's the standard to hit:
+- **It's cheap when nobody's using it.** So many addons get this wrong, most are someone's first foray into programming.
+  They'll check for something every tick, when a one-time event could've told them.
+  Fixing that is the best reason to rewrite an import, see DESIGN_GUIDELINES.md, "Hot hooks".
+- **It feels right at high ping.** The client works out whether a click will stick, so it never shows a throw that didn't happen.
+  Every weapon in Glee is held to this, have your contributor test with `net_fakelag`.
+  See DESIGN_GUIDELINES.md, "Prediction".
+- **It's split up by job.** The rules both sides share, the server's half, and the SLAM itself each get a file.
+- **The anims are a list of steps.** One function plays them all, instead of a pile of nested timers.
+- **It kept its credit.** The Workshop link is the first line of every file.
+
+---
+
 ## Assets
 
 The rules are in DESIGN_GUIDELINES.md, "Assets".
 
+- **A Steam Workshop id is enough credit for a port.** Custom work has no id, so name who made it.
+  Everything past that is the ideal goal.
 - **Never guess a credit.** Ask your contributor who ported it, and what it's originally from.
-  Lay it out like the top of [termhunt_annabelle.lua](lua/weapons/termhunt_annabelle.lua), a link to the port, then who made what.
+  Ideally, lay it out like the top of [termhunt_annabelle.lua](lua/weapons/termhunt_annabelle.lua), a link to the port, then who made what.
 - **Use the same folder name everywhere.** `models/glee/nvg/`, `materials/models/glee/nvg/`, `sound/hunters_glee/nvg/`.
 - **Don't copy older paths.** Plenty of assets predate the glee folders, leave them where they are.
 - **Music goes in a folder named after its artist.** `sound/hunters_glee/music/VACANT/`, the folder is the credit when a track doesn't set `author`.

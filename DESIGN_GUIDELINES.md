@@ -158,6 +158,7 @@ Recompile the model with [Crowbar](https://developer.valvesoftware.com/wiki/Crow
 **Only bring what it needs.**
 Every player downloads all of Glee, so every megabyte counts.
 Around 1 to 5 MB is ideal, for everything you're adding.
+That's a target to hit, not a hard limit.
 Ported addons often come with files nothing uses, leave those behind.
 
 Big additions can still be worth it, the music update was.
@@ -173,7 +174,7 @@ It should only find your copy, or nothing if you deleted the file.
 #### Making assets smaller
 
 Find the cheapest fix for the asset in front of you.
-Shrink it in the format it's already in, and don't convert it just to make it smaller.
+Keep it the same type of file, don't convert it just to make it smaller.
 Lowering the resolution is almost always the biggest win.
 
 - **Textures:** A 4k texture is never needed in a game this old.
@@ -202,16 +203,29 @@ Spawnsets, the shop, status effects and plenty more expect it.
 
 ### Prediction
 
-Every existing weapon holds up at high ping, with no prediction errors.
+Every weapon in Glee feels as close to perfect as it can at 100 ping, even 200.
 It'd be great to keep that streak going.
-`net_fakelag 50` in console simulates 100 ping, and is a good test.
+
+`net_fakelag 50` in console simulates 100 ping, `net_fakelag 100` simulates 200, and 0 turns it back off.
+Test in a multiplayer game, singleplayer doesn't predict anything.
 
 Movement mechanics are especially fickle with prediction, so they're worth extra testing.
+Sprinting on [the hands](lua/weapons/termhunt_hands/shared.lua) is the one to learn from.
+While the client waits on the server, it runs the same moves over and over.
+So sprinting only saves its new speed the first time, or laggy players would speed up too fast.
+It's the example for hot hooks too, right below.
 
 ### Hot hooks
 
 A hook that runs all the time costs something every frame, for every player.
 `GM:Move` and its family, `Think`, `Tick`, `OnEntityCreated`, `EntityTakeDamage`, things like that.
-It's worth checking whether a rarer hook can do the job.
-When it really does need to be hot, keeping the work inside it small goes a long way.
+That's easy to miss alone in sandbox, but Glee has to run with 24 players online.
+
+**Look for a one-time event first.**
+When a player dies, `PlayerDeath` sets off their [sticky SLAMs](gamemodes/hunters_glee/gamemode/modules/stickyslams/sv_stickyslams.lua), so no SLAM has to keep checking on its owner.
+
+**No event for it? Bail early.**
+Sticky SLAMs need to see every player's clicks, every tick.
+So the first thing that hook does is check for a held SLAM, and stop there for everyone else.
+
 Use termhunt_hands's running code as an example of correctly managed expensive logic that always runs in the background.

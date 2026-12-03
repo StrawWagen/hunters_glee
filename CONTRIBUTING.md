@@ -24,6 +24,8 @@ and much harder after hours of work are built on top of them.
 Glee doesn't strictly follow a style guide,
 but the [CFC GLua style guidelines](https://github.com/CFC-Servers/cfc_glua_style_guidelines) are a good reference.
 When in doubt, match the code around you.
+Messy code won't be accepted.
+Most addons are full of it, so expect to rewrite anything you import.
 Run [glualint](https://github.com/FPtje/GLuaFixer) with `glualint lint <files>` on what you touched.
 It picks up the settings in [glualint.json](glualint.json) automatically.
 
@@ -49,7 +51,7 @@ A few things specific to Glee:
 Adding models, textures, sounds, or any other assets?
 [Assets](DESIGN_GUIDELINES.md#assets) has the why, and tips for making them smaller.
 
-- [ ] Credited whoever ported it, the original author or game, and anyone who made custom parts
+- [ ] Credited everyone you can, at least a Workshop link, or a name for custom work
 - [ ] New files are properly moved to a /glee folder, icons aside
 - [ ] Only the files it needs, ideally under 5 MB
 - [ ] Works with the original addon uninstalled
