@@ -807,6 +807,7 @@ Sounds must be in a subfolder of `sound/`, so a sound's path always has a `/`.
 | `chanceToBeVotableWhenHard` | ❌ | Used instead while this misery still challenges the host, judged by its escape multiplier. Set it higher, so it sticks around while it's fun and fades out once they've mastered it |
 | `easy` | ❌ | Marks this as a beginner misery. Tagged `(EASY)` in the !rtm vote, and while an easy one is active the vote prefers offering other easy ones. Also soft-caps its escape reward multiplier |
 | `pvp` | ❌ | `true` makes every player kill sanctioned. Full damage, no guilt for kills or evil items. Guilt tiers still punish, so the guilty can't hide in here |
+| `minPlayers` | ❌ | Needs this many players online, 0-255. Left out of votes and nominations without them, and if players leave mid round, a vote starts by itself. For miseries that mean nothing alone, like `pvp` ones. See [guiltless_glee](lua/glee_spawnsets/sv_guiltless_glee.lua) |
 | `maxSpawnCount` | ❌ | Hard cap on hunter count. 10 is default, 6 is `hunters_glee`, 60 is `combine_onslaught` |
 | `waveInterval` | ❌ | Seconds between spawn waves, skipped if all hunters are cleared. Default is 60 - 96 |
 | `startingSpawnCount` | ❌ | How many hunters it wants at the start, grows with `spawnCountPerDifficulty`. Never below the player count, up to 8. About 2 by default, 8 is `combine_onslaught` |

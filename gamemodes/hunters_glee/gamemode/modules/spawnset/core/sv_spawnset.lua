@@ -40,6 +40,9 @@ function GM:IsValidSpawnSet( spawnSet )
     if not isstring( spawnSet.description ) then yapErr( spawnSet, "has invalid .description" ) return end
     if spawnSet.author ~= nil and not isstring( spawnSet.author ) then yapErr( spawnSet, "has invalid .author" ) return end
 
+    local minPlayers = spawnSet.minPlayers -- sent as a byte, see sv_spawnsetloader
+    if minPlayers ~= nil and not ( isnumber( minPlayers ) and minPlayers >= 0 and minPlayers <= 255 ) then yapErr( spawnSet, "has invalid .minPlayers" ) return end
+
     -- validate more complex variables
     for name, kind in pairs( defaultedFieldKinds ) do
         local value = spawnSet[name]
