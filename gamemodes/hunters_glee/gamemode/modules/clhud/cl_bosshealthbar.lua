@@ -30,7 +30,7 @@ local criticalFraction = 0.2 -- below this it blinks
 local criticalBlinkInterval = 0.4
 local killFlash = 1.2
 
-local topPadding = terminator_Extras.defaultHudPaddingFromBottom * 2 -- level with the top left lane
+local topPadding = terminator_Extras.defaultHudPaddingFromTop -- level with the top left lane
 
 local lookInterval = 0.25
 local nearDistance = 2000 -- to spot a boss alive, and to see its bar dead
