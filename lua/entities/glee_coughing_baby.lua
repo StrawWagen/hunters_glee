@@ -11,6 +11,7 @@
     Dying runs glee_coughingbaby_died( baby, attacker, soul ), before it bursts, see glee_coughing_baby_soul.
 
     The Coughing Baby bargain hooks all three, see sh_default_bargains.lua.
+    It also reads glee_BornAt, CurTime when the baby was made, to keep the haunting on the baby's cry schedule.
 
     Server blocks run Coughing, Health, Crying, Dying, all driven from Think at their bottom.
     The cry is heard through the clientside block after them.
@@ -487,7 +488,6 @@ if CLIENT then
 
     end
 
-    -- every tick
     function ENT:UpdateCrySound()
         local cryingUntil = self:GetCryingUntil()
         local crying = CurTime() < cryingUntil

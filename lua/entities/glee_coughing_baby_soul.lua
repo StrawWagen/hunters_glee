@@ -181,7 +181,6 @@ if CLIENT then
 
     end
 
-    -- every frame
     function ENT:UpdateCrySound()
         local cryingUntil = self:GetCryingUntil()
         if CurTime() >= cryingUntil then

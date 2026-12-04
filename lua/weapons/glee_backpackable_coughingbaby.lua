@@ -1,3 +1,12 @@
+--[[
+    How you carry a glee_coughing_baby.
+
+    Hold PRIMARY to rock it, the baby reads that to calm down, see GetCryScoreRate.
+    The rest is the viewmodel, clientside only.
+    Rocking sways the arms, more shakily the more scared you are.
+    Coughing kicks the arms and puffs out of its mouth, whenever the baby's LastCough changes.
+    The server block just below is the rocking flag, the viewmodel blocks follow it.
+]]
 
 AddCSLuaFile()
 
@@ -40,6 +49,9 @@ SWEP.SpeedModifier = -15
 SWEP.PlaceAng = Angle( -90, -90, 0 ) -- turns the model within its placement, upright and facing the same way as the placer
 
 SWEP.Primary.Automatic = true
+
+
+-- Rocking, the flag the baby reads ---------------------------------------------
 
 function SWEP:SetupDataTables()
     BaseClass.SetupDataTables( self )
@@ -135,11 +147,11 @@ function SWEP:ApplyRock( pos, ang )
 
     end
 
-    local rate = Lerp( stress, rockRateCalm, rockRateFrantic ) * ( self.glee_RockTempo or 1 )
+    local rate = Lerp( stress, rockRateCalm, rockRateFrantic ) * self.glee_RockTempo
     phase = phase + rate * dt
     self.glee_RockPhase = phase
 
-    local size = easeTowards( self.glee_RockSize or 1, self.glee_RockSizeTarget or 1, swingSizeEaseRate, dt )
+    local size = easeTowards( self.glee_RockSize or 1, self.glee_RockSizeTarget, swingSizeEaseRate, dt )
     self.glee_RockSize = size
 
     -- shake, chasing a new random target every so often
@@ -199,6 +211,25 @@ local coughKickTurn = 2 -- degrees, random pitch and roll
 local puffGravity = Vector( 0, 0, 10 )
 local spitGravity = Vector( 0, 0, -300 )
 
+-- the breath, a few soft puffs
+local puffCount = { min = 2, max = 4 }
+local puffSpeed = { min = 15, max = 35 } -- along the mouth's direction
+local puffScatter = 5
+local puffDieTime = { min = 0.3, max = 0.5 }
+local puffStartSize = { min = 1, max = 2 }
+local puffEndSize = { min = 2, max = 4 }
+local puffRollDelta = 2
+local puffColor = Color( 230, 230, 220 )
+local puffAirResistance = 100
+
+-- the spit, a few specks that fall
+local spitCount = { min = 0, max = 2 }
+local spitSpeed = { min = 30, max = 60 }
+local spitScatter = 10
+local spitDieTime = { min = 0.2, max = 0.4 }
+local spitStartSize = { min = 0.1, max = 0.2 }
+local spitColor = Color( 220, 210, 150 )
+
 function SWEP:GetCoughMouth( held )
     local pos = held:LocalToWorld( coughMouthPos * self.HeldModelScale )
     local dir = Vector( coughMouthDir )
@@ -224,35 +255,35 @@ function SWEP:CoughPuff( held )
     end
     emitter:SetPos( pos )
 
-    for _ = 1, math.random( 2, 4 ) do
+    for _ = 1, math.random( puffCount.min, puffCount.max ) do
         local puff = emitter:Add( "particle/particle_smokegrenade1", pos )
         if puff then
-            puff:SetVelocity( ownerVel + dir * math.Rand( 15, 35 ) + VectorRand() * 5 )
-            puff:SetDieTime( math.Rand( 0.3, 0.5 ) )
+            puff:SetVelocity( ownerVel + dir * math.Rand( puffSpeed.min, puffSpeed.max ) + VectorRand() * puffScatter )
+            puff:SetDieTime( math.Rand( puffDieTime.min, puffDieTime.max ) )
             puff:SetStartAlpha( 255 )
             puff:SetEndAlpha( 0 )
-            puff:SetStartSize( math.Rand( 1, 2 ) )
-            puff:SetEndSize( math.Rand( 2, 4 ) )
+            puff:SetStartSize( math.Rand( puffStartSize.min, puffStartSize.max ) )
+            puff:SetEndSize( math.Rand( puffEndSize.min, puffEndSize.max ) )
             puff:SetRoll( math.Rand( 0, 360 ) )
-            puff:SetRollDelta( math.Rand( -2, 2 ) )
-            puff:SetColor( 230, 230, 220 )
-            puff:SetAirResistance( 100 )
+            puff:SetRollDelta( math.Rand( -puffRollDelta, puffRollDelta ) )
+            puff:SetColor( puffColor.r, puffColor.g, puffColor.b )
+            puff:SetAirResistance( puffAirResistance )
             puff:SetGravity( puffGravity )
             puff:SetLighting( true )
 
         end
     end
 
-    for _ = 1, math.random( 0, 2 ) do
+    for _ = 1, math.random( spitCount.min, spitCount.max ) do
         local spit = emitter:Add( "effects/fleck_cement" .. math.random( 1, 2 ), pos )
         if spit then
-            spit:SetVelocity( ownerVel + dir * math.Rand( 30, 60 ) + VectorRand() * 10 )
-            spit:SetDieTime( math.Rand( 0.2, 0.4 ) )
+            spit:SetVelocity( ownerVel + dir * math.Rand( spitSpeed.min, spitSpeed.max ) + VectorRand() * spitScatter )
+            spit:SetDieTime( math.Rand( spitDieTime.min, spitDieTime.max ) )
             spit:SetStartAlpha( 255 )
             spit:SetEndAlpha( 255 )
-            spit:SetStartSize( math.Rand( 0.1, 0.2 ) )
+            spit:SetStartSize( math.Rand( spitStartSize.min, spitStartSize.max ) )
             spit:SetEndSize( 0 )
-            spit:SetColor( 220, 210, 150 )
+            spit:SetColor( spitColor.r, spitColor.g, spitColor.b )
             spit:SetGravity( spitGravity )
             spit:SetLighting( true )
 
