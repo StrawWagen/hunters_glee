@@ -486,8 +486,8 @@ local items = {
     },
     -- SEE IN THE DARK
     ["nvg"] = {
-        name = "Surplus Vision\nAugmenting Goggles",
-        desc = "See the world in a totally different way.\nCould be night vision, motion vision, etc.",
+        name = "Clearance Optics",
+        desc = "Surplus Vision Augmenting Goggles\nSee the world in a totally different way...\nBest you put these to use\nOtherwise they'd just be collecting dust.",
         shCost = 200,
         shSkullCost = 0,
         markup = 2,
