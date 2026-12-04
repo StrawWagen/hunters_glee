@@ -580,7 +580,7 @@ function GM:IncrementPersistentGuilt( ply, add, msg )
     local inDaysOld = getGuiltInDays( oldPersistentGuilt )
     local inDays = getGuiltInDays( newPersistentGuilt )
 
-    ply:SetNWFloat( "glee_persistentguilt_days", inDays )
+    ply:SetNW2Float( "glee_persistentguilt_days", inDays )
 
     if developerVar:GetBool() then
         permaPrint( ply, "now has " .. inDays .. " days of guilt..." )
@@ -681,7 +681,7 @@ hook.Add( "PlayerInitialSpawn", "glee_checkpersistentguilt", function( ply )
     local guiltInDays = GAMEMODE:GetStoredPersistentGuilt( ply )
     if guiltInDays <= 0 then return end
 
-    ply:SetNWFloat( "glee_persistentguilt_days", guiltInDays )
+    ply:SetNW2Float( "glee_persistentguilt_days", guiltInDays )
 
 end )
 
@@ -818,7 +818,7 @@ concommand.Add( "glee_test_guilt_reset", function( caller, _, _args, argStr )
     util.SetPData( steamId, "glee_persistentguilt", 0 )
 
     if IsValid( ply ) then
-        ply:SetNWFloat( "glee_persistentguilt_days", 0 )
+        ply:SetNW2Float( "glee_persistentguilt_days", 0 )
         permaPrint( "GLEE: Reset guilt for " .. ply:Nick() .. " (" .. steamId .. ")" )
 
     else

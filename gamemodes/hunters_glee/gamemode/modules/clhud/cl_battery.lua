@@ -43,6 +43,12 @@ hook.Add( "glee_cl_aliveplyhud", "glee_drawbatterynotifs", function( ply, cur )
     local batteryBox = terminator_Extras.gleeHud_BatteryBox
     if not IsValid( batteryBox ) then return end
 
+    if hook.Run( "glee_cl_hudshoulddraw", "battery" ) == false then
+        batteryBox:SetState( batteryBox.STATE_HIDDEN )
+        return
+
+    end
+
     -- texture and icon color follow armor state
     local hasBattery = ply:Armor() > 0
     local texture    = hasBattery and drainingTexture or noBatteryTexture

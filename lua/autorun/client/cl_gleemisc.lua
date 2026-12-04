@@ -6,6 +6,14 @@ local input_IsMouseDown = input.IsMouseDown
 
 list.Set( "ContentCategoryIcons", "Hunter's Glee", "icon24/glee_icon24.png" )
 
+local flashingLightsVar = CreateClientConVar( "cl_huntersglee_flashinglights", "1", true, false, "Allow flashing lights?", 0, 1 )
+
+-- check it before drawing anything that flashes or strobes
+function terminator_Extras.glee_FlashingLightsOn()
+    return flashingLightsVar:GetBool()
+
+end
+
 local justTabbedIn = false
 
 local function ShutDownPanel( pnl )

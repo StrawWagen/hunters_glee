@@ -368,7 +368,8 @@ hook.Add( "glee_cl_aliveordeadplyhud", "glee_bosshealthbar_draw", function( ply,
 
     end
 
-    if not showBossBar:GetBool() or not GAMEMODE:CanShowDefaultHud() then
+    local shouldDraw = showBossBar:GetBool() and hook.Run( "glee_cl_hudshoulddraw", "bossHealthBar" ) ~= false
+    if not shouldDraw or not GAMEMODE:CanShowDefaultHud() then
         hideBoxes()
         return
 

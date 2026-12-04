@@ -203,6 +203,9 @@ function GM:AddDeathNotice( attacker, team1, inflictor, victim, team2, flags )
 
 	table.insert( Deaths, Death )
 
+	-- skull pickups and escapes have no victim
+	hook.Run( "glee_cl_deathnoticeadded", attacker, inflictor, victim, flags )
+
 end
 
 local function DrawDeath( x, y, death, time )
@@ -282,10 +285,12 @@ function GM:DrawDeathNotice( x, y )
 	local feedBottom = y
 	local feedLeft, feedRight
 
+	local hidden = hook.Run( "glee_cl_hudshoulddraw", "killfeed" ) == false
+
 	-- Draw
 	for _, Death in ipairs( Deaths ) do
 
-		if ( Death.time + time > CurTime() ) then
+		if ( Death.time + time > CurTime() && !hidden ) then
 
 			if ( Death.lerp ) then
 				x = x * 0.3 + Death.lerp.x * 0.7

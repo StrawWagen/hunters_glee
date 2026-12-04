@@ -71,6 +71,7 @@ include( "glee_hud/cl_style.lua" ) -- brings the base style, hl2, with it
 include( "glee_hud/styles/cl_soulthought.lua" )
 include( "glee_hud/styles/cl_god.lua" )
 include( "glee_hud/styles/cl_godlydecree.lua" )
+include( "glee_hud/styles/cl_slop.lua" )
 
 include( "glee_hud/cl_stylebuild.lua" ) -- builds what's registered above, so after it
 include( "glee_hud/cl_stylehandle.lua" )

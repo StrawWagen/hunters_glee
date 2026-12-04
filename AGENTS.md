@@ -6,6 +6,7 @@ README.md documents the extension points, read the matching section before diggi
 - Shop items: "Adding Shop Items", and "Shopping Hooks" for reacting to purchases.
 - Status effects: "Status Effects".
 - Round flow: "Round States".
+- Hiding or replacing parts of the HUD: "HUD Hooks".
 - Where things live: "Project Structure".
 - New entities and SWEPs: "Project Structure" also lists the bases to inherit from.
 - Their names, killicons and select icons: "Icons". Every new SWEP and SENT calls the helper there, never language.Add on its own.

@@ -246,7 +246,8 @@ local function beatThink( ply, cur )
     volume = math.Clamp( volume * volScale, 0, 1 )
     nextBeat = cur + beatTime
 
-    if ply:Health() > 0 then
+    -- return true if you played your own
+    if ply:Health() > 0 and not hook.Run( "glee_cl_playheartbeat", ply, pitch, volume ) then
         ply:EmitSound( "hunters_glee/418788_name_heartbeat_single.wav", 100, pitch, volume )
 
     end
@@ -258,6 +259,7 @@ end
 
 -- THE BIG ONE!
 -- Calls everything else above
+-- Hiding a part of the hud? See "HUD Hooks" in README.md, a new part needs adding there too
 
 local lastDisplayWinners = false
 

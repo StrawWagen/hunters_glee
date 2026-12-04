@@ -359,10 +359,12 @@ end
 
 | Method | Description |
 |--------|-------------|
-| `self:Hook( hookName, func )` | A `hook.Add` scoped to this effect. The identifier is made for you, don't pass one |
+| `self:Hook( hookName, func )` | A `hook.Add` scoped to this effect. One per `hookName`, a second replaces the first |
+| `self:Hook( hookName, id, func )` | Same, the `id` lets you keep more than one on a `hookName` |
 | `self:HookOnce( hookName, func )` | Same, but hooks only once no matter how many entities have the effect |
 | `self:Timer( timerName, delay, reps, func )` | A `timer.Create` scoped to this effect. `reps` of 0 is infinite |
 | `self:TimerRemove( timerName )` | Kill one of this effect's timers early |
+| `self:AddTeardown( func )` | Runs `func` when the effect is removed, for undoing what hooks and timers can't |
 | `self:SetPlyRemoveOnDeath( bool )` | **Server only.** Strip the effect when the owning player dies. Default is to persist. Npcs and nextbots always lose every effect on death |
 | `self:GetOwner()` | The entity. Same as the `owner` argument |
 
@@ -890,6 +892,44 @@ The gunship in [sv_combines_glee.lua](lua/glee_spawnsets/sv_combines_glee.lua) u
 Most miseries pair entries, a rare few early, then lots once the round heats up.
 The rare one is pricey with a low `maxCount`, the common one is cheap with a high `difficultyNeeded`.
 See [sv_combines_glee.lua](lua/glee_spawnsets/sv_combines_glee.lua)'s shotgunners.
+
+---
+
+### HUD Hooks
+
+```lua
+hook.Add( "glee_cl_hudshoulddraw", "no_more_score", function( name )
+    if name == "score" then return false end
+
+end )
+```
+
+Ways to hide or replace parts of Glee's HUD. They're all clientside.
+
+- `shouldDraw` = `glee_cl_hudshoulddraw`( `name` )
+  - Return `false` to hide a part of the HUD, same as gmod's `HUDShouldDraw`.
+  - Top left: `"roundInfo"`, `"score"`, `"skulls"`, `"hint"`
+  - Everything else: `"battery"`, `"heartbeat"`, `"backSlot"`, `"bossHealthBar"`, `"spectating"`, `"playerNames"`, `"killfeed"`, `"noticeFeed"`
+- `block` = `glee_blockNotices`( `text`, `description`, `kind` )
+  - Return `true` to block a single notice. To hide all of them, use `"noticeFeed"` above.
+  - `text` is nil when the notice is only an icon.
+- `glee_cl_noticeadded`( `notice`, `fields`, `wasUp` )
+  - A notice just arrived. One that's already up and gets sent again counts too, `wasUp` is true for those.
+  - `fields` is what was given to `huntersGlee_Notify`.
+- `glee_cl_noticefeedlaidout`( `x`, `y`, `w`, `h` )
+  - Draw here to draw behind the notices. Only runs while there are some.
+- `styleName` = `glee_cl_genericstyle`( `ply` )
+  - Return the name of a HUD style, and Glee draws in it while you're alive.
+  - Runs every time something draws, so keep it cheap.
+- `handled` = `glee_cl_nametag_paintoverride`( `ent`, `panel`, `paintData` )
+  - Return `true` to draw someone's name yourself. Only runs while you're alive.
+  - `ent` isn't always a player, some hunters have names too.
+- `handled` = `glee_cl_playheartbeat`( `ply`, `pitch`, `volume` )
+  - Return `true` if you played your own heartbeat.
+- `glee_cl_deathnoticeadded`( `attacker`, `inflictor`, `victim`, `flags` )
+  - Something was added to the killfeed.
+  - `attacker` and `victim` are names, not entities.
+  - Skull pickups and escapes are in the killfeed too, they have no `victim`.
 
 ---
 

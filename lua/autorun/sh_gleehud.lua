@@ -11,6 +11,7 @@ if SERVER then
     AddCSLuaFile( "glee_hud/styles/cl_soulthought.lua" )
     AddCSLuaFile( "glee_hud/styles/cl_god.lua" )
     AddCSLuaFile( "glee_hud/styles/cl_godlydecree.lua" )
+    AddCSLuaFile( "glee_hud/styles/cl_slop.lua" )
 
     AddCSLuaFile( "glee_hud/cl_stylebuild.lua" )
     AddCSLuaFile( "glee_hud/cl_stylehandle.lua" )

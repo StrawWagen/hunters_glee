@@ -69,6 +69,7 @@ AddCSLuaFile( "lib/sh_gleehelpers.lua" )
 AddCSLuaFile( "sh_player.lua" )
 
 -- SHARED INCLUDES
+AddCSLuaFile( "modules/playergender/sh_playergender.lua" )
 AddCSLuaFile( "modules/panic/sh_panic.lua" )
 AddCSLuaFile( "modules/panic/cl_tunnelvision.lua" )
 AddCSLuaFile( "modules/panic/cl_heartattacktunnel.lua" )

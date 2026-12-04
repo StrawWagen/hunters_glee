@@ -56,6 +56,12 @@ hook.Add( "glee_cl_aliveplyhud", "glee_drawbpmcooler", function( ply, cur )
     local bpmBox = terminator_Extras.gleeHud_BpmBox
     if not IsValid( bpmBox ) then return end
 
+    if hook.Run( "glee_cl_hudshoulddraw", "heartbeat" ) == false then
+        bpmBox:SetState( bpmBox.STATE_HIDDEN )
+        return
+
+    end
+
     local noHeartBeats = notBeatingTime < cur
 
     -- Icon alpha is beat-driven and managed here; state alpha scales it further.

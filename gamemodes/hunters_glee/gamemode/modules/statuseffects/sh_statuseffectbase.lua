@@ -79,16 +79,25 @@ end
 --[[---------------------------------------------------------
     statusEffect:Hook
     @desc Adds a hook that is tied to this status effect. When the effect is torn down, the hook is removed.
-    @param hookName: What should we hook into?
-    @param func: The function to insert into the hook.
-    @return: None
+
+    self:Hook( "PlayerSay", function( ply, text ) end )
+    self:Hook( "PlayerSay", "secondOne", function( ply, text ) end )
+
+    One hook per hookName, a second replaces the first.
+    Give each extra one its own id to keep both.
+    @return: The hook's identifier.
 --]]---------------------------------------------------------
-function statusEffect:Hook( hookName, func )
-    if isstring( func ) then
-        error( "GLEE: statusEffect:Hook doesn't need a hook name!" )
+function statusEffect:Hook( hookName, id, func )
+    if func == nil then
+        func = id
+        id = ""
 
     end
-    local fullHookIdentifier = "glee_statuseffect_" .. self:GetPrintName() .. "_" .. hookName .. "_" .. tostring( self )
+    if not isfunction( func ) then
+        error( "GLEE: statusEffect:Hook takes ( hookName, func ), or ( hookName, id, func )", 2 )
+
+    end
+    local fullHookIdentifier = "glee_statuseffect_" .. self:GetPrintName() .. "_" .. hookName .. "_" .. id .. "_" .. tostring( self )
     table.insert( self._teardownTasks, function()
         hook.Remove( hookName, fullHookIdentifier )
 
@@ -201,6 +210,18 @@ end
 function statusEffect:TimerRemove( timerName )
     local fullTimerName = "glee_statuseffect_" .. self:GetPrintName() .. "_" .. timerName .. "_" .. tostring( self )
     timer.Remove( fullTimerName )
+
+end
+
+--[[---------------------------------------------------------
+    statusEffect:AddTeardown
+    @desc Runs func when the effect is torn down, for undoing what hooks and timers can't.
+    Teardown runs in the order things were added, so the hooks and timers made before this are already gone.
+    @param func: The function to call on teardown. Gets the entity that had the effect.
+    @return: None
+--]]---------------------------------------------------------
+function statusEffect:AddTeardown( func )
+    table.insert( self._teardownTasks, func )
 
 end
 

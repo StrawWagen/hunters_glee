@@ -137,6 +137,12 @@ High contrast mode and switching styles on death come along for free.
 
 A hardcoded `Color()` or font opts out of all of that, and becomes one more thing to hunt down next time the look changes.
 
+### Flashing lights
+
+Anything that flashes or strobes has to respect the "Flashing lights" setting.
+Check `terminator_Extras.glee_FlashingLightsOn()` before drawing it.
+With it off, leave the flashing out, or hold it still.
+
 ### Assets
 
 Models, textures, sounds, particles, icons, this goes for all of them.

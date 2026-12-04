@@ -24,6 +24,7 @@ gamemodes\hunters_glee\gamemode\modules\contextmenu_widgets\cl_desktopiconbackdr
 gamemodes\hunters_glee\gamemode\lib\sh_gleehelpers.lua
 gamemodes\hunters_glee\gamemode\sh_player.lua
 
+gamemodes\hunters_glee\gamemode\modules\playergender\sh_playergender.lua
 gamemodes\hunters_glee\gamemode\modules\panic\sh_panic.lua
 gamemodes\hunters_glee\gamemode\modules\panic\cl_tunnelvision.lua
 gamemodes\hunters_glee\gamemode\modules\panic\cl_heartattacktunnel.lua

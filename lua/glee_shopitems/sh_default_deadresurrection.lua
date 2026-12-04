@@ -510,8 +510,8 @@ if CLIENT then
                 return true
 
             end )
-            self:Hook( "glee_hideNotices", function()
-                return true
+            self:Hook( "glee_cl_hudshoulddraw", function( name )
+                if name == "noticeFeed" then return false end
 
             end )
             self:Hook( "glee_blockDramaticAnnouncements", function( _, priority )

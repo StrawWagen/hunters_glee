@@ -805,6 +805,12 @@ hook.Add( "glee_cl_topleftinfo", "glee_topleftinfo_draw", function( ply, cur )
         local box = terminator_Extras["gleeHud_TL_" .. entry.key]
         if not IsValid( box ) then continue end
 
+        if hook.Run( "glee_cl_hudshoulddraw", entry.key ) == false then
+            box:SetState( box.STATE_HIDDEN )
+            continue
+
+        end
+
         local forceThisKey = alwaysShow
 
         local plsPaint = pleasePaintFor[entry.key]

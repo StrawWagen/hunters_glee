@@ -132,7 +132,8 @@ hook.Add( "glee_cl_deadplyhud", "glee_whowespectating_draw", function( ply, _cur
     if not IsValid( box ) then return end
 
     local watched, label, fade = GAMEMODE:WhoImWatching( ply )
-    if not watched or not GAMEMODE:CanShowDefaultHud() then
+    local shouldDraw = hook.Run( "glee_cl_hudshoulddraw", "spectating" ) ~= false
+    if not watched or not shouldDraw or not GAMEMODE:CanShowDefaultHud() then
         hideBox()
         return
 

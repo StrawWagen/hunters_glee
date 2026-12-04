@@ -24,6 +24,10 @@ terminator_Extras.glee_RegisterStyleAlias( "generic", function()
     local me = LocalPlayer()
     if me and me ~= NULL and entMeta.Health( me ) <= 0 then return "soulthought" end
 
+    -- return a style name to swap hl2 out while alive, eg the slop hud bargain
+    local override = hook.Run( "glee_cl_genericstyle", me )
+    if override then return override end
+
     return "hl2"
 
 end )

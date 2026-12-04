@@ -120,7 +120,7 @@ local developerVar = GetConVar( "developer" )
 local active = game.IsDedicated() or developerVar:GetBool()
 
 function GM:GetPersistentGuilt( ply )
-    local guiltInDays = ply:GetNWFloat( "glee_persistentguilt_days", 0 )
+    local guiltInDays = ply:GetNW2Float( "glee_persistentguilt_days", 0 )
     return guiltInDays
 
 end

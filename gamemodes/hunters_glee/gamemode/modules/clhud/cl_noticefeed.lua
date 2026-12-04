@@ -8,8 +8,7 @@
     Each keeps its alive and dead fields, and switches over when the player dies or spawns.
     The stack sits above the ammo counter, and sinks into its place once there hasn't been one for a while.
 
-    Return true from glee_hideNotices to hide the feed, like glee_blockGenericAnnouncements hides
-    the announcing text. Notices keep counting down while hidden.
+    It's "noticeFeed" to glee_cl_hudshoulddraw. Notices keep counting down while it's hidden.
 --]]-------------------------------------
 
 local GAMEMODE = GAMEMODE or GM
@@ -278,10 +277,14 @@ function GM:AddNotice( states )
     end
 
     local sound = huntersGlee_NotifyKinds[fields.kind].sound
-    if sound and not hook.Run( "glee_hideNotices" ) then
+    if sound and hook.Run( "glee_cl_hudshoulddraw", "noticeFeed" ) ~= false then
         box:Style():PlaySound( sound, 100, CHAN_STATIC, 0.5 )
 
     end
+
+    -- existing ones land here too, a countdown runs this every second
+    hook.Run( "glee_cl_noticeadded", notice, fields, existing ~= nil )
+
 end
 
 --[[---------------------------------------------------------
@@ -433,7 +436,7 @@ hook.Add( "HUDPaint", "glee_noticefeed_layout", function()
     local stackBottom = ScrH() - currentGap
     local y = stackBottom
     local widest = 0
-    local hidden = hook.Run( "glee_hideNotices" )
+    local hidden = hook.Run( "glee_cl_hudshoulddraw", "noticeFeed" ) == false
 
     -- newest first, from the bottom up
     for index = #notices, 1, -1 do
@@ -508,6 +511,9 @@ hook.Add( "HUDPaint", "glee_noticefeed_layout", function()
     if widest <= 0 then return end
 
     GAMEMODE:ImUsingHudSpace( "noticeFeed", right - widest, y, widest, stackBottom - y )
+
+    -- the boxes paint after this, so whatever draws here ends up behind them
+    hook.Run( "glee_cl_noticefeedlaidout", right - widest, y, widest, stackBottom - y )
 
 end )
 

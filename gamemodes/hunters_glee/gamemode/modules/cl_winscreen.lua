@@ -154,8 +154,8 @@ hook.Add( "glee_blockGenericAnnouncements", "cl_winscreen_block_announcements", 
 
 end )
 
-hook.Add( "glee_hideNotices", "cl_winscreen_hide_notices", function()
-    if winScreenActive then return true end
+hook.Add( "glee_cl_hudshoulddraw", "cl_winscreen_hide_notices", function( name )
+    if winScreenActive and name == "noticeFeed" then return false end
 
 end )
 

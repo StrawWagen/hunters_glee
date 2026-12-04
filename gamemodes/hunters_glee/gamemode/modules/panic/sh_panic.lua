@@ -119,15 +119,13 @@ elseif SERVER then
             local panicSoundHitch = nil
 
             local currModel = ply:GetModel() -- simplest, most reliable way i can think to do this
-            if ply.panicLastModel ~= currModel then
-                if ply.panicLastModel then
-                    ply.screamMaxPanicFleeSounds = nil
-                    ply.screamMaxPanicSounds = nil
-                    ply.screamPanicSounds = nil
-                    ply.panicIsFemale = self:IsModelFemale( ply )
-
-                end
+            local isFemale = self:IsFemale( ply )
+            if ply.panicLastModel ~= currModel or ply.panicIsFemale ~= isFemale then
+                ply.screamMaxPanicFleeSounds = nil
+                ply.screamMaxPanicSounds = nil
+                ply.screamPanicSounds = nil
                 ply.panicLastModel = currModel
+                ply.panicIsFemale = isFemale
 
             end
 
