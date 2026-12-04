@@ -1,12 +1,18 @@
 include( "shared.lua" )
 
--- the goggles' vision, the lamp, the picture, and the hum
--- only the wearer's client runs it, and only while they're carried, see SetupWear at the bottom
+--[[------------------------------------
+    The goggles' vision, the lamp, the picture, and the hum.
+    Only the wearer's client runs it, and only while they're carried, see SetupWear at the bottom.
 
-local lampFov = 170
-local lampFarZDefault = 5000 -- every goggle's light reaches this far unless its vision says otherwise
-
-local runSoundDefaultVolume = 0.35
+    Each block only uses what's above it, start at Flipping:
+    Flipping, which way the eyes are looking and how far the bar's got
+    The vignette, the dark edge of the tube, is cl_vignette.lua, included right after Flipping
+    Render state, and the flip wipe drawn over everything
+    The picture, what the goggles do to the screen while they're down
+    The lamp, the light from the eyes
+    The hum, the loop while they're down
+    Putting them on, wires all that to the wearer
+--]]-------------------------------------
 
 
 -- Flipping -------------------------------------------------------------------
@@ -18,7 +24,12 @@ local runSoundDefaultVolume = 0.35
 local flipWipeTime = 0.15 -- seconds for the bar to cross the whole screen
 local flipWipeFade = 0.3 -- the soft edge above and below the bar, a share of the screen's height
 
--- glee_FlipShare, 0 flipped up, 1 down, between while the bar's crossing
+--[[---------------------------------------------------------
+    advanceFlip
+    @desc Moves glee_FlipShare towards where they're flipped to. 0 flipped up, 1 down, between while the bar's crossing.
+    @param wep: The goggles.
+    @param wearer: Who's wearing them, the dead snap straight there.
+--]]---------------------------------------------------------
 local function advanceFlip( wep, wearer )
     local target = wep:GetDown() and 1 or 0
     if not wearer:Alive() then
@@ -31,14 +42,23 @@ local function advanceFlip( wep, wearer )
 
 end
 
--- the bar's past halfway, the vision's on. everything the goggles do checks this, not GetDown
+--[[---------------------------------------------------------
+    SWEP:IsGleeSeeing
+    @desc The bar's past halfway, the vision's on. Everything the goggles do checks this, not GetDown.
+    @param wearer: Who's wearing them.
+    @return: True while the vision is on.
+--]]---------------------------------------------------------
 function SWEP:IsGleeSeeing( wearer )
     return ( self.glee_FlipShare or 0 ) > 0.5 and wearer:Alive()
 
 end
 
--- where the bar's solid part starts, and how tall its soft edges are, in pixels
--- the bar and its edges sit just above the screen at 0, the solid part covers it at 0.5, just below at 1
+--[[---------------------------------------------------------
+    flipWipeTop
+    @desc Where the bar is. It and its edges sit just above the screen at 0, the solid part covers it at 0.5, just below at 1.
+    @param share: glee_FlipShare.
+    @return: Where the bar's solid part starts, and how tall its soft edges are, in pixels.
+--]]---------------------------------------------------------
 local function flipWipeTop( share )
     local h = ScrH()
     local fade = h * flipWipeFade
@@ -46,9 +66,12 @@ local function flipWipeTop( share )
 
 end
 
--- pixels down from where the goggles' frame rests, the vignette and anything drawn on the hud
--- the frame rides just above the bar, the goggles slide down over the eyes with it, and back up
--- 0 once they're down, offset everything screen anchored by this
+--[[---------------------------------------------------------
+    SWEP:GleeFlipOffset
+    @desc The frame rides just above the bar, the goggles slide down over the eyes with it, and back up.
+    Offset everything screen anchored by this, the vignette and anything drawn on the hud.
+    @return: Pixels down from where the goggles' frame rests. 0 once they're down.
+--]]---------------------------------------------------------
 function SWEP:GleeFlipOffset()
     local top, fade = flipWipeTop( self.glee_FlipShare or 0 )
     return top - ScrH() - fade
@@ -56,108 +79,59 @@ function SWEP:GleeFlipOffset()
 end
 
 
--- Corner occlusion -----------------------------------------------------------
+-- The vignette ---------------------------------------------------------------
 
--- the goggles read as one round tube, the picture darkens towards its edge
--- rings of vertex coloured triangles, the same way as the gamemode's tunnel vision, panic/cl_tunnelvision.lua
+-- what cl_vignette.lua hands back, filled as it's included
+SWEP.Vignette = {}
 
--- each ring's a polygon this many sided, fewer and the corners show in the gradient on wide tubes
-local vignetteSegments = 128
+include( "cl_vignette.lua" )
 
--- out from start to finish, a share of the way there and how dark, smooths the edge
-local vignetteRings = {
-    { share = 0, alpha = 0 },
-    { share = 0.4, alpha = 0.2 },
-    { share = 0.75, alpha = 0.6 },
-    { share = 1, alpha = 1 },
-    { alpha = 1 }, -- no share, past every corner of the screen
-}
+local vignetteShared = SWEP.Vignette
 
-local vignetteCos, vignetteSin = {}, {}
-for seg = 0, vignetteSegments do
-    local ang = seg / vignetteSegments * math.pi * 2
-    vignetteCos[seg] = math.cos( ang )
-    vignetteSin[seg] = math.sin( ang )
 
-end
+-- Render state, and the flip wipe ----------------------------------------------
 
-local vignetteShares = {}
-
--- the shape's edge at a share of 1, in pixels out from the middle, per segment
-local vignetteEdgeX, vignetteEdgeY = {}, {}
-
--- a superellipse, roundness 2 is a circle, higher pushes it out towards a square's corners
--- spanX, spanY = pixels a share of 1 reaches, sideways and up
-local function shapeVignette( spanX, spanY, roundness )
-    for seg = 0, vignetteSegments do
-        local cos, sin = vignetteCos[seg], vignetteSin[seg]
-        local scale = ( math.abs( cos ) ^ roundness + math.abs( sin ) ^ roundness ) ^ ( -1 / roundness )
-        vignetteEdgeX[seg] = cos * scale * spanX
-        vignetteEdgeY[seg] = sin * scale * spanY
-
-    end
-end
-
-local function vignetteVertex( x, y, alpha )
-    mesh.Position( x, y, 0 )
-    mesh.Color( 0, 0, 0, alpha * 255 )
-    mesh.AdvanceVertex()
+-- hooks drawing earlier in the frame can leave stencil, scissor, depth, colour, blend and cull state behind
+-- starts from the engine's defaults, so none of it clips or blends the goggles' own passes
+local function resetRenderState()
+    render.SetStencilEnable( false )
+    render.SetScissorRect( 0, 0, 0, 0, false )
+    render.OverrideDepthEnable( false, false )
+    render.OverrideColorWriteEnable( false, false )
+    render.OverrideAlphaWriteEnable( false, false )
+    render.OverrideBlend( false )
+    render.CullMode( MATERIAL_CULLMODE_CCW )
+    render.DepthRange( 0, 1 )
 
 end
 
--- { start = 0.5, finish = 0.8 } starts darkening halfway out, and is solid black past four fifths
--- aspect = "square", as wide as tall, start and finish are shares of the way to the screen's nearer edge
---          "full", stretched to the screen, shares of the way to each edge, a border round it
--- roundness = 2 for round, 4 a rounded square, higher gets squarer. the corners poke out past start and finish
--- offsetY, pixels down from the screen's middle, see GleeFlipOffset
-local function drawVignette( vignette, offsetY )
-    local start = math.Clamp( vignette.start or 0.5, 0, 1 )
-    local finish = math.Clamp( vignette.finish or 1, 0, 1 )
-    if finish <= start then return end
+-- a strip across the screen, fading from fromAlpha at the top to toAlpha at the bottom
+local function wipeStrip( w, top, bottom, fromAlpha, toAlpha )
+    local vertex = vignetteShared.vertex
+    vertex( 0, top, fromAlpha )
+    vertex( w, top, fromAlpha )
+    vertex( w, bottom, toAlpha )
+    vertex( 0, bottom, toAlpha )
 
-    local w, h = ScrW(), ScrH()
-    local centerX, centerY = w * 0.5, h * 0.5 + offsetY
-    local spanX, spanY = w * 0.5, h * 0.5
-    if vignette.aspect ~= "full" then
-        local shorter = math.min( spanX, spanY )
-        spanX, spanY = shorter, shorter
+end
 
-    end
-    shapeVignette( spanX, spanY, vignette.roundness or 2 )
+local function drawFlipWipe( wep, wearer )
+    local share = wep.glee_FlipShare or 0
+    if share <= 0 or share >= 1 or not wearer:Alive() then return end
 
-    for index, ring in ipairs( vignetteRings ) do
-        local share = ring.share
-        vignetteShares[index] = share and start + ( finish - start ) * share or ( w + h ) / math.min( spanX, spanY )
+    resetRenderState()
 
-    end
+    local w = ScrW()
+    local top, fade = flipWipeTop( share )
+    local bottom = top + ScrH()
 
     cam.Start2D()
-        cam.IgnoreZ( true ) -- the viewmodel's still in the depth buffer, it'd cut its shape out of the dark
+        cam.IgnoreZ( true ) -- same as the vignette, the viewmodel's depth would cut through it
         render.SetColorMaterial()
-        mesh.Begin( MATERIAL_TRIANGLES, ( #vignetteRings - 1 ) * vignetteSegments * 2 )
-        for index = 1, #vignetteRings - 1 do
-            local innerAlpha, outerAlpha = vignetteRings[index].alpha, vignetteRings[index + 1].alpha
-            local innerShare, outerShare = vignetteShares[index], vignetteShares[index + 1]
-
-            for seg = 0, vignetteSegments - 1 do
-                local edgeAX, edgeAY = vignetteEdgeX[seg], vignetteEdgeY[seg]
-                local edgeBX, edgeBY = vignetteEdgeX[seg + 1], vignetteEdgeY[seg + 1]
-
-                local innerAX, innerAY = centerX + edgeAX * innerShare, centerY + edgeAY * innerShare
-                local innerBX, innerBY = centerX + edgeBX * innerShare, centerY + edgeBY * innerShare
-                local outerAX, outerAY = centerX + edgeAX * outerShare, centerY + edgeAY * outerShare
-                local outerBX, outerBY = centerX + edgeBX * outerShare, centerY + edgeBY * outerShare
-
-                vignetteVertex( innerAX, innerAY, innerAlpha )
-                vignetteVertex( outerAX, outerAY, outerAlpha )
-                vignetteVertex( outerBX, outerBY, outerAlpha )
-
-                vignetteVertex( innerAX, innerAY, innerAlpha )
-                vignetteVertex( outerBX, outerBY, outerAlpha )
-                vignetteVertex( innerBX, innerBY, innerAlpha )
-
-            end
-        end
+        mesh.Begin( MATERIAL_QUADS, 3 )
+            wipeStrip( w, top - fade, top, 0, 1 )
+            wipeStrip( w, top, bottom, 1, 1 )
+            wipeStrip( w, bottom, bottom + fade, 1, 0 )
         mesh.End()
         cam.IgnoreZ( false )
     cam.End2D()
@@ -178,20 +152,6 @@ local colorMod = {
     ["$pp_colour_mulg"] = 0,
     ["$pp_colour_mulb"] = 0,
 }
-
--- hooks drawing earlier in the frame can leave stencil, scissor, depth, colour, blend and cull state behind
--- starts from the engine's defaults, so none of it clips or blends the goggles' own passes
-local function resetRenderState()
-    render.SetStencilEnable( false )
-    render.SetScissorRect( 0, 0, 0, 0, false )
-    render.OverrideDepthEnable( false, false )
-    render.OverrideColorWriteEnable( false, false )
-    render.OverrideAlphaWriteEnable( false, false )
-    render.OverrideBlend( false )
-    render.CullMode( MATERIAL_CULLMODE_CCW )
-    render.DepthRange( 0, 1 )
-
-end
 
 local function drawVision( wep, wearer )
     local vision = wep.GleeNVG
@@ -229,49 +189,18 @@ local function drawVision( wep, wearer )
 
     -- last, in front of everything seen through the tube
     local vignette = wep:CurrentVignette()
-    if vignette then drawVignette( vignette, wep:GleeFlipOffset() ) end
-
-end
-
--- a strip across the screen, fading from fromAlpha at the top to toAlpha at the bottom
-local function wipeStrip( w, top, bottom, fromAlpha, toAlpha )
-    vignetteVertex( 0, top, fromAlpha )
-    vignetteVertex( w, top, fromAlpha )
-    vignetteVertex( w, bottom, toAlpha )
-    vignetteVertex( 0, bottom, toAlpha )
-
-end
-
-local function drawFlipWipe( wep, wearer )
-    local share = wep.glee_FlipShare or 0
-    if share <= 0 or share >= 1 or not wearer:Alive() then return end
-
-    resetRenderState()
-
-    local w = ScrW()
-    local top, fade = flipWipeTop( share )
-    local bottom = top + ScrH()
-
-    cam.Start2D()
-        cam.IgnoreZ( true ) -- same as the vignette, the viewmodel's depth would cut through it
-        render.SetColorMaterial()
-        mesh.Begin( MATERIAL_QUADS, 3 )
-            wipeStrip( w, top - fade, top, 0, 1 )
-            wipeStrip( w, top, bottom, 1, 1 )
-            wipeStrip( w, bottom, bottom + fade, 1, 0 )
-        mesh.End()
-        cam.IgnoreZ( false )
-    cam.End2D()
+    if vignette then vignetteShared.draw( vignette, wep:GleeFlipOffset() ) end
 
 end
 
 
--- Putting them on ------------------------------------------------------------
+-- The lamp -------------------------------------------------------------------
 
-function SWEP.SetupWear( wear )
-    local wearer = wear.wearer
+local lampFov = 170
+local lampFarZDefault = 5000 -- every goggle's light reaches this far unless its vision says otherwise
 
-    -- the light from the eyes, only the wearer has it, everyone else sees the map as it is
+-- the light from the eyes, only the wearer has it, everyone else sees the map as it is
+local function setupLamp( wear, wearer )
     local lamp
     local lampBrightness, lampColor, lampFarZ
 
@@ -281,17 +210,6 @@ function SWEP.SetupWear( wear )
 
     end
     wear:OnRemove( removeLamp )
-
-    wear:Hook( "Think", function( wep )
-        advanceFlip( wep, wearer )
-
-    end )
-    -- the share only moves while they're worn, taken off they're flipped up, see OwnerChanged in init.lua
-    wear:OnRemove( function()
-        local wep = wear.weapon
-        if IsValid( wep ) then wep.glee_FlipShare = 0 end
-
-    end )
 
     wear:Hook( "PreRender", function( wep )
         local vision = wep.GleeNVG
@@ -325,25 +243,31 @@ function SWEP.SetupWear( wear )
         lamp:Update()
 
     end )
+end
 
-    wear:Hook( "RenderScreenspaceEffects", function( wep )
-        if wep:IsGleeSeeing( wearer ) then drawVision( wep, wearer ) end
-        drawFlipWipe( wep, wearer )
 
-    end )
+-- The hum --------------------------------------------------------------------
 
-    -- the goggles' own, drawn into the world, before the picture's made from it, see DrawGleeWorld in shared.lua
-    wear:Hook( "PostDrawTranslucentRenderables", function( wep, drawingDepth, drawingSkybox )
-        if drawingDepth or drawingSkybox then return end
-        if not wep.DrawGleeWorld or not wep:IsGleeSeeing( wearer ) then return end
-        wep:DrawGleeWorld( wearer )
+local runSoundDefaultVolume = 0.35
 
-    end )
+--[[---------------------------------------------------------
+    SWEP:WantsRunSound
+    @desc Whether the hum plays right now, asked every frame they're down and the vision has a runSound.
+    Override to hum only some of that time, see glee_nvg_pvs14.
+    @return: True to hum.
+--]]---------------------------------------------------------
+function SWEP:WantsRunSound()
+    return true
 
-    -- the hum, a vision with runSound loops it on its own channel while they're down
+end
+
+-- a vision with runSound loops it on its own channel, so it runs under anything else the goggles play
+-- the file loads in the background, so it's asked for once, and dropped if they flipped up meanwhile
+local function setupHum( wear, wearer )
     local runChannel
     local runPath
     local runPending = false
+    local runFailedPath -- won't load, stop asking
 
     local function stopRunSound()
         if runChannel then runChannel:Stop() end
@@ -360,6 +284,7 @@ function SWEP.SetupWear( wear )
         sound.PlayFile( path, "noblock", function( channel, errID, errStr )
             runPending = false
             if not channel then
+                runFailedPath = path
                 MsgN( "[glee] nvg run loop failed: ", errID, " ", errStr )
                 return
 
@@ -379,8 +304,8 @@ function SWEP.SetupWear( wear )
 
     wear:Hook( "Think", function( wep )
         local vision = wep.GleeNVG
-        local path = wep:IsGleeSeeing( wearer ) and vision.runSound
-        if not path then
+        local path = wep:IsGleeSeeing( wearer ) and wep:WantsRunSound() and vision.runSound
+        if not path or path == runFailedPath then
             stopRunSound()
             return
 
@@ -400,6 +325,41 @@ function SWEP.SetupWear( wear )
         stopRunSound()
         runPath = path
         startRunSound( path, vision.runSoundVolume )
+
+    end )
+end
+
+
+-- Putting them on ------------------------------------------------------------
+
+function SWEP.SetupWear( wear )
+    local wearer = wear.wearer
+
+    wear:Hook( "Think", function( wep )
+        advanceFlip( wep, wearer )
+
+    end )
+    -- the share only moves while they're worn, taken off they're flipped up, see OwnerChanged in init.lua
+    wear:OnRemove( function()
+        local wep = wear.weapon
+        if IsValid( wep ) then wep.glee_FlipShare = 0 end
+
+    end )
+
+    setupLamp( wear, wearer )
+    setupHum( wear, wearer )
+
+    wear:Hook( "RenderScreenspaceEffects", function( wep )
+        if wep:IsGleeSeeing( wearer ) then drawVision( wep, wearer ) end
+        drawFlipWipe( wep, wearer )
+
+    end )
+
+    -- the goggles' own, drawn into the world, before the picture's made from it, see DrawGleeWorld in shared.lua
+    wear:Hook( "PostDrawTranslucentRenderables", function( wep, drawingDepth, drawingSkybox )
+        if drawingDepth or drawingSkybox then return end
+        if not wep.DrawGleeWorld or not wep:IsGleeSeeing( wearer ) then return end
+        wep:DrawGleeWorld( wearer )
 
     end )
 end

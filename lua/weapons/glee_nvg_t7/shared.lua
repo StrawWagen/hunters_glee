@@ -23,9 +23,8 @@ SWEP.GleeNVG = {
     lamp = 0.6,
     lampColor = Color( 70, 70, 100 ),
     lampFarZ = 2500,
-    -- the goggles hum while they're down, the same sweep loop the haptic radar runs on
+    -- the goggles hum while they're down, the same loop the haptic radar runs on
     runSound = "sound/hunters_glee/nvg/motiontracker_noise_loop.wav",
-    runSoundVolume = 0.35,
 }
 
 -- lag = seconds back the frame it's compared against is. longer, slow movers show up more, and leave a ghost behind
@@ -55,18 +54,31 @@ function SWEP:SetupDataTables()
 
 end
 
--- the picked entry, or the first while the index hasn't arrived yet
+--[[---------------------------------------------------------
+    SWEP:CurrentFov
+    @desc The picked entry of SWEP.Fovs, or the first while the index hasn't arrived yet.
+    @return: The entry.
+--]]---------------------------------------------------------
 function SWEP:CurrentFov()
     return self.Fovs[self:GetFov()] or self.Fovs[1]
 
 end
 
+--[[---------------------------------------------------------
+    SWEP:CurrentVignette
+    @desc The picked width's tube, see glee_nvg_base.
+    @return: The picked entry's vignette.
+--]]---------------------------------------------------------
 function SWEP:CurrentVignette()
     return self:CurrentFov().vignette
 
 end
 
--- the goggles' own, then the width, its key handled by OnGleeAction in init.lua
+--[[---------------------------------------------------------
+    SWEP:GetGleeActions
+    @desc The goggles' own, then the width. Its key is handled by OnGleeAction in init.lua.
+    @return: The list of actions.
+--]]---------------------------------------------------------
 function SWEP:GetGleeActions()
     local actions = BaseClass.GetGleeActions( self )
     local nextFov = self.Fovs[self:NextIndex( self.Fovs, self:GetFov() )]
@@ -84,13 +96,9 @@ end
 function SWEP:Initialize()
     BaseClass.Initialize( self )
 
-    -- narrow by name, so reordering the list keeps it
-    self:SetFov( 1 )
-    for i, fov in ipairs( self.Fovs ) do
-        if fov.name == "Narrow" then
-            self:SetFov( i )
-            break
+    -- server only, it's networked, the client would be writing over what the server is already sending it
+    if not SERVER then return end
 
-        end
-    end
+    -- narrow by name, so reordering the list keeps it
+    self:SetFov( self:IndexByName( self.Fovs, "Narrow" ) )
 end

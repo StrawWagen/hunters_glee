@@ -10,6 +10,9 @@ include( "shared.lua" )
 -- DrawGleeVision at the bottom runs it, glee_nvg_base calls that every frame they're down.
 -- Above it, in order: the render targets, grain, the snapshots, comparing a frame against one, and the afterglow.
 
+-- point sampled, no mips. the render targets' texture flags
+local pointSampledNoMips = bit.bor( 1, 256 )
+
 -- one's retaken every lag / snapshotCount seconds
 -- each frame's compared against the newest that's at least lag old
 local snapshotCount = 4
@@ -41,7 +44,7 @@ local function makeTarget( name, w, h )
     local target = GetRenderTargetEx( fullName, w, h,
         RT_SIZE_FULL_FRAME_BUFFER,
         MATERIAL_RT_DEPTH_NONE,
-        bit.bor( 1, 256 ), -- point sampled, no mips
+        pointSampledNoMips,
         0,
         IMAGE_FORMAT_BGRA8888
     )
@@ -91,7 +94,7 @@ local function makeGrain()
     local target = GetRenderTargetEx( fullName, grainSize, grainSize,
         RT_SIZE_NO_CHANGE,
         MATERIAL_RT_DEPTH_NONE,
-        bit.bor( 1, 256 ), -- point sampled, no mips. no clamp flags, so it wraps and tiles
+        pointSampledNoMips, -- no clamp flags, so it wraps and tiles
         0,
         IMAGE_FORMAT_BGRA8888
     )
@@ -334,7 +337,7 @@ function SWEP:DrawGleeVision()
     local tonemapScale = render.GetToneMappingScaleLinear()
     render.SetToneMappingScaleLinear( tonemapNeutral )
 
-    -- the T-8's silhouettes change brightness with the width, against old snapshots even still ones would light up
+    -- DrawGleeWorld silhouettes change brightness with the width, against old snapshots even still ones would light up
     local fov = self:CurrentFov()
     local stale = targetsFresh or now - lastDraw > staleAfter or fov ~= lastFov
     lastDraw = now
