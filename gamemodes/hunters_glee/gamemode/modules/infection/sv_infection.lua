@@ -322,6 +322,8 @@ local function warnNearSkull( skull, infection )
         losTrace.filter = { skull, ply }
         if util.TraceLine( losTrace ).Hit then continue end
 
+        -- todo: this should be handled per-infection
+        -- not all infections will have skull interactions, be biohazards, etc
         huntersGlee_Notify( { ply }, {
             text = "BIOHAZARD DETECTED",
             description = "Source: Contaiminated remains",
