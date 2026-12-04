@@ -214,7 +214,7 @@ local items = {
         shCost = -800,
         markup = 0.2,
         cooldown = math.huge,
-        tags = { "MUTATIONS", "Debuff", "RareBargain", "Bargain" },
+        tags = { "MUTATIONS", "Debuff", "Bargain" },
         purchaseTimes = {
             GAMEMODE.ROUND_INACTIVE,
             GAMEMODE.ROUND_ACTIVE,
