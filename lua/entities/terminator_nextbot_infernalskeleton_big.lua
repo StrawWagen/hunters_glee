@@ -7,7 +7,9 @@ ENT.Spawnable = false
 
 ENT.IsEldritch = true
 ENT.IsFodder = false
+ENT.CoroutineThresh = terminator_Extras.baseCoroutineThresh / 25
 ENT.glee_SkullWorthMul = 2
+ENT.InfernalSkeletonDeathPcf = "glee_infernal_skeleton_boss_death" -- death charge up
 
 terminator_Extras.RegisterNPC( "terminator_nextbot_infernalskeleton_big", ENT, {
     Weapons = { "weapon_infernalskeleton_fists" },
@@ -160,6 +162,16 @@ ENT.MyClassTask = {
         if self:GetCurrentSpeed() < self.RunSpeed * regenMinRunSpeedFrac then return true end
 
     end,
+    PreventBecomeRagdollOnKilled = function( self, _data )
+        self:SetNotSolid( true )
+        SafeRemoveEntityDelayed( self, 0.5 ) -- the explosion effect plays from us, it needs us around for a moment
+        return true, true
+
+    end,
+    OnKilled = function( self, data )
+        self:SkeletonDeathFinishFX()
+
+    end,
 }
 
 ENT.TERM_MODELSCALE = 1.75 -- inherited CollisionBounds are scaled by this
@@ -199,7 +211,7 @@ ENT.infernSkele_IdleSounds = {
     "ambient/levels/citadel/datatransrandom03.wav",
 }
 
-ENT.SkeleDeathAnim = ACT_GMOD_GESTURE_TAUNT_ZOMBIE
+ENT.SkeleDeathAnim = "taunt_zombie_original"
 ENT.SkeleDeathAnimRate = 0.35
 ENT.SkeleCallInterval = 35
 ENT.SkeleRunsAfterEnemySprints = false
@@ -222,6 +234,45 @@ function ENT:SkeletonChargeFX()
 
 end
 
+local igniteBlastDamage = 5
+local igniteBlastForce = 50000 -- hurts barely, but throws things
+local igniteBlastPlayerSpeed = 700 -- players ignore damage force, this is a velocity in units a second
+local igniteBlastLift = Vector( 0, 0, 0.5 )
+local igniteBlastBlockedMul = 0.1 -- damage multiplier for things behind walls
+
+local function igniteNearby( pos, radius, time, igniter )
+    for _, thing in ipairs( ents.FindInSphere( pos, radius ) ) do
+        if not IsValid( thing ) then continue end
+        if IsValid( thing:GetParent() ) then continue end
+        if not terminator_Extras.glee_IgniteThingSafe( thing, time, igniter, igniter ) then continue end
+
+        local dir = ( thing:WorldSpaceCenter() - pos ):GetNormalized() + igniteBlastLift
+        dir:Normalize()
+
+        local damage = igniteBlastDamage
+        if not terminator_Extras.PosCanSee( pos, thing:WorldSpaceCenter() ) then
+            damage = damage * igniteBlastBlockedMul
+
+        end
+
+        local blast = DamageInfo()
+        blast:SetDamage( damage )
+        blast:SetDamageType( DMG_BLAST )
+        blast:SetDamagePosition( pos )
+        blast:SetDamageForce( dir * igniteBlastForce )
+        blast:SetAttacker( igniter )
+        blast:SetInflictor( igniter )
+        thing:TakeDamageInfo( blast )
+
+        if thing:IsPlayer() and thing:Alive() then
+            thing:SetVelocity( dir * igniteBlastPlayerSpeed )
+            if GAMEMODE.BlameForFallDamage then
+                GAMEMODE:BlameForFallDamage( thing, igniter, igniter )
+
+            end
+        end
+    end
+end
 
 function ENT:SkeletonDeathFX()
     local allPlyFilter = terminator_Extras.recipFilterAllTargetablePlayers()
@@ -229,9 +280,44 @@ function ENT:SkeletonDeathFX()
     self:EmitSound( "npc/stalker/go_alert2a.wav", 120, 30, 0.5, CHAN_STATIC, SND_NOFLAGS, 0, allPlyFilter )
     self:EmitSound( "hunters_glee/169628__dinsfire__male-voice-screaming-loudly.wav", 90, 50, 1, CHAN_STATIC, SND_NOFLAGS, 0, allPlyFilter )
     self:EmitSound( "npc/combine_gunship/see_enemy.wav", 90, 40, 1, CHAN_STATIC )
+    self:EmitSound( "ambient/levels/citadel/citadel_hit1_adpcm.wav", 90, 50, 1, CHAN_STATIC )
+
+    igniteNearby( self:WorldSpaceCenter(), 200, 1.5, self )
 
     util.ScreenShake( self:WorldSpaceCenter(), 10, 20, 5, 3000, true )
     util.ScreenShake( self:WorldSpaceCenter(), 100, 20, 5, 1000, true )
+
+    timer.Simple( 1.5, function()
+        if not IsValid( self ) then return end
+        self:EmitSound( "physics/nearmiss/whoosh_huge1.wav", 100, math.random( 80, 90 ), CHAN_STATIC )
+        self:EmitSound( "physics/nearmiss/whoosh_huge1.wav", 100, math.random( 60, 70 ), CHAN_STATIC )
+        self:EmitSound( "ambient/levels/citadel/zapper_warmup4.wav", 100, math.random( 80, 90 ), 1, CHAN_STATIC )
+        igniteNearby( self:WorldSpaceCenter(), 150, 1.5, self )
+        util.ScreenShake( self:WorldSpaceCenter(), 5, 20, 5, 3000, true )
+
+    end )
+    timer.Simple( 3, function()
+        if not IsValid( self ) then return end
+        self:EmitSound( "physics/nearmiss/whoosh_large4.wav", 100, math.random( 50, 60 ), CHAN_STATIC )
+        self:EmitSound( "physics/nearmiss/whoosh_large4.wav", 100, math.random( 40, 50 ), CHAN_STATIC )
+        igniteNearby( self:WorldSpaceCenter(), 300, 5, self )
+        util.ScreenShake( self:WorldSpaceCenter(), 10, 20, 5, 3000, true )
+
+    end )
+
+end
+
+function ENT:SkeletonDeathFinishFX()
+    terminator_Extras.StopPFXFromEnt( self.InfernalSkeletonDeathPcf, self )
+    terminator_Extras.DoPFXFromEnt( "glee_infernal_skeleton_boss_explosion", self )
+    self:EmitSound( "ambient/levels/labs/electric_explosion3.wav", 100, math.random( 80, 90 ), 1, CHAN_STATIC )
+
+    self:EmitSound( "ambient/levels/labs/electric_explosion3.wav", 150, 98, 1, CHAN_STATIC )
+    self:EmitSound( "ambient/explosions/explode_6.wav", 110, 140, 0.5, CHAN_STATIC )
+    self:EmitSound( "ambient/explosions/explode_9.wav", 120, 60, 1, CHAN_STATIC )
+    util.ScreenShake( self:GetPos(), 15, 20, 8, 8000, true )
+    util.ScreenShake( self:GetPos(), 50, 20, 4, 2000, true )
+    igniteNearby( self:WorldSpaceCenter(), 600, 8, self )
 
 end
 

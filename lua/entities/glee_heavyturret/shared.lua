@@ -27,17 +27,16 @@ end
 glee_Carrying.MakeCarryable( ENT, "glee_backpackable_heavyturret" )
 
 local function withShopTurretActions( action )
-    local actions = table.Add( {}, glee_Turrets.UseActions )
+    local actions = table.Add( {}, glee_Turrets.Actions )
     table.insert( actions, action )
 
     return actions
 
 end
 
-local detachedUseActions = withShopTurretActions( { key = "attach", label = "Attach" } )
-local attachedUseActions = withShopTurretActions( { key = "detach", label = "Detach" } )
+local detachedActions = withShopTurretActions( { key = "attach", label = "Attach" } )
+local attachedActions = withShopTurretActions( { key = "detach", label = "Detach" } )
 
-ENT.GleeUseActions = detachedUseActions
 ENT.GleeUseWheelOnly = true
 
 function ENT:SetupDataTables()
@@ -53,12 +52,11 @@ function ENT:SetupDataTables()
     -- through its armour, see ENT:OnTakeDamage, picks its damaged effects
     self:NetworkVar( "Int", "HitsTaken" )
 
-    self:NetworkVarNotify( "Attached", self.OnAttachedChanged )
-
 end
 
-function ENT:OnAttachedChanged( _, _, attached )
-    self.GleeUseActions = attached and attachedUseActions or detachedUseActions
+-- see glee_actions
+function ENT:GetGleeActions()
+    return self:GetAttached() and attachedActions or detachedActions
 
 end
 
@@ -89,9 +87,9 @@ function ENT:FindAttachGround()
 
 end
 
-function ENT:CanUseAction( ply, key )
+function ENT:CanGleeAction( ply, key )
     if key == "detach" then return self:GetAttached() end
-    if key ~= "attach" then return glee_Turrets.CanUseAction( self, ply, key ) end
+    if key ~= "attach" then return glee_Turrets.CanGleeAction( self, ply, key ) end
 
     local ground, reason = self:FindAttachGround()
     return ground ~= nil, reason
@@ -852,7 +850,6 @@ local quietRetargetTime = 3 -- a new target this soon after the last one makes n
 local floorTurretSoundPitch = 70 -- its sounds, lower, it's bigger
 
 -- tipped over like a floor turret, it gives up and cries, see ENT:IsSad
-local sadUpDot = 0.5 -- npc_turret_floor's own tipped check, its up against the world's
 -- the klaxon below, quieter, at its own pitch, restarted every loopDuration
 local sadCry = { path = "ambient/alarms/klaxon1.wav", level = 65, pitch = 100, loopDuration = 2 }
 
@@ -901,10 +898,15 @@ local gibParts = { hookMine, monitor }
 local gibThrowSpeed = 250
 local gibLifetime = { 60, 90 } -- seconds, each its own
 
+local function nineTo13YearOldYear()
+    return os.date( "*t" ).year - math.random( 5, 13 )
+
+end
+
 -- a kid's username, born 9 to 13 years ago, whatever year it is now
 local function kidUsername( name )
     return function()
-        return name .. ( os.date( "*t" ).year - math.random( 5, 13 ) )
+        return name .. nineTo13YearOldYear()
 
     end
 end
@@ -926,6 +928,7 @@ ENT.TurretNames = {
     "fat",
     "burger tank",
     "pew pew pew",
+    "pew pew",
     "nerf gun",
     "gary",
     "nicholas",
@@ -970,6 +973,10 @@ ENT.TurretNames = {
     "newb",
     "noob",
     "glum",
+    "tangerine",
+    "apple",
+    "no swearing please",
+    "careful im fragile",
 
     "):",
     ":(",
@@ -987,6 +994,9 @@ ENT.TurretNames = {
     "scoundrel",
     "lil` tony",
     ":steamhappy:",
+    "the moon isn't real",
+    "garold",
+    "jary",
 
     "betsy",
     "daisy",
@@ -1026,6 +1036,26 @@ ENT.TurretNames = {
     "jamaltheunicorn552",
     "i am alive",
 
+    "i wanna be a cowboy baby!", -- mabel
+    "i'm doing my part!",
+    "what did I sign up for?",
+    "i'll do my best",
+    "a bad haircut",
+    "am i in a simulation?",
+    "twig legs",
+    "which team am i on?",
+    "Hi friend",
+    "#pwned",
+
+    "moet's art",
+
+    "ill be your huckleberry",
+    "pablojuan" .. nineTo13YearOldYear() .. "@outlook.com",
+    "bro",
+
+    "your biggest fan", -- embalmster
+    "microscopic hay dust",
+
 }
 
 ENT.RareNameChance = 0.01
@@ -1045,6 +1075,15 @@ ENT.RareTurretNames = {
     kidUsername( "minecraft unblocked free download no virus " ),
     "thephonkmaster875",
     "iamtherich",
+    "i'm underqualified",
+    "i'm too tired for this",
+    "guard dog",
+    "insert name here",
+    "take that evil do-er!",
+    "cupid's bow and arrow",
+    "evil torture device",
+    "knee surgery",
+    "bisexual vampire",
 }
 
 -- plus or minus 10%
@@ -1066,11 +1105,11 @@ function ENT:SpawnFunction( ply, tr, class )
 
 end
 
-function ENT:OnUseAction( ply, key )
+function ENT:OnGleeAction( ply, key )
     if key == "attach" then return self:Attach() end
     if key == "detach" then return self:Detach() end
 
-    return glee_Turrets.OnUseAction( self, ply, key )
+    return glee_Turrets.OnGleeAction( self, ply, key )
 
 end
 
@@ -1194,7 +1233,7 @@ function ENT:IsValidTarget( ent )
     if ent:Health() <= 0 then return false end
 
     if ent:IsPlayer() then return isEnemyPlayer( ent ) end
-    if not ent:IsNPC() then return false end -- hunters too, see terminator_nextbot_base's IsNPC hack
+    if not ent:IsNPC() and not ent:IsNextBot() then return false end
 
     return goodDispositions[self:Disposition( ent )] == true
 
@@ -1645,17 +1684,9 @@ function ENT:Think()
 
 end
 
--- tipped over and loose
--- welded or frozen, it's mounted, and can point any way it likes, eg under a helicopter
 function ENT:IsSad()
     -- the model's upside down, see SpawnFunction, upright is its up facing the floor
-    if -self:GetUp().z >= sadUpDot then return false end
-    if constraint.FindConstraint( self, "Weld" ) then return false end
-
-    local phys = self:GetPhysicsObject()
-    if IsValid( phys ) and not phys:IsMotionEnabled() then return false end
-
-    return true
+    return glee_Turrets.IsTipped( self, -self:GetUp() )
 
 end
 

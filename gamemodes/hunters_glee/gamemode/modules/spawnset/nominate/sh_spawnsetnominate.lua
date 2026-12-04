@@ -70,6 +70,7 @@ function GM:CanMiseryTakeNomination( setName )
     if not self:GetRegisteredSpawnSet( setName ) then return false, "That isn't a Misery." end
     if setName == self:GetSpawnSetName() then return false, "You're already suffering this Misery." end
     if not self:DoesSpawnsetSuitMap( setName ) then return false, "That Misery can't happen on this map." end
+    if not self:DoesSpawnsetSuitPlayerCount( setName ) then return false, "That Misery needs " .. self:GetRegisteredSpawnSet( setName ).minPlayers .. " players." end
 
     for _, nomination in pairs( self.glee_MiseryNominations ) do
         if nomination.setName == setName then return false, "Someone has already nominated this Misery." end

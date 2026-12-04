@@ -22,6 +22,8 @@ if SERVER then
     GAMEMODE:RegisterStatusEffect( newbieHaloName )
 
     local function haloFor( ply )
+        if GAMEMODE:IsPVPMisery() then return end -- every kill's sanctioned, nobody's innocent
+
         local _, guiltData = GAMEMODE:GetPlysGuiltLevel( ply )
         if guiltData.killedForNoGuilt then return end
 

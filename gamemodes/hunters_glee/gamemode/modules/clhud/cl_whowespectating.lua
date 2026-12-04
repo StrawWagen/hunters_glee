@@ -20,7 +20,7 @@ local GAMEMODE = GAMEMODE or GM
 local LABEL_FONT = "mediumLarge" -- a font role, the style picks it
 local NAME_FONT = "playerName" -- a plain face, level with the label, used if thing we spectating has :Nick
 
-local topPadding = terminator_Extras.defaultHudPaddingFromBottom * 2 -- level with the top left lane
+local topPadding = terminator_Extras.defaultHudPaddingFromTop -- level with the top left lane
 local textPadding = terminator_Extras.glee_Style( "hl2" ):Metric( "blockPadding" )
 local gapBelowHud = terminator_Extras.glee_Style( "hl2" ):Metric( "laneSpacing" )
 
@@ -132,7 +132,8 @@ hook.Add( "glee_cl_deadplyhud", "glee_whowespectating_draw", function( ply, _cur
     if not IsValid( box ) then return end
 
     local watched, label, fade = GAMEMODE:WhoImWatching( ply )
-    if not watched or not GAMEMODE:CanShowDefaultHud() then
+    local shouldDraw = hook.Run( "glee_cl_hudshoulddraw", "spectating" ) ~= false
+    if not watched or not shouldDraw or not GAMEMODE:CanShowDefaultHud() then
         hideBox()
         return
 

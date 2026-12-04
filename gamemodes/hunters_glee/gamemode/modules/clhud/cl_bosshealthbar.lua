@@ -30,7 +30,7 @@ local criticalFraction = 0.2 -- below this it blinks
 local criticalBlinkInterval = 0.4
 local killFlash = 1.2
 
-local topPadding = terminator_Extras.defaultHudPaddingFromBottom * 2 -- level with the top left lane
+local topPadding = terminator_Extras.defaultHudPaddingFromTop -- level with the top left lane
 
 local lookInterval = 0.25
 local nearDistance = 2000 -- to spot a boss alive, and to see its bar dead
@@ -368,7 +368,8 @@ hook.Add( "glee_cl_aliveordeadplyhud", "glee_bosshealthbar_draw", function( ply,
 
     end
 
-    if not showBossBar:GetBool() or not GAMEMODE:CanShowDefaultHud() then
+    local shouldDraw = showBossBar:GetBool() and hook.Run( "glee_cl_hudshoulddraw", "bossHealthBar" ) ~= false
+    if not shouldDraw or not GAMEMODE:CanShowDefaultHud() then
         hideBoxes()
         return
 

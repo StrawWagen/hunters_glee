@@ -63,7 +63,7 @@ function GAMEMODE:DoGreedyPatch()
             coroutine_yield()
 
         end
-        if not IsValid( area ) then continue end
+        if not IsValid( area ) then continue end -- not really hot enough for fastAreaIsValid
         -- cool hook that visits every navarea once per session!!!
         hook.Run( "glee_navmesh_visit", area )
 
@@ -76,7 +76,7 @@ function GAMEMODE:DoGreedyPatch()
             coroutine_yield()
 
         end
-        if not IsValid( area ) then continue end
+        if not IsValid( area ) then continue end -- not really hot enough for fastAreaIsValid
         hook.Run( "glee_navmesh_postvisit", area )
 
     end
@@ -85,7 +85,7 @@ function GAMEMODE:DoGreedyPatch()
 
     GAMEMODE:SpeakAsHuntersGlee( "Finding spots to patch..." )
 
-    local potentialLinkages = GAMEMODE:FindPotentialLinkagesBetweenNavAreaGroups( navmeshGroups, groupCorners, nil )
+    local potentialLinkages = GAMEMODE:FindPotentialLinkagesBetweenNavAreaGroups( navmeshGroups, groupCorners )
 
     GAMEMODE:SpeakAsHuntersGlee( "Patching..." )
 

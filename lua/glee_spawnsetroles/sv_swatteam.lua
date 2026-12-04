@@ -40,6 +40,7 @@ local roles = {
                 minPlayers = 2,
                 startWeapons = { "glee_tissue_reclaimer" },
                 leastGuiltyFirst = true, -- the medic is important
+                pickOrder = 1,
             },
             ["tank"] = {
                 models = { "models/player/riot.mdl" },
@@ -56,11 +57,13 @@ local roles = {
                     "glee_backpackable_shield"
                 },
                 leastGuiltyFirst = true, -- fun role for nice players
+                pickOrder = 2,
             },
             ["sniper"] = {
                 models = { "models/player/urban.mdl" },
                 minPlayers = 3, -- balancing purposes
                 ratio = 0.25,
+                pickOrder = 3,
                 startWeapons = {
                     {
                         class = "weapon_crossbow",

@@ -7,7 +7,7 @@ local CurTime    = CurTime
 
 local paddingFromEdge    = terminator_Extras.defaultHudPaddingFromEdge
 local screenHeight       = ScrH()
-local paddingAboveHealth = glee_sizeScaled( 96, nil )
+local paddingAboveHealth = terminator_Extras.defaultHudPaddingAboveHealth
 
 local hl2 = terminator_Extras.glee_Style( "hl2" )
 
@@ -35,7 +35,7 @@ local function createBpmBox()
     local bgSize       = box:GetWide()
     local innerPadding = paddingFromEdge / 2
     local boxPosX      = paddingFromEdge + innerPadding
-    local boxPosY      = screenHeight - paddingFromEdge - bgSize - paddingAboveHealth
+    local boxPosY      = screenHeight - bgSize - paddingAboveHealth
     box:SetPos( boxPosX, boxPosY )
 
     function box:AdditionalThink()
@@ -55,6 +55,12 @@ if terminator_Extras.gleeHud_BpmBox then createBpmBox() end
 hook.Add( "glee_cl_aliveplyhud", "glee_drawbpmcooler", function( ply, cur )
     local bpmBox = terminator_Extras.gleeHud_BpmBox
     if not IsValid( bpmBox ) then return end
+
+    if hook.Run( "glee_cl_hudshoulddraw", "heartbeat" ) == false then
+        bpmBox:SetState( bpmBox.STATE_HIDDEN )
+        return
+
+    end
 
     local noHeartBeats = notBeatingTime < cur
 

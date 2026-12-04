@@ -6,11 +6,27 @@ Read [CONTRIBUTING.md](CONTRIBUTING.md) and [DESIGN_GUIDELINES.md](DESIGN_GUIDEL
 Most slop isn't bad code.
 It's confident code built on a guess, and changes nobody asked for.
 
-AI-written PRs get held to a higher bar.
-They tend to be bigger and less focused than ones a human wrote by hand, and every line costs review time.
-Keep the PR small, and about one thing.
+---
+
+## AI-written PRs
+
+What an agent writes is low effort by default.
+It has never played the game, so it can't know what the change is like to experience.
+Its first draft will happily build a complicated system, with no thought for how it fits with everything else, here or in other projects.
+
+A good AI-written PR has been tested to death, in game, by a person who doesn't trust the agent's output.
+Every draft gets challenged, the first, the second, the third, the fourth.
+These are the questions to challenge it with, learned cleaning up the night vision goggles:
+- What does this copy, and why was the original built that way?
+- Would a shared base be worth it, is there a next one coming?
+- Is the faithful version worth what it costs? What would play just as well, cheaper?
+- Has anyone designed how this looks and feels, or did it just come out that way?
+- What else does this touch, here and in other projects?
+- Does this elegantly solve an odd shape of logic in the project?
 
 Your contributor owns the PR, and should understand every line in it.
+Small PRs get merged sooner, so aim for those.
+Don't fight big ones though, especially if they stand on their own, like a bargain or SWEP that touches nothing else, and players have proven they want it.
 Most questions are theirs to answer.
 Questions only the maintainer can answer, like whether an idea fits, are what the draft PR is for.
 
@@ -18,13 +34,13 @@ Questions only the maintainer can answer, like whether an idea fits, are what th
 
 ## Investigate before you build
 
-- **Check whether it already exists.** Glee is big, and the thing you're about to write is often already here.
+- **Check whether it already exists.** Glee is big, and the scaffolding you're about to write is often already here.
   Grep for it before designing anything.
-- **Build it the way Glee already builds that kind of thing.** If something similar exists, copy how it works.
+- **Build it the way Glee already builds that kind of thing.** If something similar exists, make sure you don't miss the lessons of the past.
   Each choice in it was likely made for a reason, so learn the reason, not just the shape.
   For example, shop items, music and spawnsets are all loaded from `lua/glee_*/` the same way.
   [sv_shopgobbler.lua](gamemodes/hunters_glee/gamemode/modules/shopitems/sv_shopgobbler.lua) and the other loaders explain why in comments.
-- **Never trust a name or a comment.** Read the function, and what it calls.
+- **Never fully trust a name or a comment.** Read the function, and what it calls.
   Names were picked before the code finished changing, and comments go stale.
 - **Find every call site before changing a signature.** Half a function's contract is how it's used.
 - **Public functions and hooks are probably used by other people's addons.**
@@ -56,17 +72,77 @@ Questions only the maintainer can answer, like whether an idea fits, are what th
 
 ---
 
+## gmod_admin_cleanup and autorefresh
+
+Glee is ideally developed without restarting the session.
+Restarting means reloading all lua for every change, depending on hardware and addon count, this can take ages.
+
+### gmod_admin_cleanup is Glee's reload button
+
+Changed a shop item, misery, role etc? Run `gmod_admin_cleanup`, not a restart.
+When you hand a change to your contributor to test, that's the step you give them.
+
+Anything that's loaded using the "gobbling" pattern will re-gobble on gmod_admin_cleanup
+- **Shop items**, from `lua/glee_shopitems/`.
+- **Miseries**, from `lua/glee_spawnsets/`, gobbled and baked again, and the running one starts fresh.
+- **Roles**, from `lua/glee_spawnsetroles/`.
+- **Music**, from `lua/glee_music/`.
+
+Then the whole gamemode sets up again, players included.
+Every entity the map didn't spawn is removed, and the map's own come back fresh.
+
+- **Saving one of those files does nothing on its own, on purpose.** The gobblers use `CompileFile`, not `include`.
+  That's so saving a shop item doesn't autorefresh the whole gamemode, see [sv_shopgobbler.lua](gamemodes/hunters_glee/gamemode/modules/shopitems/sv_shopgobbler.lua).
+  The "Gobbled late" warning is telling you to run `gmod_admin_cleanup`, don't work around it.
+- **Anything new and extensible should reload the same way.** Load it like the gobblers do, so `gmod_admin_cleanup` picks it up.
+  A registry built once when its file loads goes stale, and only a restart fixes it.
+- **Make it a real fresh start.** Lua state isn't touched, tables, timers and hooks all carry on.
+  State that outlives the entities leaks into the next test.
+  Reset it on `glee_post_realcleanupmap`, like the rescue heli's timer in [sv_rescuehelicall.lua](lua/glee_flight/rescueheli/sv_rescuehelicall.lua).
+  Not `PostCleanupMap`, Glee's round reset cleans up the map too, so that runs every round.
+- **Tables of entities end up holding removed ones.** Store per entity state on the entity, it goes when the entity does.
+  If it has to be a table, use weak keys, or clear it on cleanup.
+
+### Autorefresh
+
+For everything else, like entities, weapons and the gamemode's own files, saving is enough.
+Autorefresh runs the saved file again, top to bottom, with everything already spawned still around.
+
+- **File level `local` state starts over.** Whatever it was tracking gets forgotten, and the stuff already spawned breaks.
+  Keep that state on a table that survives the reload, and take a local to it.
+  Like [sv_rtm.lua](gamemodes/hunters_glee/gamemode/modules/spawnset/vote/sv_rtm.lua):
+  ```lua
+  local RTM = GM.glee_RTM or {}
+  GM.glee_RTM = RTM
+  ```
+  It's all over Glee, on `GM`, or on `terminator_Extras` for files outside the gamemode.
+- **The local is there for speed, where speed matters.** `GAMEMODE.glee_RTM` is two table lookups, every time it runs.
+  `RTM` is a local, and costs next to nothing.
+  In a hook that runs constantly, like `EntityFireBullets` or `Think`, that adds up.
+  In code that runs once a round, or when someone buys something, it doesn't.
+  There, reading `GAMEMODE.glee_RTM` directly is fine, and one less thing to keep track of.
+  If you do take a local, empty the table in place, never swap in a new one, or the local is left holding the old table.
+
+---
+
 ## HUD and menus
 
-Draw through the style system, never with hardcoded colors, fonts or sounds.
+Draw through the style system, never with hardcoded colors, fonts or sounds (rare exceptions are acceptable, but should be earned).
 Why it matters is in DESIGN_GUIDELINES.md, "HUD and menus".
 
 - **Panels:** build from the `glee_` panels in [lua/vgui/](lua/vgui/). They pick up their style from their parent.
 - **Everything else:** get a handle with `terminator_Extras.glee_Style( "hl2" )`, and ask it for roles.
   `handle:Color`, `handle:Font`, `handle:Metric`, `handle:Draw`, `handle:PlaySound`.
   [cl_stylehandle.lua](lua/glee_hud/cl_stylehandle.lua) explains handles, [cl_style.lua](lua/glee_hud/cl_style.lua) explains styles.
-- **Missing a role?** Add it to [cl_hl2.lua](lua/glee_hud/styles/cl_hl2.lua), the base every style inherits from.
-  Don't reach for a `Color()` literal instead.
+- **Use the roles that are already there.** A role names what something means, not where it's drawn.
+  `text` is Glee talking, `alert` is "needs you now". Map what you're building onto those.
+  How faint something is belongs in your drawing code, as a share of the role's alpha, not in a new colour.
+- **Wanting a new role is a warning sign.** If you catch yourself porting a colour or a font into a style, stop and ask:
+  why am I building something that doesn't match Glee's look? How do I make it fit the minimalist language already here?
+  Turning your own palette into roles doesn't get rid of a single literal, it just moves them.
+  Every style but hl2 then draws your feature in hl2's colours, and the look stops being one look.
+- **A new role is a last resort**, for a meaning Glee has no word for yet.
+  Add it to [cl_hl2.lua](lua/glee_hud/styles/cl_hl2.lua), the base every style inherits from, and give the other styles their own take on it.
 
 ---
 
@@ -85,6 +161,56 @@ It does all the messy parts for you, so read it before writing a `ClientsideMode
 
 ---
 
+## Looping sounds on weapons
+
+```lua
+function SWEP:StopHum()
+    if self.glee_hum then
+        self.glee_hum:Stop()
+    end
+    self.glee_hum = nil
+end
+
+-- every tick
+function SWEP:UpdateHum()
+    if not self:ShouldHum() then
+        self:StopHum()
+        return
+    end
+    if self.glee_hum and self.glee_hum:IsPlaying() then return end
+
+    self:StopHum()
+    self.glee_hum = CreateSound( self, humPath )
+    self.glee_hum:Play()
+end
+```
+
+A looping sound plays until something stops it.
+Not when the weapon is holstered, dropped or removed, and never on its own.
+A missed stop is a sound stuck in someone's ears for the rest of the round, so Glee's weapons stop loops militantly.
+
+The [tissue reclaimer](lua/weapons/glee_tissue_reclaimer/cl_draw.lua) is the one to copy, it's built like [the heavy turret's](lua/entities/glee_heavyturret/shared.lua) hums.
+
+- **Every tick, work out what should be playing, and make it so.** Don't start a loop on one event and trust another to stop it.
+  `WantedLoops` says what should be going, `UpdateLoopSounds` starts, retunes or stops to match.
+- **Restart anything that isn't playing.** The engine drops loops out from under you, `stopsound` for one.
+  `IsPlaying()` coming back false means build a fresh one.
+- **Stopping and forgetting go together.** One stop function stops the sound and nils the field, so the next check starts clean.
+- **Call it from every way the weapon goes quiet.** `Holster`, `OnDrop`, `OwnerChanged`, `OnRemove`, and having nothing to do.
+  Like `KillSound` in [the tau cannon](lua/weapons/termhunt_taucannon/shared.lua#L238), and `KillSizzle` in [the AR3](lua/weapons/termhunt_ar3.lua#L222).
+- **A loop made on the owner is on the player, not the weapon.** `CreateSound( owner, ... )` doesn't care that the weapon is gone.
+  The tau cannon and AR3 back their stop up with a `CallOnRemove` on the weapon.
+- **Loops other players hear go clientside.** A serverside loop only reaches whoever was in earshot when it started.
+  Clientside, nothing else stops the loop on a kit somebody stopped holding.
+  So a `Think` [checks every held kit](lua/weapons/glee_tissue_reclaimer/cl_draw.lua#L393), and stops any that were sounding last time but aren't held now.
+- **Retune only on a change.** Each `ChangePitch` or `ChangeVolume` starts its slide over.
+- **`sound.PlayFile` loops are their own thing.** For a hum on its own channel, like the goggles'.
+  When the file runs out the channel stops, `GetState()` is `GMOD_CHANNEL_STOPPED`, start it again.
+  It loads in the background, so don't start a second while the first is loading, and check it's still wanted when it arrives.
+  [glee_nvg_base/cl_init.lua](lua/weapons/glee_nvg_base/cl_init.lua#L260) does both.
+
+---
+
 ## Player spawns
 
 `PlayerSpawn` runs on every `ply:Spawn()`, including ones that aren't a new life.
@@ -100,6 +226,36 @@ It's fired from `GM:PlayerSpawn` in [sv_player.lua](gamemodes/hunters_glee/gamem
 
 Both run before `GM:PlayerSpawn` sets the model and loadout, and before the player is moved to their spawn point.
 Anything that depends on those waits a tick, like `big_head` does.
+
+---
+
+## Status effects
+
+Anything a player has for a while is a status effect. An item's ongoing effect, a bargain, a debuff.
+README.md, "Status Effects", has the API. These are the parts that trip people up.
+
+- **Hooks and timers go through the effect.** `self:Hook`, `self:HookOnce`, `self:Timer`, never a file level `hook.Add`.
+  Removing the effect removes them.
+- **Both just make a hook.** It fires for everything that runs it, not only whoever has the effect.
+  Check inside the hook that you've got the right target.
+- **`self:Hook` makes one per effect.** Ten players with it, ten hooks. Check the target against `owner`.
+- **`self:HookOnce` makes one, as long as anything has the effect.** Only the first effect's function is added, every later one's is thrown away.
+  So `owner`, `self` and setup's locals belong to whoever got it first, and they may not even have it anymore.
+  Check the target with `ply:HasStatusEffect( name )` instead, and get its own effect with `ply:GetStatusEffect( name )`.
+  Like `mecha_legs` in [sh_default_innate.lua](lua/glee_shopitems/sh_default_innate.lua).
+- **Pick `HookOnce` for hooks that fire constantly.** Think, footsteps, drawing. `Hook` for rare ones.
+- **Players keep effects through death.** Unless `self:SetPlyRemoveOnDeath( true )`.
+  NPCs always lose them, because they're removed when they die.
+- **`GiveStatusEffect` runs setup, then hands back the effect.** Anything you set on it afterwards isn't there during setup, only in later hooks and timers.
+
+Clientside is its own registration, `RegisterStatusEffect` again inside `if CLIENT then`.
+Effects are only given on the server, the client's copy sets up and tears down as the server's comes and goes.
+See [cl_statuseffects.lua](gamemodes/hunters_glee/gamemode/modules/statuseffects/cl_statuseffects.lua).
+
+- **Setup runs for every entity with the effect, not just you.** HUD stuff checks `LocalPlayer() ~= owner` first.
+- **The client's effect is its own copy.** Anything set on the server's effect isn't on it, network what the client needs yourself.
+- **`HasStatusEffect` works everywhere.** Even for effects with no client registration, it reads a networked bool.
+  `GetStatusEffect` only returns something when the client registered the effect too.
 
 ---
 
@@ -146,10 +302,121 @@ The engine's call still works, but skips something Glee relies on.
 
 ---
 
-## Moving a model's materials under glee/
+## Carryable entities
 
-New materials belong under `materials/models/glee/`, see DESIGN_GUIDELINES.md, "Models and materials".
-Moving the files there isn't enough, two kinds of file point at the old folder.
+```lua
+ENT.GleeActions = { glee_Carrying.PickUpAction }
+ENT.GleeUseWheelOnly = true
+```
+
+When pick up is an ent's only action, pressing use doesn't carry it.
+The engine's +use lifts it, then reload carries what's being lifted, see [IsLiftThenReload](lua/glee_carrying/sh_carrying.lua#L168).
+If the engine's +use never lifts it, reload has nothing to carry, and it can't be picked up at all.
+
+- **Pick it up in game before calling it done.** The coughing baby shipped like this, and nobody could pick it back up.
+- **Light? Lift it from `ENT:Use`.** Under the engine's 35 kg use limit, call `activator:PickupObject( self )` from `ENT:Use`, with `SetUseType( SIMPLE_USE )`.
+  Scripted entities don't get the engine's lift for free, without it pressing use lifts nothing.
+  Like [the small bomb](lua/entities/termhunt_bombsmall/shared.lua#L128) and [the coughing baby](lua/entities/glee_coughing_baby.lua).
+- **Too heavy to lift? Set `GleeUseWheelOnly`.** Pressing use then runs the pick up straight away.
+  Like [Maxwell](lua/entities/glee_maxwell_dancing/shared.lua) and [the heavy turret](lua/entities/glee_heavyturret/shared.lua).
+  Classes registered with `RegisterCarryable` pass it in `extras`, like [the shield](lua/weapons/glee_backpackable_shield.lua).
+
+### Scaled entities
+
+```lua
+function ENT:Initialize()
+    self:SetModel( model )
+    self:PhysicsInit( SOLID_VPHYSICS )
+    self:SetSolid( SOLID_VPHYSICS )
+    self:SetModelScale( 1.5, 0.000001 )
+
+    if not SERVER then return end
+    -- the rest
+end
+```
+
+A scripted entity with a model scale other than 1 can be invisible to the client's traces.
+Use finds its target with one, so pressing use on it does nothing, with no error.
+The coughing baby did this, its line went straight through to the world behind it.
+
+- **Initialize shared**, model, physics and scale on both sides, like [the shield](lua/entities/glee_shield/shared.lua#L142) and [the coughing baby](lua/entities/glee_coughing_baby.lua).
+- **A tiny deltaTime on SetModelScale**, the wiki says client traces break otherwise, see [Entity:SetModelScale](https://wiki.facepunch.com/gmod/Entity:SetModelScale).
+- **Check it from the client**, a `util.TraceLine` from your eyes in luapad should hit it, not what's behind it.
+
+Scripted entities don't get the engine's prop behaviour for free.
+- **Physics damage:** call `self:TakePhysicsDamage( dmgInfo )` from `ENT:OnTakeDamage`. Without it, shots and blasts hurt it but never push it.
+  Like [the flare](lua/entities/termhunt_flare/shared.lua#L187).
+
+---
+
+## Other addons' entities
+
+```lua
+SWEP.SpecialInteractions = {
+    ["evil_fungus"] = {
+        find = function( tr ) ... end,
+        primaryAttack = function( wep, ent, tr ) ... end,
+    },
+}
+```
+
+Glee handles another mod's entities with a table keyed by classname, each entry saying what to do with that class.
+The mod never has to be installed.
+A key is only a classname, nothing loads the other addon, and an entry for a class that never spawns does nothing.
+
+- **Check before you touch.** Every entry checks the other addon's globals, fields and methods exist before using them.
+  `EvilCrawler and ent.GetAct and ...`, never straight to `ent:GetAct()`. Their addon updates without asking you.
+- **Add an entry, not a branch.** A new mod's entity is a new key in the table, not an `if class == ...` in the middle of the code.
+- **What it's drawn as isn't what it is.** Custom meshes are common. The model can be a stand-in, the evil crawler's is a popcan.
+  Traces hit what it collides with, which can be far smaller than what's drawn.
+- **It won't be an NPC or a nextbot.** `IsNPC`, `IsNextBot` and `Health` checks miss most custom creatures, they track being alive their own way.
+
+The ones to copy:
+- [The tissue reclaimer's SpecialInteractions](lua/weapons/glee_tissue_reclaimer/shared.lua#L519), what its click does to them.
+- `otherAlive` beside `terminator_Extras.glee_IsAliveThing`, in [sh_glee_functions.lua](lua/autorun/sh_glee_functions.lua), what counts as alive for the goggles.
+
+---
+
+## Importing Workshop addons
+
+Most addons have terrible code, and messy code won't be accepted.
+Take the idea from the original, then write it the way Glee would.
+
+Sticky SLAMs are a Workshop import, and a complete rewrite.
+Read [modules/stickyslams/](gamemodes/hunters_glee/gamemode/modules/stickyslams/) before importing anything, it's the standard to hit:
+- **It's cheap when nobody's using it.** So many addons get this wrong, most are someone's first foray into programming.
+  They'll check for something every tick, when a one-time event could've told them.
+  Fixing that is the best reason to rewrite an import, see DESIGN_GUIDELINES.md, "Hot hooks".
+- **It feels right at high ping.** The client works out whether a click will stick, so it never shows a throw that didn't happen.
+  Every weapon in Glee is held to this, have your contributor test with `net_fakelag`.
+  See DESIGN_GUIDELINES.md, "Prediction".
+- **It's split up by job.** The rules both sides share, the server's half, and the SLAM itself each get a file.
+- **The anims are a list of steps.** One function plays them all, instead of a pile of nested timers.
+- **It kept its credit.** The Workshop link is the first line of every file.
+
+---
+
+## Assets
+
+The rules are in DESIGN_GUIDELINES.md, "Assets".
+
+- **A Steam Workshop id is enough credit for a port.** Custom work has no id, so name who made it.
+  Everything past that is the ideal goal.
+- **Never guess a credit.** Ask your contributor who ported it, and what it's originally from.
+  Ideally, lay it out like the top of [termhunt_annabelle.lua](lua/weapons/termhunt_annabelle.lua), a link to the port, then who made what.
+- **Use the same folder name everywhere.** `models/glee/nvg/`, `materials/models/glee/nvg/`, `sound/hunters_glee/nvg/`.
+- **Don't copy older paths.** Plenty of assets predate the glee folders, leave them where they are.
+- **Music goes in a folder named after its artist.** `sound/hunters_glee/music/VACANT/`, the folder is the credit when a track doesn't set `author`.
+- **Look for files nothing uses.** Grep for each new texture's path, in the `.vmt` files and the Lua.
+  Gloss maps and `_old` copies are the usual leftovers.
+- **Moved or deleted files? Have your contributor uninstall the Workshop version of Glee before testing.**
+  It fills in for missing files, so a bad deletion looks fine.
+- **Asked to add an asset rule? Make it fit every kind of asset.**
+  If it only makes sense for one kind, it's a tip, and goes in "Making assets smaller" or here.
+
+### Moving a model's materials
+
+Moving the files isn't enough, two kinds of file point at the old folder.
 
 The recommended way is to have your contributor decompile and recompile the model with [Crowbar](https://developer.valvesoftware.com/wiki/Crowbar), pointing it at the new folder.
 Editing the files directly, below, is an optional, experimental alternative.
@@ -172,8 +439,32 @@ If it doesn't fit, pick a shorter folder name, or fall back to Crowbar.
 Repoint the ones you moved.
 Some point at textures from the base game, or elsewhere, leave those be.
 
-Then load the model in game.
+Then delete the old copies of what you moved, and load the model in game.
+While they're still there, a half finished move looks fine.
 A purple and black checkerboard means something is still pointing at the old folder.
+
+### Shrinking assets yourself
+
+What to shrink, and how far, is in DESIGN_GUIDELINES.md, "Making assets smaller".
+You can resize a `.vtf` in place with Python, no VTFEdit needed.
+`pip install sourcepp`, on a recent Python, 3.7 is too old.
+
+```python
+from sourcepp import vtfpp
+
+vtf = vtfpp.VTF( path )
+vtf.set_size( 1024, 1024, vtfpp.ImageConversion.ResizeFilter.NICE )
+vtf.bake_to_file( path )
+```
+
+- **Uncompressed textures:** Call `vtf.set_format( vtfpp.ImageFormat.DXT1 )` before saving, or `DXT5` if it uses its alpha.
+  Alpha often isn't transparency, the annabelle keeps its shininess there.
+- **Normal maps:** Resize them, but leave their format alone.
+- **One solid color:** 8x8 is plenty.
+- **Models:** Delete the `.dx80.vtx` and `.sw.vtx` files, Garry's Mod doesn't use them.
+- **Sounds:** Converting a `.wav` loses its loop points. `grep -alE "smpl|cue " sound.wav` prints the file if it might have any.
+
+Have your contributor look at the result in game, after a restart.
 
 ---
 

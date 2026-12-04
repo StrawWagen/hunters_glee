@@ -53,6 +53,8 @@ terminator_Extras = terminator_Extras or {}
 terminator_Extras.defaultHudPaddingFromEdge = glee_sizeScaled( nil, 24.5 ) -- how far to start the faded background
 terminator_Extras.defaultHudPaddingFromBottom = glee_sizeScaled( nil, 26 ) -- how far to start the faded background
 terminator_Extras.defaultHudTextPaddingFromEdge = glee_sizeScaled( nil, 54 ) -- dead on match for the "health" text
+terminator_Extras.defaultHudPaddingFromTop = terminator_Extras.defaultHudPaddingFromBottom * 2 -- where the top left lane starts
+terminator_Extras.defaultHudPaddingAboveHealth = terminator_Extras.defaultHudPaddingFromEdge + glee_sizeScaled( 96, nil ) -- from the bottom of the screen, clears the health and ammo
 
 -- RNDX by Srlion, MIT, https://github.com/Srlion/RNDX
 -- Kept here, not global, so other addons' copies can't clash. Included once, each include
@@ -64,11 +66,14 @@ if not terminator_Extras.glee_RNDX then
 end
 
 include( "glee_hud/cl_draw.lua" )
+include( "glee_hud/cl_iconbake.lua" )
+include( "glee_hud/cl_icons.lua" )
 include( "glee_hud/cl_style.lua" ) -- brings the base style, hl2, with it
 
 include( "glee_hud/styles/cl_soulthought.lua" )
 include( "glee_hud/styles/cl_god.lua" )
 include( "glee_hud/styles/cl_godlydecree.lua" )
+include( "glee_hud/styles/cl_slop.lua" )
 
 include( "glee_hud/cl_stylebuild.lua" ) -- builds what's registered above, so after it
 include( "glee_hud/cl_stylehandle.lua" )

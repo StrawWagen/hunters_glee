@@ -555,8 +555,8 @@ function ENT:Place()
 
     end
 
-    if ripGuilt and GAMEMODE:PersistentGuiltIsEnabled() then
-        GAMEMODE:IncrementPersistentGuilt( owner, ripGuilt, "You tore them from their escape...\nYou feel... Guilty?" )
+    if ripGuilt then
+        GAMEMODE:AddItemGuilt( owner, ripGuilt, "You tore them from their escape...\nYou feel... Guilty?" )
 
     end
 

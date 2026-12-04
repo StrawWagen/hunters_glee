@@ -1,0 +1,6 @@
+"vertexlitGeneric"
+{
+	"$basetexture" "models/glee/glee_christmas/xmastree_miscB"
+ 	"$envmap" "env_cubemap"
+	"$envmapmask" "models/glee/glee_christmas/xmastree_miscB_spec"
+}

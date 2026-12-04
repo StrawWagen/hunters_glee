@@ -6,6 +6,14 @@ local input_IsMouseDown = input.IsMouseDown
 
 list.Set( "ContentCategoryIcons", "Hunter's Glee", "icon24/glee_icon24.png" )
 
+local flashingLightsVar = CreateClientConVar( "cl_huntersglee_flashinglights", "1", true, false, "Allow flashing lights?", 0, 1 )
+
+-- check it before drawing anything that flashes or strobes
+function terminator_Extras.glee_FlashingLightsOn()
+    return flashingLightsVar:GetBool()
+
+end
+
 local justTabbedIn = false
 
 local function ShutDownPanel( pnl )
@@ -163,12 +171,45 @@ end
 
 local white = Color( 255, 255, 255 )
 
--- function that setups the weapon's PrintName translation, select icon. and killicon, all in one place
-function terminator_Extras.glee_CL_SetupSwep( SWEP, class, texture )
-    language.Add( class, SWEP.PrintName )
+-- Material hands back the cached one, still holding the old picture, until it's reloaded from disk
+local function loadFreshMaterial( texture, flags )
+    local mat = Material( texture, flags )
+    if mat:IsError() then return mat end
+
+    -- a vmt with no $basetexture loads fine and draws as nothing, so it's loud, but the weapon still loads
+    local baseTexture = mat:GetTexture( "$basetexture" )
+    if not baseTexture then
+        ErrorNoHaltWithStack( "GLEE: icon '" .. texture .. "' has no $basetexture, its an ERRRROROOOR\n" )
+        return mat
+
+    end
+
+    baseTexture:Download()
+    return mat
+
+end
+
+local function addKillicon( class, texture )
+    loadFreshMaterial( texture ) -- killicon.Add loads it without flags, that's cached apart from the "smooth" one
     killicon.Add( class, texture, white )
 
-    local mat = Material( texture, "alphatest" )
+end
+
+--[[---------------------------------------------------------
+    terminator_Extras.glee_CL_SetupSwep
+    Gives a SWEP its name, killicon and weapon select icon, all from one picture.
+    Edited the picture? Autorefresh the SWEP's file to see it.
+    Set PrintName first. See the README, "Icons".
+    @param SWEP: The SWEP table being defined.
+    @param class: The weapon's class.
+    @param texture: Path to the picture, eg "materials/entities/my_gun.png".
+    @return: None
+--]]---------------------------------------------------------
+function terminator_Extras.glee_CL_SetupSwep( SWEP, class, texture )
+    language.Add( class, SWEP.PrintName )
+    addKillicon( class, texture )
+
+    local mat = loadFreshMaterial( texture, "smooth" )
     if not mat:IsError() then
         SWEP.glee_WepSelectIcon = mat
         SWEP.DrawWeaponSelection = drawTexOverride
@@ -179,8 +220,17 @@ function terminator_Extras.glee_CL_SetupSwep( SWEP, class, texture )
     end
 end
 
+--[[---------------------------------------------------------
+    terminator_Extras.glee_CL_SetupSent
+    glee_CL_SetupSwep for entities, a name and a killicon.
+    Set PrintName first.
+    @param ENT: The ENT table being defined.
+    @param class: The entity's class.
+    @param texture: Path to the picture, often the SWEP's that places or carries it.
+    @return: None
+--]]---------------------------------------------------------
 function terminator_Extras.glee_CL_SetupSent( ENT, class, texture )
     language.Add( class, ENT.PrintName )
-    killicon.Add( class, texture, white )
+    addKillicon( class, texture )
 
 end

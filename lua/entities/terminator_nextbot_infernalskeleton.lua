@@ -12,7 +12,9 @@ ENT.PlayerColorVec = Vector( 1, 0, 0 ) -- used for player color
 ENT.SubCategory = "Hunter's Glee"
 
 ENT.IsFodder = true
-ENT.IgniteOnHit = true -- shared, eff_huntersglee_skeletondeath only plays the fiery burst for skeletons that burn
+ENT.IgniteOnHit = true
+ENT.InfernalSkeletonDeathPcf = "glee_infernal_skeleton_death" -- shared, eff_huntersglee_skeletondeath plays it
+ENT.IsGleeInfernalSkeleton = true
 
 terminator_Extras.RegisterNPC( "terminator_nextbot_infernalskeleton", ENT, {
     Weapons = { "weapon_infernalskeleton_fists" },
@@ -94,7 +96,7 @@ if CLIENT then
 
 end
 
-ENT.CoroutineThresh = terminator_Extras.baseCoroutineThresh / 40
+ENT.CoroutineThresh = terminator_Extras.baseCoroutineThresh / 75
 ENT.ThreshMulIfDueling = 4 -- thresh is multiplied by this amount if we're closer than DuelEnemyDist
 ENT.ThreshMulIfClose = 2 -- if we're closer than DuelEnemyDist * 2
 ENT.MaxPathingIterations = 2500
@@ -262,6 +264,12 @@ end
 
 ENT.SkeleChargeScreamCooldown = 6 -- so stopping and starting mid chase doesn't scream again
 
+hook.Add( "glee_skullontermdeath", "glee_infernalskeletonskull_onfireeee", function( skull, died )
+    if not died.IsGleeInfernalSkeleton then return end
+    skull:SetAttachedEffect( "glee_infernal_skeleton_skull" )
+
+end )
+
 -- how long they keep running after their enemy stops sprinting, so tapping shift doesn't flicker their speed
 local sprintMemory = 5
 
@@ -315,7 +323,7 @@ ENT.MyClassTask = {
         end
 
         local wakeUpGesture = wakeUpGestures[math.random( 1, #wakeUpGestures )]
-        self:DoGesture( wakeUpGesture, 1.25, true )
+        self:DoGesture( wakeUpGesture, 1.25, true, { blendIn = 0 } )
         data.HasSetup = true
 
     end,

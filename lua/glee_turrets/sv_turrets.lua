@@ -1,24 +1,21 @@
 
 local glee_Turrets = terminator_Extras.glee_Turrets
 
+-- for the bullet hooks, they run on every FireBullets on the server, this skips the NW2 lookup.
+-- On glee_Turrets so autorefresh keeps it, weak so removed turrets drop out
+glee_Turrets.ShopTurretSet = glee_Turrets.ShopTurretSet or setmetatable( {}, { __mode = "k" } )
+local shopTurrets = glee_Turrets.ShopTurretSet
+
 local maxNameLength = 30
 local renameWindow = 30 -- seconds after picking Rename, their next chat message is the name
 
--- Runs glee_shopturret_hasammochanged( turret, hasAmmo ) as it runs out, or gets some back
 function glee_Turrets.SetAmmo( turret, ammo )
-    local hadAmmo = glee_Turrets.GetAmmo( turret ) > 0
-
     turret:SetNW2Int( "glee_TurretAmmo", ammo )
 
     local statusLine = ammo .. "/" .. glee_Turrets.GetMaxAmmo( turret ) .. " rounds"
     if ammo <= 0 then statusLine = "Out of ammo" end
     turret:SetNWString( "glee_lookedat_statusline", statusLine )
 
-    local hasAmmo = ammo > 0
-    if hadAmmo ~= hasAmmo then
-        hook.Run( "glee_shopturret_hasammochanged", turret, hasAmmo )
-
-    end
 end
 
 -- Up to its max, with a charge-up sound, higher the less was added
@@ -36,7 +33,7 @@ function glee_Turrets.AddAmmo( turret, amount )
 end
 
 -- resupply spends what suit charge they have, up to a full resupply's worth
-function glee_Turrets.OnUseAction( turret, ply, key )
+function glee_Turrets.OnGleeAction( turret, ply, key )
     if key == "rename" then
         ply.glee_RenamingTurret = turret
         ply.glee_RenamingTurretUntil = CurTime() + renameWindow
@@ -79,6 +76,7 @@ function glee_Turrets.MarkShopTurret( turret, maxAmmo, names, rareNames, rareCha
     if not names or #names == 0 then error( "MarkShopTurret needs a names pool", 2 ) end
 
     turret:SetNW2Int( "glee_TurretMaxAmmo", maxAmmo or glee_Turrets.DefaultMaxAmmo )
+    shopTurrets[turret] = true
 
     timer.Simple( 0.25, function() -- for some reason glee_IsShopTurret is super unreliable unless this is done
         if not IsValid( turret ) then return end
@@ -128,9 +126,22 @@ hook.Add( "PlayerSay", "glee_shopturret_rename", function( speaker, text )
 end, HOOK_LOW )
 
 local lowAmmo = 100 -- under this, each shot clicks, lower and louder as it runs dry
+local dryClickPitch = 90 -- where the low ammo clicks bottom out
+
+-- Empty, its bullets are swallowed here, whatever kind of turret it is.
+-- Not the floor turret's DepleteAmmo input, a floor turret that tips over while that's set plays
+-- dead, and RestoreAmmo doesn't bring it back, see npc_turret_floor.cpp's PreThink
+hook.Add( "EntityFireBullets", "glee_shopturret_dry", function( ent )
+    if not shopTurrets[ent] then return end
+    if glee_Turrets.GetAmmo( ent ) > 0 then return end
+
+    ent:EmitSound( "weapons/pistol/pistol_empty.wav", 75, dryClickPitch, 1, CHAN_ITEM )
+    return false
+
+end )
 
 hook.Add( "PostEntityFireBullets", "glee_shopturret_ammo", function( ent, data )
-    if not glee_Turrets.IsShopTurret( ent ) then return end
+    if not shopTurrets[ent] then return end
 
     local ammo = glee_Turrets.GetAmmo( ent )
     if ammo <= 0 then return end
@@ -140,10 +151,48 @@ hook.Add( "PostEntityFireBullets", "glee_shopturret_ammo", function( ent, data )
 
     if ammo >= lowAmmo then return end
 
-    local pitch = math.Remap( ammo, lowAmmo, 0, 110, 90 )
+    local pitch = math.Remap( ammo, lowAmmo, 0, 110, dryClickPitch )
     local volume = math.Remap( ammo, lowAmmo, 0, 0.5, 1 )
     ent:EmitSound( "weapons/pistol/pistol_empty.wav", 75, pitch, volume, CHAN_ITEM )
 
+end )
+
+-- npc_turret_floor's own tipped check, its up against the world's, see npc_turret_floor.cpp's OnSide
+-- matching it means FL_NOTARGET goes on as the turret gives up
+local tippedUpDot = 0.5
+
+-- Tipped over and loose.
+-- Welded or frozen, it's mounted, and can point any way it likes, eg under a helicopter
+-- up, the turret's upright direction, not every model's is its GetUp
+function glee_Turrets.IsTipped( turret, up )
+    if up.z >= tippedUpDot then return false end
+    if constraint.FindConstraint( turret, "Weld" ) then return false end
+
+    local phys = turret:GetPhysicsObject()
+    if IsValid( phys ) and not phys:IsMotionEnabled() then return false end
+
+    return true
+
+end
+
+-- Tipped floor turrets get FL_NOTARGET, like the heavy turret's ENT:UpdateSad.
+-- Every floor turret, whoever's side it's on, so other addons' NPCs leave them be too
+local tippedCheckInterval = 0.5
+
+timer.Create( "glee_floorturrets_notargettipped", tippedCheckInterval, 0, function()
+    for _, turret in ipairs( ents.FindByClass( "npc_turret_floor" ) ) do
+        local tipped = not terminator_Extras.glee_Carrying.IsCarried( turret ) and glee_Turrets.IsTipped( turret, turret:GetUp() )
+        if tipped == ( turret.glee_Tipped or false ) then continue end
+
+        turret.glee_Tipped = tipped
+        if tipped then
+            turret:AddFlags( FL_NOTARGET )
+
+        else
+            turret:RemoveFlags( FL_NOTARGET )
+
+        end
+    end
 end )
 
 local roundsPerShockDamage = 2

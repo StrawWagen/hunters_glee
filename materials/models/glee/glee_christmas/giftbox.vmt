@@ -1,0 +1,5 @@
+"vertexlitGeneric"
+{
+	"$basetexture" "models/glee/glee_christmas/giftbox"
+	"$bumpmap" "models/glee/glee_christmas/giftbox_NORM"
+}

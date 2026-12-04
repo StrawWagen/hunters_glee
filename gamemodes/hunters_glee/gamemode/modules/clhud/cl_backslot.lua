@@ -57,6 +57,12 @@ hook.Add( "glee_cl_aliveplyhud", "glee_drawbackslot", function( ply )
     local backBox = terminator_Extras.gleeHud_BackSlotBox
     if not IsValid( backBox ) then return end
 
+    if hook.Run( "glee_cl_hudshoulddraw", "backSlot" ) == false then
+        backBox:SetState( backBox.STATE_HIDDEN )
+        return
+
+    end
+
     local onBack = getWeaponOnBack( ply )
     if onBack ~= lastOnBack then
         lastOnBack = onBack

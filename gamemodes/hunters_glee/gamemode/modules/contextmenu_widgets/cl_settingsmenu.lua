@@ -165,6 +165,12 @@ local settingsCategories = {
         name = "SCREEN EFFECTS",
         items = {
             {
+                cvar = "cl_huntersglee_flashinglights",
+                type = "check",
+                prettyName = "Flashing lights",
+                desc = "Let things flash and strobe? Turn this off if you're photosensitive.",
+            },
+            {
                 cvar = "cl_huntersglee_panicdistort",
                 type = "check",
                 prettyName = "Panic fisheye",

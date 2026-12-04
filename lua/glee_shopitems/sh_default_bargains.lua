@@ -1394,6 +1394,115 @@ if SERVER then
 end
 
 
+-- Coughing Baby
+-- linked to the baby it handed them, see glee_coughing_baby
+-- once that baby dies, its soul haunts them every life, crying on the schedule the baby's cries were on
+-- see glee_coughing_baby_soul
+-- if the baby escapes on someone's back, it never dies, and the bargain ends
+local babyClass = "glee_coughing_baby"
+local babyWeaponClass = "glee_backpackable_coughingbaby"
+
+if SERVER then
+    local parentPanicRadius = 1500
+    local parentPanic = 30 -- on top of the cry's own panic, for anyone in its radius
+    local parentHurtPanic = 40 -- per hit they land on it themselves
+    local hauntHeartAttackScore = 50
+
+    local function cryPeriodForAge( age )
+        return scripted_ents.GetMember( babyClass, "CryPeriodForAge" )( age )
+
+    end
+
+    GAMEMODE:RegisterStatusEffect( "coughing_baby_parent",
+        function( self, owner ) -- setup func
+            -- self.baby is set after setup, see the item
+
+            self:Hook( "glee_coughingbaby_cried", function( baby )
+                if baby ~= self.baby then return end
+                if owner:Health() <= 0 then return end
+                if owner:GetPos():Distance( baby:GetPos() ) > parentPanicRadius then return end
+
+                GAMEMODE:GivePanic( owner, parentPanic )
+
+            end )
+
+            self:Hook( "glee_coughingbaby_hurt", function( baby, attacker )
+                if baby ~= self.baby then return end
+                if attacker ~= owner then return end
+                if owner:Health() <= 0 then return end
+
+                GAMEMODE:GivePanic( owner, parentHurtPanic )
+
+            end )
+
+            self:Hook( "glee_coughingbaby_died", function( baby, _, soul )
+                if baby ~= self.baby then return end
+
+                self.babyBornAt = baby.glee_BornAt
+                self.nextHauntCry = CurTime() + cryPeriodForAge( CurTime() - self.babyBornAt )
+
+                if IsValid( soul ) then
+                    self.soul = soul
+                    soul:Haunt( owner )
+
+                end
+
+                huntersGlee_Announce( { owner }, 10, 8, "My Coughing Baby...\nIs dead...\nI have failed as a parent." )
+
+            end )
+
+            -- carried out on someone's back, it's safe, the bargain's over
+            self:Hook( "glee_carrying_escapedwith", function( escaper, ent )
+                if ent ~= self.baby then return end
+
+                if escaper == owner then
+                    huntersGlee_Announce( { owner }, 10, 8, "We made it out...\nMy Coughing Baby is safe." )
+
+                end
+
+                owner:RemoveStatusEffect( "coughing_baby_parent" )
+
+            end )
+
+            -- at the cry's loudest, its death cry too
+            self:Hook( "glee_coughingbaby_soulcried", function( soul )
+                if soul ~= self.soul then return end
+                if owner:Health() <= 0 then return end
+
+                GAMEMODE:GiveHeartAttackScore( owner, hauntHeartAttackScore )
+
+            end )
+
+            self:Timer( "haunt", 0.25, 0, function()
+                if not IsValid( self.soul ) then return end
+
+                local now = CurTime()
+                if now < self.nextHauntCry then return end
+
+                self.nextHauntCry = now + cryPeriodForAge( now - self.babyBornAt )
+
+                if owner:Health() <= 0 then return end
+
+                self.soul:Cry()
+
+                huntersGlee_Notify( { owner }, {
+                    text = "DEAD CHILD'S SOUL DETECTED",
+                    description = "Suggested action, Grieve.",
+                    kind = "bad",
+                    replaceKey = "glee_babyhaunt",
+                    time = 15,
+                } )
+
+            end )
+        end,
+        function( self, _ ) -- teardown func
+            SafeRemoveEntity( self.soul )
+
+        end
+    )
+end
+
+
 local function bloodDonorCanPurchase( purchaser )
     if purchaser:Health() <= 1 then return false, "You don't have any blood to donate!" end
     return true, ""
@@ -1787,6 +1896,39 @@ local items = {
         shCanShowInShop = shopHelpers.hasMultiplePeople,
         svOnPurchaseFunc = function( ply )
             ply:GiveStatusEffect( "speechless" )
+
+        end,
+    },
+    ["coughingbaby"] = {
+        name = "Coughing Baby",
+        desc = "A coughing baby, yours to raise.\nTake care of it, it's your responsibility." .. GAMEMODE.glee_BargainDescrip,
+        shCost = -400,
+        markup = 0.25,
+        cooldown = math.huge,
+        tags = { "MUTATIONS", "Debuff", "Bargain", "RareBargain" },
+        purchaseTimes = {
+            GAMEMODE.ROUND_INACTIVE,
+            GAMEMODE.ROUND_ACTIVE,
+        },
+        weight = -90,
+        shPurchaseCheck = { shopHelpers.aliveCheck, function( purchaser )
+            return terminator_Extras.glee_Carrying.HasRoomFor( purchaser, babyWeaponClass )
+
+        end },
+        svOnPurchaseFunc = function( purchaser )
+            local baby = ents.Create( babyClass )
+            if not IsValid( baby ) then return end
+
+            baby:SetPos( purchaser:WorldSpaceCenter() )
+            baby:Spawn()
+
+            local effect = purchaser:GiveStatusEffect( "coughing_baby_parent" )
+            if effect then
+                effect.baby = baby
+
+            end
+
+            terminator_Extras.glee_Carrying.Carry( purchaser, baby )
 
         end,
     },

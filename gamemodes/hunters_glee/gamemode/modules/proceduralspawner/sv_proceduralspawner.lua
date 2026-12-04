@@ -215,17 +215,21 @@ hook.Add( "glee_sv_validgmthink_not_over", "glee_proceduralspawner", function()
 
         end
 
+        local fastAreaIsValid = terminator_Extras.fastAreaIsValid
         local navAreas
+        local navAreasFoundAt
         local eFlagSpawning
 
         if currJob.extraFlagsWhitelist then
-            local withFlag = GAMEMODE:GetAreasInOccupiedGroupWithEFlag( currJob.extraFlagsWhitelist )
+            local checkStartedAt = SysTime()
+            local withFlag, withFlagFoundAt = GAMEMODE:GetAreasInOccupiedGroupWithEFlag( currJob.extraFlagsWhitelist )
+            navAreasFoundAt = withFlagFoundAt or checkStartedAt -- without a found time, the check below is a real IsValid
             if #withFlag > 0 then
                 navAreas = {}
                 local radiusSqr = spawnRadius^2
                 for i, area in ipairs( withFlag ) do
                     if i % 10 == 0 then coroutine.yield() end
-                    if not IsValid( area ) then continue end
+                    if not fastAreaIsValid( area, withFlagFoundAt ) then continue end
                     local areaCenter = area:GetCenter()
                     if areaCenter:DistToSqr( currJob.spawningOrigin ) > radiusSqr then continue end
                     table.insert( navAreas, area )
@@ -244,6 +248,7 @@ hook.Add( "glee_sv_validgmthink_not_over", "glee_proceduralspawner", function()
         end
 
         if not navAreas or not next( navAreas ) then
+            navAreasFoundAt = SysTime()
             navAreas = navmesh.Find( currJob.spawningOrigin, spawnRadius, defaultStepSize, defaultStepSize )
 
         end
@@ -258,6 +263,7 @@ hook.Add( "glee_sv_validgmthink_not_over", "glee_proceduralspawner", function()
             if not IsValid( hunter ) then failRoutine() spawnJobInfo( jobsName, "Spawn job bailed, no hunters for origin to fall back to." ) return end
             currJob.spawningOrigin = hunter:GetPos()
 
+            navAreasFoundAt = SysTime()
             navAreas = navmesh.Find( currJob.spawningOrigin, spawnRadius, defaultStepSize, defaultStepSize )
 
         end
@@ -291,7 +297,7 @@ hook.Add( "glee_sv_validgmthink_not_over", "glee_proceduralspawner", function()
 
         for _, area in ipairs( navAreas ) do
             coroutine.yield()
-            if not IsValid( area ) then continue end
+            if not fastAreaIsValid( area, navAreasFoundAt ) then continue end
             if currJob.attributeWhitelist and not area:HasAttributes( currJob.attributeWhitelist ) then continue end
             if currJob.attributeBlacklist and area:HasAttributes( currJob.attributeBlacklist ) then continue end
 

@@ -40,6 +40,8 @@ AddCSLuaFile( "modules/orbitcamera/cl_orbitcamera.lua" )
 AddCSLuaFile( "modules/clhud/cl_plynames.lua" )
 AddCSLuaFile( "modules/clhud/cl_bosshealthbar.lua" )
 AddCSLuaFile( "modules/clhud/cl_noticefeed.lua" )
+AddCSLuaFile( "modules/pickupnotices/sh_pickupnotices.lua" )
+AddCSLuaFile( "modules/pickupnotices/cl_pickupnotices.lua" )
 AddCSLuaFile( "modules/cl_spectateflashlight.lua" )
 AddCSLuaFile( "modules/music/cl_music.lua" )
 AddCSLuaFile( "modules/thirdpersonflashlight/cl_flashlight.lua" )
@@ -67,6 +69,7 @@ AddCSLuaFile( "lib/sh_gleehelpers.lua" )
 AddCSLuaFile( "sh_player.lua" )
 
 -- SHARED INCLUDES
+AddCSLuaFile( "modules/playergender/sh_playergender.lua" )
 AddCSLuaFile( "modules/panic/sh_panic.lua" )
 AddCSLuaFile( "modules/panic/cl_tunnelvision.lua" )
 AddCSLuaFile( "modules/panic/cl_heartattacktunnel.lua" )
@@ -107,6 +110,7 @@ AddCSLuaFile( "modules/spawnset/bosses/sh_bosshandler.lua" )
 AddCSLuaFile( "modules/unsandboxing/sh_unsandboxing.lua" )
 AddCSLuaFile( "modules/signalstrength/cl_signalstrength.lua" )
 AddCSLuaFile( "modules/stickyslams/sh_stickyslams.lua" )
+AddCSLuaFile( "modules/glee_christmas/cl_glee_christmas_snow.lua" )
 
 -- SV
 include( "lib/sv_gleehelpers.lua" )
@@ -132,6 +136,8 @@ include( "modules/sv_fullload.lua" )
 include( "modules/deadpositions/sv_deadpositions.lua" )
 
 include( "modules/statuseffects/sv_statuseffects.lua" )
+include( "modules/infection/sv_infection.lua" ) -- after the status effects
+include( "modules/infection/sv_coughing.lua" )
 
 include( "modules/sv_unstucker.lua" )
 include( "modules/sv_wallkick.lua" )
@@ -146,6 +152,7 @@ include( "modules/sv_maphacks.lua" )
 include( "modules/sv_mapvote.lua" )
 include( "modules/sv_gasmanager.lua" )
 include( "modules/sv_skullmanager.lua" )
+include( "modules/pickupnotices/sv_pickupnotices.lua" )
 include( "modules/killfeed/sv_killfeednames.lua" )
 include( "modules/sv_hunterspawner.lua" )
 include( "modules/stale/sv_battlememory.lua" )
@@ -155,6 +162,7 @@ include( "modules/stale/sv_wrongnavgroup.lua" )
 include( "modules/sv_scoredropping.lua" )
 include( "modules/sv_rejoinpersist.lua" )
 include( "modules/sv_firstfallgrace.lua" )
+include( "modules/sv_ambientregen.lua" )
 include( "modules/spawnset/core/sv_spawnsetloader.lua" )
 include( "modules/spawnset/core/sv_spawnset.lua" )
 include( "modules/spawnset/fields/sv_spawnsetbaker.lua" )
@@ -181,6 +189,7 @@ include( "modules/spawnset/roles/sv_roles.lua" )
 include( "modules/sv_falldamage_andgoomba.lua" )
 include( "modules/firsttimeplayers/sv_firsttimeplayers.lua" )
 
+include( "modules/guilt/sv_sanctionedpvpkills.lua" )
 include( "modules/guilt/sv_guilt.lua" )
 include( "modules/guilt/sh_innocenthalo.lua" ) -- after the status effects and IsFirstTimePlayer
 
@@ -204,6 +213,8 @@ include( "modules/weapondropper/sv_weapondropper.lua" )
 include( "modules/crateloot/sv_crateloot.lua" )
 include( "modules/stickyslams/sv_stickyslams.lua" )
 include( "modules/signalstrength/sv_signalstrength.lua" )
+
+include( "modules/glee_christmas/sv_glee_christmas.lua" )
 
 util.AddNetworkString( "glee_resetplayershopcooldowns" )
 util.AddNetworkString( "glee_sendshopcooldowntoplayer" )
@@ -749,6 +760,7 @@ function GM:SetupTheLargestGroupsNStuff()
 
         local _, navAreas
 
+        self.navmeshGroupsBuiltAt = SysTime()
         self.navmeshGroups, _, navAreas = self:GetConnectedNavAreaGroups( navmesh.GetAllNavAreas() )
         self.biggestNavmeshGroups = self:FilterNavareaGroupsForGreaterThanPercent( self.navmeshGroups, self.biggestGroupsRatio )
         self:BuildNavAreaReverseMap( self.biggestNavmeshGroups )

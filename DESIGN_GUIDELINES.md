@@ -137,26 +137,65 @@ High contrast mode and switching styles on death come along for free.
 
 A hardcoded `Color()` or font opts out of all of that, and becomes one more thing to hunt down next time the look changes.
 
-### Models and materials
+### Flashing lights
 
-New models go under `models/glee/`, and their materials under `materials/models/glee/`.
+Anything that flashes or strobes has to respect the "Flashing lights" setting.
+Check `terminator_Extras.glee_FlashingLightsOn()` before drawing it.
+With it off, leave the flashing out, or hold it still.
 
-Overriding base game models, or another addon's, is best avoided.
-Keeping everything under `glee/` means we rarely conflict with other addons.
+### Assets
 
-It's easy to assume you can just move a model's materials to a new folder.
-You can't, a model finds its materials through a path hardcoded inside the `.mdl` file, its [$cdmaterials](https://developer.valvesoftware.com/wiki/$cdmaterials).
-Moving them means editing that path in the file itself,
-or decompiling and recompiling the model with [Crowbar](https://developer.valvesoftware.com/wiki/Crowbar).
+Models, textures, sounds, particles, icons, this goes for all of them.
 
-### File size
+**Credit everyone.**
+Whoever ported it to Garry's Mod, then the original author, or the game it came from.
+Anyone who made custom parts for Glee gets credited too.
+It goes at the top of the Lua file that uses it, [termhunt_annabelle.lua](lua/weapons/termhunt_annabelle.lua) is a good example.
 
+**Keep it in a glee folder.**
+That's `models/glee/`, `materials/models/glee/`, `sound/hunters_glee/` and `particles/glee/`.
+It means we rarely conflict with other addons.
+Icons are named after their class instead, see [Icons](README.md#icons).
+Overriding the base game's files, or another addon's, is best avoided.
+
+Models remember where their materials are, so moving the files isn't enough.
+Recompile the model with [Crowbar](https://developer.valvesoftware.com/wiki/Crowbar), pointed at the new folder.
+
+**Only bring what it needs.**
 Every player downloads all of Glee, so every megabyte counts.
-A small change or a single weapon shouldn't bring a mountain of models, materials and textures with it.
-Around 1 to 5 MB per weapon is ideal.
+Around 1 to 5 MB is ideal, for everything you're adding.
+That's a target to hit, not a hard limit.
+Ported addons often come with files nothing uses, leave those behind.
 
 Big additions can still be worth it, the music update was.
+Custom work made for Glee gets more room too.
 They just need to earn their size.
+
+**Test it on its own.**
+Other addons can quietly fill in for missing files, like the one you ported from, or the Workshop version of Glee.
+It'll look fine to you, and broken to everyone else.
+Uninstall them first, then check with `whereis materials/path/to/file.vtf` in console.
+It should only find your copy, or nothing if you deleted the file.
+
+#### Making assets smaller
+
+Find the cheapest fix for the asset in front of you.
+Keep it the same type of file, don't convert it just to make it smaller.
+Lowering the resolution is almost always the biggest win.
+
+- **Textures:** A 4k texture is never needed in a game this old.
+  1024 is a ceiling for a viewmodel, like the AR3's, not a target.
+  Things seen from across a room can go much lower.
+  [VTFEdit](https://nemstools.github.io/pages/VTFLib-Download.html) resizes a `.vtf`, keep it a power of two.
+  Save as DXT1, or DXT5 if it has alpha, not uncompressed `BGRA8888`.
+  DXT can smear normal maps, so check those in game.
+  One that's already DXT at a sensible size is done, leave it.
+- **PNGs:** Resize and compress them, they don't need to become a `.vtf`.
+  Icons have their own process, see [Making an icon](README.md#making-an-icon).
+- **Sounds:** The exception, `.ogg` or `.mp3` instead of `.wav` is fine, but seamless loops may need to stay `.wav`.
+  Source only plays certain bitrates, so test every converted sound in game.
+- **Models:** Don't try to compress them, it's not worth the pain.
+  Pick ones from authors who understand model optimisation.
 
 ### New enemies
 
@@ -170,16 +209,29 @@ Spawnsets, the shop, status effects and plenty more expect it.
 
 ### Prediction
 
-Every existing weapon holds up at high ping, with no prediction errors.
+Every weapon in Glee feels as close to perfect as it can at 100 ping, even 200.
 It'd be great to keep that streak going.
-`net_fakelag 50` in console simulates 100 ping, and is a good test.
+
+`net_fakelag 50` in console simulates 100 ping, `net_fakelag 100` simulates 200, and 0 turns it back off.
+Test in a multiplayer game, singleplayer doesn't predict anything.
 
 Movement mechanics are especially fickle with prediction, so they're worth extra testing.
+Sprinting on [the hands](lua/weapons/termhunt_hands/shared.lua) is the one to learn from.
+While the client waits on the server, it runs the same moves over and over.
+So sprinting only saves its new speed the first time, or laggy players would speed up too fast.
+It's the example for hot hooks too, right below.
 
 ### Hot hooks
 
 A hook that runs all the time costs something every frame, for every player.
 `GM:Move` and its family, `Think`, `Tick`, `OnEntityCreated`, `EntityTakeDamage`, things like that.
-It's worth checking whether a rarer hook can do the job.
-When it really does need to be hot, keeping the work inside it small goes a long way.
+That's easy to miss alone in sandbox, but Glee has to run with 24 players online.
+
+**Look for a one-time event first.**
+When a player dies, `PlayerDeath` sets off their [sticky SLAMs](gamemodes/hunters_glee/gamemode/modules/stickyslams/sv_stickyslams.lua), so no SLAM has to keep checking on its owner.
+
+**No event for it? Bail early.**
+Sticky SLAMs need to see every player's clicks, every tick.
+So the first thing that hook does is check for a held SLAM, and stop there for everyone else.
+
 Use termhunt_hands's running code as an example of correctly managed expensive logic that always runs in the background.

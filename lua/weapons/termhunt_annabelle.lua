@@ -3,11 +3,12 @@
     Model and textures: fozieus
     Sounds: Valve, Buu342
     Animations: Buu342
+    Well-needed texture polish pass, and the normal map: wawa ( @l3.33 on discord )
 --]]
 -- Give 'em awards and follows!
 
 SWEP.PrintName    = "Annabelle"
-SWEP.Author       = "fozieus, Buu342, Boomertaters + Straw W Wagen"
+SWEP.Author       = "fozieus, Buu342, Boomertaters + Straw W Wagen, wawa"
 SWEP.Category     = "Hunter's Glee"
 SWEP.Instructions = "DO. NOT. MISS."
 

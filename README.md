@@ -21,14 +21,14 @@ Spawn. Buy. Escape? or Die.
 hunters_glee/
 ├── gamemodes/hunters_glee/
 │   ├── gamemode/                      # Core gamemode logic
-│   │   ├── init.lua / cl_init.lua     # Entry points, include the sv_ / cl_ modules in order
+│   │   ├── init.lua / cl_init.lua     # Entry points, includes the sv_ / cl_ modules in order
 │   │   ├── shared.lua                 # Round states, includes the sh_ modules
-│   │   ├── lib/                       # Generic helpers used everywhere
-│   │   ├── player_class/              # The player class and its taunts
+│   │   ├── lib/                       # Generic helpers used by gamemode logic
+│   │   ├── player_class/              # The base player class and its taunts
 │   │   └── modules/                   # One folder (or file) per concern
 │   │       ├── shop/                  # Shop GUI, purchasing, categories, cooldowns
 │   │       ├── shopitems/             # Loads and verifies lua/glee_shopitems, shopHelpers
-│   │       ├── spawnset/              # Spawnset loading, voting, bosses, !rtm
+│   │       ├── spawnset/              # Spawnset(misery) loading, voting, bosses, !rtm
 │   │       ├── proceduralspawner/     # Crates, beartraps, flares, vehicles, etc
 │   │       ├── statuseffects/         # The status effect system
 │   │       ├── banking/               # Bank and envoy
@@ -46,14 +46,21 @@ hunters_glee/
 ├── lua/
 │   ├── glee_shopitems/                # Shop item definitions (auto-loaded)
 │   ├── glee_sethelpers/               # Addon-defined spawnset helpers (auto-loaded)
+│   ├── glee_spawnsetroles/            # Custom player loadouts for spawnsets (auto-loaded)
 │   ├── glee_spawnsets/                # Enemy spawnset(misery) definitions (auto-loaded)
 │   ├── glee_music/                    # Music track definitions (auto-loaded)
 │   ├── glee_hud/                      # HUD drawing, fonts, and the swappable HUD styles
-│   ├── glee_carrying/                 # Carrying big entities as weapons, and the use wheel
+│   ├── glee_actions/                  # For when players need to choose between an entity's actions
+│   ├── glee_carrying/                 # Carrying big entities as weapons
+│   ├── glee_wearing/                  # Wearables, goggles and the like, one SWEP and hooks each
 │   ├── glee_turrets/                  # The shop's turrets: names, ammo, recharging
 │   ├── autorun/                       # Loaded by gmod itself, so it runs outside the gamemode too
 │   ├── entities/                      # Custom entities
+│   │   ├── screamer_crate/            # Base for everything ghosts can place
+│   │   └── dynamic_resupply_fake/     # Base for loot that rolls into a random item
 │   ├── weapons/                       # Custom weapons
+│   │   ├── glee_backpackable_base.lua # SWEP base for carrying big things, see glee_carrying/
+│   │   └── glee_wearable_base.lua     # SWEP base for wearables, see glee_wearing/
 │   ├── vgui/                          # Custom panels
 │   └── effects/                       # Visual effects
 ├── materials/                         # Textures and UI assets
@@ -62,6 +69,9 @@ hunters_glee/
 ├── resource/                          # Fonts, sent to clients automatically
 └── sound/                             # Audio files
 ```
+
+Making something new? Start from the base it belongs under, not from `base_anim`.
+Nextbots build on the terminator addon's `terminator_nextbot`, see [Making Your Own Bot](../terminator-hunter/README.md#making-your-own-bot).
 
 ---
 
@@ -349,10 +359,12 @@ end
 
 | Method | Description |
 |--------|-------------|
-| `self:Hook( hookName, func )` | A `hook.Add` scoped to this effect. The identifier is made for you, don't pass one |
+| `self:Hook( hookName, func )` | A `hook.Add` scoped to this effect. One per `hookName`, a second replaces the first |
+| `self:Hook( hookName, id, func )` | Same, the `id` lets you keep more than one on a `hookName` |
 | `self:HookOnce( hookName, func )` | Same, but hooks only once no matter how many entities have the effect |
 | `self:Timer( timerName, delay, reps, func )` | A `timer.Create` scoped to this effect. `reps` of 0 is infinite |
 | `self:TimerRemove( timerName )` | Kill one of this effect's timers early |
+| `self:AddTeardown( func )` | Runs `func` when the effect is removed, for undoing what hooks and timers can't |
 | `self:SetPlyRemoveOnDeath( bool )` | **Server only.** Strip the effect when the owning player dies. Default is to persist. Npcs and nextbots always lose every effect on death |
 | `self:GetOwner()` | The entity. Same as the `owner` argument |
 
@@ -435,6 +447,18 @@ Each entry is a [MyExtraModels](../terminator-hunter/README.md#entmyextramodels)
 
 A client registration is entirely optional, plenty of effects are server-only. You can
 also register with no funcs at all ( like channel_666 ), if you just want a flag other code can check.
+
+#### Fair game
+
+```lua
+if SERVER then
+    GAMEMODE:RegisterStatusEffect( "murderingkillerevilguy", setup, teardown, { sanctionedVictim = true } )
+end
+```
+
+Killing whoever has it never costs guilt, and hurting them does full damage.
+Anything else that decides who's fair game answers through `glee_issanctionedpvpkill`.
+See [sv_sanctionedpvpkills.lua](gamemodes/hunters_glee/gamemode/modules/guilt/sv_sanctionedpvpkills.lua).
 
 #### Stacking modifiers
 
@@ -782,6 +806,8 @@ Sounds must be in a subfolder of `sound/`, so a sound's path always has a `/`.
 | `chanceToBeVotable` | ❌ | Percent chance to appear in the !rtm vote, 0-100, accepts float. nil is always |
 | `chanceToBeVotableWhenHard` | ❌ | Used instead while this misery still challenges the host, judged by its escape multiplier. Set it higher, so it sticks around while it's fun and fades out once they've mastered it |
 | `easy` | ❌ | Marks this as a beginner misery. Tagged `(EASY)` in the !rtm vote, and while an easy one is active the vote prefers offering other easy ones. Also soft-caps its escape reward multiplier |
+| `pvp` | ❌ | `true` makes every player kill sanctioned. Full damage, no guilt for kills or evil items. Guilt tiers still punish, so the guilty can't hide in here |
+| `minPlayers` | ❌ | Needs this many players online, 0-255. Left out of votes and nominations without them, and if players leave mid round, a vote starts by itself. For miseries that mean nothing alone, like `pvp` ones. See [guiltless_glee](lua/glee_spawnsets/sv_guiltless_glee.lua) |
 | `maxSpawnCount` | ❌ | Hard cap on hunter count. 10 is default, 6 is `hunters_glee`, 60 is `combine_onslaught` |
 | `waveInterval` | ❌ | Seconds between spawn waves, skipped if all hunters are cleared. Default is 60 - 96 |
 | `startingSpawnCount` | ❌ | How many hunters it wants at the start, grows with `spawnCountPerDifficulty`. Never below the player count, up to 8. About 2 by default, 8 is `combine_onslaught` |
@@ -867,6 +893,90 @@ The gunship in [sv_combines_glee.lua](lua/glee_spawnsets/sv_combines_glee.lua) u
 Most miseries pair entries, a rare few early, then lots once the round heats up.
 The rare one is pricey with a low `maxCount`, the common one is cheap with a high `difficultyNeeded`.
 See [sv_combines_glee.lua](lua/glee_spawnsets/sv_combines_glee.lua)'s shotgunners.
+
+---
+
+### HUD Hooks
+
+```lua
+hook.Add( "glee_cl_hudshoulddraw", "no_more_score", function( name )
+    if name == "score" then return false end
+
+end )
+```
+
+Ways to hide or replace parts of Glee's HUD. They're all clientside.
+
+- `shouldDraw` = `glee_cl_hudshoulddraw`( `name` )
+  - Return `false` to hide a part of the HUD, same as gmod's `HUDShouldDraw`.
+  - Top left: `"roundInfo"`, `"score"`, `"skulls"`, `"hint"`
+  - Everything else: `"battery"`, `"heartbeat"`, `"backSlot"`, `"bossHealthBar"`, `"spectating"`, `"playerNames"`, `"killfeed"`, `"noticeFeed"`
+- `block` = `glee_blockNotices`( `text`, `description`, `kind` )
+  - Return `true` to block a single notice. To hide all of them, use `"noticeFeed"` above.
+  - `text` is nil when the notice is only an icon.
+- `glee_cl_noticeadded`( `notice`, `fields`, `wasUp` )
+  - A notice just arrived. One that's already up and gets sent again counts too, `wasUp` is true for those.
+  - `fields` is what was given to `huntersGlee_Notify`.
+- `glee_cl_noticefeedlaidout`( `x`, `y`, `w`, `h` )
+  - Draw here to draw behind the notices. Only runs while there are some.
+- `styleName` = `glee_cl_genericstyle`( `ply` )
+  - Return the name of a HUD style, and Glee draws in it while you're alive.
+  - Runs every time something draws, so keep it cheap.
+- `handled` = `glee_cl_nametag_paintoverride`( `ent`, `panel`, `paintData` )
+  - Return `true` to draw someone's name yourself. Only runs while you're alive.
+  - `ent` isn't always a player, some hunters have names too.
+- `handled` = `glee_cl_playheartbeat`( `ply`, `pitch`, `volume` )
+  - Return `true` if you played your own heartbeat.
+- `glee_cl_deathnoticeadded`( `attacker`, `inflictor`, `victim`, `flags` )
+  - Something was added to the killfeed.
+  - `attacker` and `victim` are names, not entities.
+  - Skull pickups and escapes are in the killfeed too, they have no `victim`.
+
+---
+
+### Icons
+
+```lua
+-- lua/weapons/my_gun.lua
+SWEP.PrintName = "My Gun"
+
+if CLIENT then
+    terminator_Extras.glee_CL_SetupSwep( SWEP, "my_gun", "materials/entities/my_gun.png" )
+
+end
+```
+
+That one call names the weapon, and gives it a killicon and a weapon select icon, from one picture.
+Entities get `terminator_Extras.glee_CL_SetupSent( ENT, class, texture )`, the same minus the select icon.
+Set `PrintName` before calling either, the name comes from it.
+
+The spawn menu finds `materials/entities/<class>.png` on its own, no code needed.
+Gamemode-only items, in gamemodes/hunters_glee/entities/, never show in the spawn menu.
+
+#### How much icon does it need?
+
+A proper icon is a lot of work, match it to the item.
+
+1. **Reuse one.** An entity and the SWEP that places or carries it share an icon, so a kill shows the same picture either way. See termhunt_weapon_beartrap and termhunt_bear_trap.
+2. **A spawn icon.** One screenshot, saved as `materials/entities/<class>.png` and passed to the helper. Its background shows in the killfeed and weapon select, totally fine for throwaway items.
+3. **A transparent icon.** The whole process below. Make the spawn icon itself transparent, and one file does all three jobs, like glee_2bitsgun. Or keep a plain spawn icon, and give the helper a transparent `materials/vgui/hud/killicon/<class>.png`, like termhunt_ar3.
+
+#### Making an icon
+
+Make it in game, it'll match the existing ones.
+
+You'll need [gm_bigcity_improved_lite](https://steamcommunity.com/workshop/filedetails/?id=1129969546), it has fantastic ambient lighting, and the [AlphaShot™ Camera](https://steamcommunity.com/sharedfiles/filedetails/?id=3848815960) addon ([source](https://github.com/StrawWagen/alphashot_camera)).
+
+1. Pose the item at a cinematic angle.
+2. Spawn a camera with the camera tool, to save that angle.
+3. Take a screenshot through it, with the Super DOF effect. That's a spawn icon, skip to cropping if that's all it needs.
+4. For the transparent one, turn Super DOF off, and run `jpeg_transparentworld` through the same camera.
+   It comes with the AlphaShot™ Camera addon, and saves to data/alphashot/, with the map already cut out.
+   Every model in view is kept, so only the map can be behind the item. Props and the sky come out solid.
+5. Crop to 1:1 or 2:1, in an image editor (paint.net works).
+   Weapon select draws icons 2:1, so a 1:1 one gets stretched. That's fine, it has charm.
+   2:1 suits long weapons, it's just harder to fit things into.
+6. Size it down to a multiple of 2, 128 is a good size.
 
 ---
 

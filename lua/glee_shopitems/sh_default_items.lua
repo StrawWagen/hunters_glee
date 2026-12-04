@@ -484,6 +484,40 @@ local items = {
             } )
         end,
     },
+    -- SEE IN THE DARK
+    ["nvg"] = {
+        name = "Clearance Optics",
+        desc = "Surplus Vision Augmenting Goggles\nSee the world in a totally different way...\nBest you put these to use\nOtherwise they'd just be collecting dust.",
+        shCost = 200,
+        shSkullCost = 0,
+        markup = 2,
+        cooldown = 0.5,
+        tags = { "ITEMS", "Utility" },
+        purchaseTimes = {
+            GAMEMODE.ROUND_INACTIVE,
+            GAMEMODE.ROUND_ACTIVE,
+        },
+        weight = 780, -- 600 points is the priciest plain item, so it sits at the end of the point-priced run, before the skull-cost block (925+)
+        -- every pair's worn like the base, so it stands in for whichever they get
+        shPurchaseCheck = { shopHelpers.aliveCheck, function( purchaser )
+            return purchaser:CanGleeWear( "glee_nvg_base" )
+
+        end },
+        svOnPurchaseFunc = function( purchaser )
+            -- the goggles themselves are lua/weapons/glee_nvg_base and its children
+            local goggles = {
+                "glee_nvg_gpnvg",
+                "glee_nvg_t7",
+                "glee_nvg_t7_deep",
+                "glee_nvg_pvs14",
+            }
+            shopHelpers.purchaseWeapon( purchaser, {
+                class = goggles[math.random( #goggles )],
+                confirmSoundWeight = 1,
+
+            } )
+        end,
+    },
     ["skullcache"] = {
         name = "Hidden Skull Cache",
         desc = "A hidden cache of skulls\nOnly purchasable if you've escaped at least once...\nWill be nearby your most remote death.\nYou've escaped once, and unlocked this.",
@@ -532,14 +566,14 @@ local items = {
         weight = 900,
         shPurchaseCheck = { shopHelpers.aliveCheck,
             function( purchaser )
-                if purchaser:HasWeapon( "weapon_glee_crapvidcam" ) then return false, "You already have a Crappy Video Camera." end
+                if purchaser:HasWeapon( "glee_weapon_crapvidcam" ) then return false, "You already have a Crappy Video Camera." end
                 return true
 
             end
         },
         svOnPurchaseFunc = function( purchaser )
             shopHelpers.purchaseWeapon( purchaser, {
-                class = "weapon_glee_crapvidcam",
+                class = "glee_weapon_crapvidcam",
                 confirmSoundWeight = 1,
 
             } )

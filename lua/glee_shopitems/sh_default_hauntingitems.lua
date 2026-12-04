@@ -249,12 +249,10 @@ local items = {
             purchaser:GiveStatusEffect( "linked_hunter" )
             GAMEMODE:CloseShopOnPly( purchaser )
 
-            if GAMEMODE:PersistentGuiltIsEnabled() then
-                local guiltDays, msg = linkedHunterGuiltDays()
-                if guiltDays > 0 then
-                    GAMEMODE:IncrementPersistentGuilt( purchaser, guiltDays, msg )
+            local guiltDays, msg = linkedHunterGuiltDays()
+            if guiltDays > 0 then
+                GAMEMODE:AddItemGuilt( purchaser, guiltDays, msg )
 
-                end
             end
 
         end,

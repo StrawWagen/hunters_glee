@@ -542,9 +542,10 @@ if SERVER then
 
             -- build the exploration map from the big nav group
             local _, unexplored = GAMEMODE:GetAreaInOccupiedBigGroupOrRandomBigGroup()
+            local groupFoundAt = GAMEMODE.navmeshGroupsBuiltAt
             self.exploredStatuses = {}
             for _, area in ipairs( unexplored ) do
-                if not IsValid( area ) then continue end
+                if not terminator_Extras.fastAreaIsValid( area, groupFoundAt ) then continue end
                 if not area:IsUnderwater() then continue end
                 self.exploredStatuses[area:GetID()] = false
 
@@ -1320,9 +1321,9 @@ local items = {
     ["temporaldiceroll"] = {
         name = "Roll of the dice.",
         desc = "Roll the temporal dice, get yourself unstuck.\n8 seconds after purchasing, you are teleported to a completely random part of the map.",
-        shCost = 75,
-        markup = 1.5,
-        markupPerPurchase = 1,
+        shCost = 100,
+        markup = 5,
+        markupPerPurchase = 2.5,
         cooldown = 90,
         tags = { "MUTATIONS" },
         purchaseTimes = {

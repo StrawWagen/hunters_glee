@@ -53,8 +53,6 @@ util.AddNetworkString( "glee_lightning_strike" )
 local vectorUp25 = Vector( 0, 0, 25 )
 local bigNegativeZ = Vector( 0, 0, -6000 )
 
-local maxPlayerIgniteTime = 6 -- seconds, a full powa * 5 burn is a death sentence for players
-
 function terminator_Extras.glee_PowafulLightning( inflic, attacker, strikingPos, powa )
 
     local strikePosSkyTr = terminator_Extras.getSkyTr( strikingPos )
@@ -175,15 +173,8 @@ function terminator_Extras.glee_PowafulLightning( inflic, attacker, strikingPos,
         damage:SetDamageForce( dir * 1000 )
         thing:TakeDamageInfo( damage )
 
-        if thing ~= attacker and thing:IsSolid() and not ( thing:IsWeapon() and IsValid( thing:GetOwner() ) and thing:GetOwner():IsPlayer() ) then
-            local igniteTime = powa * 5
-            if thing:IsPlayer() then
-                igniteTime = math.min( igniteTime, maxPlayerIgniteTime )
+        terminator_Extras.glee_IgniteThingSafe( thing, powa * 5, attacker, inflic )
 
-            end
-            thing:Fire( "IgniteLifetime", igniteTime )
-
-        end
     end
 
     -- the flash, scorches, arc and every sound are played in cl_huntersglee_lightning.lua

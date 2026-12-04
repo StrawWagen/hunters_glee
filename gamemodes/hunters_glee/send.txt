@@ -24,6 +24,7 @@ gamemodes\hunters_glee\gamemode\modules\contextmenu_widgets\cl_desktopiconbackdr
 gamemodes\hunters_glee\gamemode\lib\sh_gleehelpers.lua
 gamemodes\hunters_glee\gamemode\sh_player.lua
 
+gamemodes\hunters_glee\gamemode\modules\playergender\sh_playergender.lua
 gamemodes\hunters_glee\gamemode\modules\panic\sh_panic.lua
 gamemodes\hunters_glee\gamemode\modules\panic\cl_tunnelvision.lua
 gamemodes\hunters_glee\gamemode\modules\panic\cl_heartattacktunnel.lua
@@ -53,6 +54,9 @@ gamemodes\hunters_glee\gamemode\modules\clhud\cl_plynames.lua
 gamemodes\hunters_glee\gamemode\modules\clhud\cl_whowespectating.lua
 gamemodes\hunters_glee\gamemode\modules\clhud\cl_bosshealthbar.lua
 gamemodes\hunters_glee\gamemode\modules\clhud\cl_noticefeed.lua
+
+gamemodes\hunters_glee\gamemode\modules\pickupnotices\sh_pickupnotices.lua
+gamemodes\hunters_glee\gamemode\modules\pickupnotices\cl_pickupnotices.lua
 
 gamemodes\hunters_glee\gamemode\modules\battery\sh_battery.lua
 
@@ -94,6 +98,8 @@ gamemodes\hunters_glee\gamemode\modules\lessons\cl_lessons.lua
 gamemodes\hunters_glee\gamemode\modules\unsandboxing\sh_unsandboxing.lua
 
 gamemodes\hunters_glee\gamemode\modules\stickyslams\sh_stickyslams.lua
+
+gamemodes\hunters_glee\gamemode\modules\glee_christmas\cl_glee_christmas_snow.lua
 
 gamemodes\hunters_glee\gamemode\modules\shopitems\cl_shopgobbler.lua
 gamemodes\hunters_glee\gamemode\modules\shopitems\sh_shoptags.lua

@@ -71,6 +71,13 @@ function spawnSetVote:BeginVote( duration, maxOptions, toAdd )
 
         end
 
+        -- and ones that need more players than we have
+        for setName, _ in pairs( spawnSets ) do
+            if GAMEMODE:DoesSpawnsetSuitPlayerCount( setName ) then continue end
+            toBrowse[setName] = nil
+
+        end
+
         -- paid for, so they're in before anything is picked at random
         for steamID64, nomination in pairs( GAMEMODE:SpendMiseryNominations() ) do
             local setName = nomination.setName
@@ -313,6 +320,7 @@ function spawnSetVote:OnVoteEnd()
         and GAMEMODE:getRemaining( GAMEMODE.termHunt_roundBegunTime, CurTime() ) > 60
         and not currentSpawnSet.easy -- always allow switching if easy
         and GAMEMODE:DoesSpawnsetSuitMap( GAMEMODE:GetSpawnSetName() ) -- or if it can't spawn anything here, the round's dead anyway
+        and GAMEMODE:DoesSpawnsetSuitPlayerCount( GAMEMODE:GetSpawnSetName() ) -- same if the players who made it playable have left
 
     then -- if round has properly started
         huntersGlee_AnnounceDramatic( player.GetAll(), 1001, 10, "The next Misery; " .. GAMEMODE:GetPrettyNameOfSpawnSet( spawnSetVote.winner ) .. "\nwill arrive upon round end..." )

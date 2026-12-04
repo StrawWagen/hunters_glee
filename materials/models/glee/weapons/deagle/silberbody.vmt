@@ -1,6 +1,6 @@
 VertexLitGeneric
 {
-	"$baseTexture" "models\weapons\v_models\pist_deagle\silberbody"
+	"$baseTexture" "models/glee/weapons/deagle/silberbody"
 	"$envmap" "env_cubemap"
-	"$envmapmask" "models\weapons\v_models\pist_deagle\silberbody"
+	"$envmapmask" "models/glee/weapons/deagle/silberbody"
 }

@@ -157,7 +157,8 @@ hook.Add( "glee_post_cleanupmap", "glee_statuseffects_cleanup", function()
     end
 end )
 
-hook.Add( "PlayerDeath", "glee_statuseffects_doremoveondeath", function( ply )
+-- after PlayerDeath, so its hooks still see what they died with, eg GM:IsSanctionedPvpKill and infected skulls
+hook.Add( "PostPlayerDeath", "glee_statuseffects_doremoveondeath", function( ply )
     local plysEffects = ply.glee_StatusEffects
     if not plysEffects then return end
 

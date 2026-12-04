@@ -41,3 +41,24 @@ function GM:IsSpawnsetEasy( setName )
     return registered.easy
 
 end
+
+-- every player kill is sanctioned, see sv_sanctionedpvpkills.lua
+function GM:IsPVPMisery( setName )
+    setName = setName or self:GetSpawnSetName()
+    local registered = self.RegisteredSpawnSets[setName]
+    if not registered then return false end
+
+    return registered.pvp == true
+
+end
+
+-- miseries that need other players to mean anything, eg pvp ones, say so with .minPlayers
+-- setName is optional, defaults to the active misery
+function GM:DoesSpawnsetSuitPlayerCount( setName )
+    setName = setName or self:GetSpawnSetName()
+    local registered = self.RegisteredSpawnSets[setName]
+    if not registered then return true end
+
+    return player.GetCount() >= ( registered.minPlayers or 0 )
+
+end
