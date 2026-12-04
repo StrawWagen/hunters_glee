@@ -484,7 +484,7 @@ local items = {
             } )
         end,
     },
-    -- one random pair of goggles for 600 points. the haptic pair is in the pool too, no extra charge on top
+    -- SEE IN THE DARK
     ["nvg"] = {
         name = "Surplus Vision\nAugmenting Goggles",
         desc = "See the world in a totally different way.\nCould be night vision, motion vision, etc.",

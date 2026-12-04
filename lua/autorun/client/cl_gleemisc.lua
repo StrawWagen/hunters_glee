@@ -176,7 +176,15 @@ local function loadFreshMaterial( texture, flags )
     local mat = Material( texture, flags )
     if mat:IsError() then return mat end
 
-    mat:GetTexture( "$basetexture" ):Download()
+    -- a vmt with no $basetexture loads fine and draws as nothing, so it's loud, but the weapon still loads
+    local baseTexture = mat:GetTexture( "$basetexture" )
+    if not baseTexture then
+        ErrorNoHaltWithStack( "GLEE: icon '" .. texture .. "' has no $basetexture, its an ERRRROROOOR\n" )
+        return mat
+
+    end
+
+    baseTexture:Download()
     return mat
 
 end

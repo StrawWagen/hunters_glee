@@ -158,7 +158,7 @@ local nearbyEntHints = {
     item_battery = function( me, battery )
         if me:Armor() < me:GetMaxArmor() then return end
         if terminator_Extras.glee_Carrying.GetPhysicsHeld( me ) ~= battery then return end
-        huntersGlee_Notify( { me }, {
+        huntersGlee_Notify( { me }, { -- should be fine
             text = "FULL BATTERY",
             kind = "bad",
             replaceKey = "glee_tutorial_suitcharged",
