@@ -49,8 +49,8 @@ end
     @return: None
 --]]---------------------------------------------------------
 function SWEP:DrawGleeWorld( wearer )
-    local deep = self.Deep
-    local motion = self.Motion
+    local fov = self:CurrentFov()
+    local deep = self.Deep[fov.name]
     local eyePos = wearer:EyePos()
     local range = deep.range
     local fadeLength = range - deep.fadeFrom
@@ -64,7 +64,7 @@ function SWEP:DrawGleeWorld( wearer )
             local fade = math.Clamp( ( range - eyePos:Distance( ent:GetPos() ) ) / fadeLength, 0, 1 )
             -- the motion camera drops threshold then multiplies by gain, this undoes that,
             -- so the glow it ends up as fades evenly to nothing at range
-            drawSilhouette( ent, math.min( motion.threshold + fade / motion.gain, 1 ) )
+            drawSilhouette( ent, math.min( fov.threshold + fade / fov.gain, 1 ) )
 
         end
     end

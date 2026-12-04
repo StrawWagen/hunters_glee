@@ -3,9 +3,9 @@ include( "shared.lua" )
 -- The motion camera. Only what changed lights up, everything holding still goes black.
 -- Each frame is compared against a snapshot from a moment ago, see SWEP.Motion's lag.
 -- Turning or walking moves the whole picture, so it all lights up, it's a camera to hold still.
--- What changed glows, and fades out slowly, so it's never missed between redraws.
--- Wider tubes show that glow less often, held on screen in between, see SWEP.Fovs.
--- Grain goes over it every frame, so even a held picture never looks frozen.
+-- What changed glows, and fades out slowly.
+-- Wider tubes need a bigger change before anything lights up, see SWEP.Fovs.
+-- Grain goes over it all.
 --
 -- DrawGleeVision at the bottom runs it, glee_nvg_base calls that every frame they're down.
 -- Above it, in order: the render targets, grain, the snapshots, comparing a frame against one, and the afterglow.
@@ -53,7 +53,6 @@ end
 -- snapshots, earlier frames
 -- behind, the snapshot minus the current frame, see drawChanges
 -- glow, what's changed lately, fading
--- shown, the glow as of the last redraw, put on screen every frame
 local targets
 local targetsSize
 
@@ -68,7 +67,6 @@ local function getTargets( w, h )
         current = makeTarget( "current", w, h ),
         behind = makeTarget( "behind", w, h ),
         glow = makeTarget( "glow", w, h ),
-        shown = makeTarget( "shown", w, h ),
         snapshots = {},
     }
     for index = 1, snapshotCount do
@@ -210,7 +208,9 @@ local grey = {
 }
 
 -- draws what changed this frame onto the screen
-local function drawChanges( motion, rts, w, h, now )
+local function drawChanges( goggles, rts, w, h, now )
+    local motion = goggles.Motion
+    local fov = goggles:CurrentFov()
     local current = rts.current
     local compared = rts.snapshots[snapshotToCompare( motion.lag, now )]
 
@@ -224,7 +224,7 @@ local function drawChanges( motion, rts, w, h, now )
     cam.End2D()
     render.PopRenderTarget()
 
-    local threshold = motion.threshold * 255
+    local threshold = fov.threshold * 255
     cam.Start2D()
         drawReplacing( current.mat, w, h )
         drawSubtracting( compared.mat, w, h )
@@ -237,7 +237,7 @@ local function drawChanges( motion, rts, w, h, now )
         render.OverrideBlend( false )
     cam.End2D()
 
-    grey["$pp_colour_contrast"] = motion.gain
+    grey["$pp_colour_contrast"] = fov.gain
     DrawColorModify( grey )
 
 end
@@ -279,11 +279,12 @@ local glowRate = 66
 
 local lastGlowStep = 0
 local lastGlow = 0
-local lastShown = 0
 local lastDraw = 0
+local lastFov
 
 -- compares this frame, adds it to the glow, and keeps the snapshots going
-local function feedGlow( motion, rts, now, stale )
+local function feedGlow( goggles, rts, now, stale )
+    local motion = goggles.Motion
     local w, h = ScrW(), ScrH()
     local current = rts.current
     render.CopyRenderTargetToTexture( current.target )
@@ -302,7 +303,7 @@ local function feedGlow( motion, rts, now, stale )
 
     end
 
-    drawChanges( motion, rts, w, h, now )
+    drawChanges( goggles, rts, w, h, now )
 
     local stepDown = now - lastGlowStep >= glowStepInterval
     if stepDown then lastGlowStep = now end
@@ -326,7 +327,6 @@ end
 local tonemapNeutral = Vector( 1, 1, 1 )
 
 function SWEP:DrawGleeVision()
-    local motion = self.Motion
     local w, h = ScrW(), ScrH()
     local rts = getTargets( w, h )
     local now = RealTime()
@@ -334,26 +334,21 @@ function SWEP:DrawGleeVision()
     local tonemapScale = render.GetToneMappingScaleLinear()
     render.SetToneMappingScaleLinear( tonemapNeutral )
 
-    local stale = targetsFresh or now - lastDraw > staleAfter
+    -- the T-8's silhouettes change brightness with the width, against old snapshots even still ones would light up
+    local fov = self:CurrentFov()
+    local stale = targetsFresh or now - lastDraw > staleAfter or fov ~= lastFov
     lastDraw = now
+    lastFov = fov
 
     if stale or now - lastGlow >= 1 / glowRate then
-        feedGlow( motion, rts, now, stale )
+        feedGlow( self, rts, now, stale )
 
     end
 
-    -- the glow's fed all the time, wide tubes just show it less often
-    local refreshRate = self:CurrentFov().refreshRate
-    if stale or not refreshRate or now - lastShown >= 1 / refreshRate then
-        render.CopyTexture( rts.glow.target, rts.shown.target )
-        lastShown = now
+    -- frames that skipped the feed still have the plain world on screen
+    render.DrawTextureToScreen( rts.glow.target )
 
-    end
-
-    -- the screen has the picture, or a feed's glow, on it. this puts the last redraw over it
-    render.DrawTextureToScreen( rts.shown.target )
-
-    drawGrain( motion.grain, w, h )
+    drawGrain( self.Motion.grain, w, h )
 
     render.SetToneMappingScaleLinear( tonemapScale )
 

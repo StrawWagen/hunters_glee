@@ -16,9 +16,11 @@ if CLIENT then
 
 end
 
+-- how far it sees through walls, by the name of the width in glee_nvg_t7's SWEP.Fovs
 -- range = past this, nothing shows through walls
 -- fadeFrom = from this far out, they dim, to nothing at range
 SWEP.Deep = {
-    range = 900,
-    fadeFrom = 500,
+    Wide = { range = 700, fadeFrom = 400 },
+    Medium = { range = 800, fadeFrom = 450 },
+    Narrow = { range = 900, fadeFrom = 500 },
 }
