@@ -711,3 +711,8 @@ HIM is a strong case of apocryphal design
 
 -- npcs can get infections too? prob not todo
 -- maybe a per-infection flag, super covid will be hard to do since metallic npcs wont get infected, but some kind of more abstract virus would be cool on npcs 
+-- clippy on slop hud
+-- LOOT DETECTED for item crates
+-- running skeleton
+-- spiderman swinging across screen
+-- CLANKER DETECTED FOR TURRETS
