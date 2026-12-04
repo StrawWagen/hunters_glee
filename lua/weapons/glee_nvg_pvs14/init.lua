@@ -7,8 +7,14 @@ include( "shared.lua" )
 
 DEFINE_BASECLASS( "glee_nvg_base" )
 
--- the radar's keys, see GetGleeActions in shared.lua, glee_actions has checked it's offered
--- the radar's settings live on the weapon, so they stay with the goggles if thrown
+--[[---------------------------------------------------------
+    SWEP:OnGleeAction
+    @desc The radar's keys, see GetGleeActions in shared.lua, glee_actions has checked it's offered.
+    The radar's settings live on the weapon, so they stay with the goggles if thrown.
+    @param ply: Who picked it.
+    @param key: Which action.
+    @return: True if it was handled.
+--]]---------------------------------------------------------
 function SWEP:OnGleeAction( ply, key )
     if key == "radar" then
         local on = not self:GetRadarOn()

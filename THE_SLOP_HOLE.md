@@ -207,7 +207,7 @@ The [tissue reclaimer](lua/weapons/glee_tissue_reclaimer/cl_draw.lua) is the one
 - **`sound.PlayFile` loops are their own thing.** For a hum on its own channel, like the goggles'.
   When the file runs out the channel stops, `GetState()` is `GMOD_CHANNEL_STOPPED`, start it again.
   It loads in the background, so don't start a second while the first is loading, and check it's still wanted when it arrives.
-  [glee_nvg_base/cl_init.lua](lua/weapons/glee_nvg_base/cl_init.lua#L260) does both.
+  [glee_nvg_base/cl_init.lua](lua/weapons/glee_nvg_base/cl_init.lua#L266) does both.
 
 ---
 

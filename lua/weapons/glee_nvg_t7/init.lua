@@ -4,7 +4,13 @@ include( "shared.lua" )
 
 DEFINE_BASECLASS( "glee_nvg_base" )
 
--- the width's key, see GetGleeActions in shared.lua, glee_actions has checked it's offered
+--[[---------------------------------------------------------
+    SWEP:OnGleeAction
+    @desc The width's key, see GetGleeActions in shared.lua, glee_actions has checked it's offered.
+    @param ply: Who picked it.
+    @param key: Which action.
+    @return: True if it was handled.
+--]]---------------------------------------------------------
 function SWEP:OnGleeAction( ply, key )
     if key ~= "fov" then return BaseClass.OnGleeAction( self, ply, key ) end
 

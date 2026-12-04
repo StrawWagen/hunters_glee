@@ -31,6 +31,7 @@ SWEP.GleeNVG = {
     gain = 1, -- no brightening, just the colour pass below
     saturation = 1.5, -- stronger colours
     tint = Color( 230, 230, 255 ),
+    runSound = "sound/hunters_glee/nvg/motiontracker_noise_loop.wav", -- from the Alien: Isolation - Motion Tracker addon, only while the radar's on
     vignette = { start = 0.5, finish = 0.95, aspect = "full", roundness = 4 }, -- one tube, a monocular
 }
 
@@ -75,7 +76,12 @@ function SWEP:SetupDataTables()
 
 end
 
--- the picked entry, or the first while the index hasn't arrived yet
+--[[---------------------------------------------------------
+    SWEP:CurrentWavelength
+    @desc The picked entry of SWEP.Wavelengths, or the first while the index hasn't arrived yet.
+    SWEP:CurrentCone and SWEP:CurrentResolution do the same for SWEP.Cones and SWEP.Resolutions.
+    @return: The entry.
+--]]---------------------------------------------------------
 function SWEP:CurrentWavelength()
     return self.Wavelengths[self:GetWavelength()] or self.Wavelengths[1]
 
@@ -91,7 +97,11 @@ function SWEP:CurrentResolution()
 
 end
 
--- the goggles' own, then the radar's, keys handled by OnGleeAction in init.lua
+--[[---------------------------------------------------------
+    SWEP:GetGleeActions
+    @desc The goggles' own, then the radar's. Keys are handled by OnGleeAction in init.lua.
+    @return: The list of actions.
+--]]---------------------------------------------------------
 function SWEP:GetGleeActions()
     local actions = BaseClass.GetGleeActions( self )
 
@@ -118,29 +128,26 @@ end
 
 function SWEP:Initialize()
     BaseClass.Initialize( self )
-    self:SetWavelength( 1 )
-    self:SetCone( 1 )
+
+    -- server only, these are networked, the client would be writing over what the server is already sending it
+    if not SERVER then return end
 
     -- on out of the box: the radar is the goggles' whole point, and a wearer who has never opened the
-    -- wheel should still see it. server only, since the value is networked and the client would be
-    -- writing over what the server is already sending it
-    if SERVER then self:SetRadarOn( true ) end
+    -- wheel should still see it
+    self:SetRadarOn( true )
 
     -- wavelength and resolution default to Medium by name, so reordering the lists keeps it
-    for i, wavelength in ipairs( self.Wavelengths ) do
-        if wavelength.name == "Medium" then
-            self:SetWavelength( i )
-            break
+    self:SetWavelength( self:IndexByName( self.Wavelengths, "Medium" ) )
+    self:SetCone( 1 )
+    self:SetResolution( self:IndexByName( self.Resolutions, "Medium" ) )
+end
 
-        end
-    end
+--[[---------------------------------------------------------
+    SWEP:WantsRunSound
+    @desc The hum, GleeNVG.runSound, only plays while the radar's on.
+    @return: True to hum.
+--]]---------------------------------------------------------
+function SWEP:WantsRunSound()
+    return self:GetRadarOn()
 
-    self:SetResolution( 1 )
-    for i, resolution in ipairs( self.Resolutions ) do
-        if resolution.name == "Medium" then
-            self:SetResolution( i )
-            break
-
-        end
-    end
 end
