@@ -716,3 +716,4 @@ HIM is a strong case of apocryphal design
 -- running skeleton
 -- spiderman swinging across screen
 -- CLANKER DETECTED FOR TURRETS
+-- dog clicker + clicker noises
