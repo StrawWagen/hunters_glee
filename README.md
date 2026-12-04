@@ -452,7 +452,7 @@ also register with no funcs at all ( like channel_666 ), if you just want a flag
 
 ```lua
 if SERVER then
-    GAMEMODE:RegisterStatusEffect( "caffeinated", setup, teardown, { sanctionedVictim = true } )
+    GAMEMODE:RegisterStatusEffect( "murderingkillerevilguy", setup, teardown, { sanctionedVictim = true } )
 end
 ```
 
