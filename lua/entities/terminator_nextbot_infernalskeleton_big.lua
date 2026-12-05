@@ -117,6 +117,21 @@ local explosionEffectScaleMul = 0.75
 
 local regenMinRunSpeedFrac = 0.9
 
+ENT.SimplePathSettings = {
+    range = 1600, -- DuelEnemyDist * 2, it charges far faster than it turns
+}
+
+-- runs around pits, instead of straight into them
+function ENT:SkeleChaseTo( myTbl, pos )
+    myTbl.SimplePathTo( self, myTbl, pos, 35, true )
+
+    -- there's a way on foot, so no leaping. the large's handler turns this off too, but a pass late
+    if myTbl.IsOnSimplePath( self, myTbl ) then
+        myTbl.Term_Leaps = false
+
+    end
+end
+
 ENT.MyClassTask = {
     OnDamaged = function( self, data, dmg )
         if data.inOwnBlast and dmg:GetAttacker() == self then return true end

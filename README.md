@@ -910,7 +910,7 @@ Ways to hide or replace parts of Glee's HUD. They're all clientside.
 - `shouldDraw` = `glee_cl_hudshoulddraw`( `name` )
   - Return `false` to hide a part of the HUD, same as gmod's `HUDShouldDraw`.
   - Top left: `"roundInfo"`, `"score"`, `"skulls"`, `"hint"`
-  - Everything else: `"battery"`, `"heartbeat"`, `"backSlot"`, `"bossHealthBar"`, `"spectating"`, `"playerNames"`, `"killfeed"`, `"noticeFeed"`
+  - Everything else: `"battery"`, `"heartbeat"`, `"backSlot"`, `"bossHealthBar"`, `"spectating"`, `"playerNames"`, `"killfeed"`, `"noticeFeed"`, `"voiceFeed"`
 - `block` = `glee_blockNotices`( `text`, `description`, `kind` )
   - Return `true` to block a single notice. To hide all of them, use `"noticeFeed"` above.
   - `text` is nil when the notice is only an icon.

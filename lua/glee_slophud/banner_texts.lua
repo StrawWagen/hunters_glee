@@ -41,6 +41,10 @@ return {
     "woah",
     "BREAKING NEWS, LOCAL MAN BECOMES GLEEFUL, DOESNT LEAVE HOUSE FOR 14 DAYS",
     "BREAKING NEWS, LOCAL WOMAN IS GLEEFUL, CREATES GLEE EMPIRE, BECOMES OCTAGON",
+    "local man plays solitare, loses 4 games in a row, fucking kills himself.       his ghost loses the next game.",
+    "i got home from my 12 hour shift and my girlfriend filled our bathtub with ketchup, what the fuck",
+    "girf sklart aengleh glibnh,  sub problem,    skkahepm,m erjnskim yobble smrikes yelpbw (no erskin in yelpbw)       amebeh.                         jahblar",
+    "ten even humblars",
 
     "did you hear the crawler just ate jerma?? fucks crazy.",
     "whether forecast: a 100% chance of terminators, followed by more terminators",

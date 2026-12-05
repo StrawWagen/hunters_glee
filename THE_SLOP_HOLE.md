@@ -468,6 +468,30 @@ Have your contributor look at the result in game, after a restart.
 
 ---
 
+## Slop HUD
+
+Most of its content is folders you drop files into, no Lua per picture.
+The top of each file in [lua/glee_slophud/](lua/glee_slophud/) says which folders it reads, start there.
+
+- **Name pictures for what's in them.** `walk_it_off_tree.png`, never `meme_26.png`.
+- **A folder starting with `video_` is a video.** Its frames are `frame_000.png` and up.
+  The number is the tick the frame shows on, there are 10 ticks a second, and that's the most any video gets.
+  A tick with no file keeps showing the last frame, so a slow video only needs the frames it has.
+  `frame_000`, `frame_005`, `frame_010` is 2 pictures a second.
+- **A video's sound is in the matching folder under `sound/`.** Same path, same folder name.
+  Rename one and rename the other, a video with no sound beside it plays silent.
+- **Callers and unwelcome pictures with sounds wait on `SoundDuration`.**
+  It can't read a variable bitrate mp3, so encode those constant.
+- **A video costs memory, not disk.** Each frame is its own texture, so count frames, not kilobytes.
+  The ones in there are about 192 pixels tall, with 64 colors, at 2 to 5 pictures a second.
+- **Workshop paths are lowercased.** A name that needs its capitals gets them back from `shared.NameFromFolder`.
+- **The Workshop popup's Subscribe is fake, keep it that way.**
+  Nothing there may call `steamworks`, it would subscribe a real player to real content.
+- **Test commands, with `developer 1`:** `cl_huntersglee_slop_unwelcome`, `cl_huntersglee_slop_tv`, `cl_huntersglee_slop_popup workshop`, `cl_huntersglee_slop_popup download 0.8` (straight into the download, at a severity from 0 to 1), `cl_huntersglee_slop_crosser`, `cl_huntersglee_slop_strangercall`, `cl_huntersglee_slop_testcall`.
+  The unwelcome and tv ones take part of a name, or nothing for a random one.
+
+---
+
 ## Comments
 
 Ask of every comment: does this tell the reader something the code doesn't?

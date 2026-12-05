@@ -7,6 +7,7 @@
     Each fades out once its time is up, and is removed once it's gone. A client notice's think can change that, see noticeMeta.
     Each keeps its alive and dead fields, and switches over when the player dies or spawns.
     The stack sits above the ammo counter, and sinks into its place once there hasn't been one for a while.
+    The voice feed's rows are the bottom of the stack, the notices sit on them, see cl_voicefeed.lua.
 
     It's "noticeFeed" to glee_cl_hudshoulddraw. Notices keep counting down while it's hidden.
 
@@ -364,6 +365,7 @@ local gapRiseSpeed = ( gapAboveAmmo - gapWithoutAmmo ) / GAP_RISE_TIME
 local gapDropSpeed = ( gapAboveAmmo - gapWithoutAmmo ) / GAP_DROP_TIME
 local ammoLastSeen = 0
 local currentGap = gapAboveAmmo
+local voiceHeight = 0 -- last frame's, the voice feed lays out after the gap's decided
 
 -- Runs while the feed is empty too, a notice arriving mid weapon swap has to start at the right height
 local function updateGap()
@@ -378,7 +380,7 @@ local function updateGap()
     local stayUp = now - ammoLastSeen < GAP_DROP_DELAY
     local targetGap = stayUp and gapAboveAmmo or gapWithoutAmmo
 
-    if #notices <= 0 then
+    if #notices <= 0 and voiceHeight <= 0 then
         currentGap = targetGap
         return
 
@@ -457,7 +459,10 @@ hook.Add( "HUDPaint", "glee_noticefeed_layout", function()
     local cur = CurTime()
     local right = ScrW() - paddingFromEdge * 1.5
     local stackBottom = ScrH() - currentGap
-    local y = stackBottom
+
+    voiceHeight = GAMEMODE:LayoutVoiceFeed( right, stackBottom )
+    local noticesBottom = stackBottom - voiceHeight
+    local y = noticesBottom
     local widest = 0
     local hidden = hook.Run( "glee_cl_hudshoulddraw", "noticeFeed" ) == false
 
@@ -533,10 +538,10 @@ hook.Add( "HUDPaint", "glee_noticefeed_layout", function()
 
     if widest <= 0 then return end
 
-    GAMEMODE:ImUsingHudSpace( "noticeFeed", right - widest, y, widest, stackBottom - y )
+    GAMEMODE:ImUsingHudSpace( "noticeFeed", right - widest, y, widest, noticesBottom - y )
 
     -- the boxes paint after this, so whatever draws here ends up behind them
-    hook.Run( "glee_cl_noticefeedlaidout", right - widest, y, widest, stackBottom - y )
+    hook.Run( "glee_cl_noticefeedlaidout", right - widest, y, widest, noticesBottom - y )
 
 end )
 

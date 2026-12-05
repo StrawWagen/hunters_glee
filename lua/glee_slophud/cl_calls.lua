@@ -4,19 +4,13 @@
 -- now and then the call has to be answered, and until it is you can't hear them
 -- the phone rattles, takes your mouse, and shows an iOS call screen, answer it or decline it
 --
--- strangers call too, they aren't on the server, they're in lua/glee_slophud/callers/
--- drop a file there that returns a table and they'll start calling, ben.lua is an example, these are all of it
---   name: what shows on the call screen, and in the notice feed
---   contactPicture: the picture in the circle on the call screen
---   screenPicture: fills the phone's screen while you're on the call
---   lines: a list of sounds, they say a few of these once you answer
---   pickupSound: optional, played when you answer, before the lines
---   ringSound: optional, replaces the default ring
---   minLines, maxLines: how many lines they say, 1 to 3 if you leave these out
---   secondsBetweenLines: { least, most }, if you leave it out it's { 0.2, 0.8 }
---   weight: how often they call compared to the others, 1 if you leave it out
---   canCall: optional function, return false and they won't call right now
--- pictures are paths under materials/, sounds are paths under sound/
+-- strangers call too, they aren't on the server, each folder in callers/ is one, the folder's name is theirs
+--   materials/hunters_glee/slop/callers/Ben/contact.png, the picture in the circle on the call screen
+--   materials/hunters_glee/slop/callers/Ben/screen.png, fills the phone's screen while you're on the call
+--   sound/hunters_glee/slop/callers/Ben/pickup.wav, optional, played when you answer, before the lines
+--   sound/hunters_glee/slop/callers/Ben/ring.wav, optional, replaces the default ring
+--   every other sound in there is a line, they say a few once you answer
+-- sounds can be .mp3 or .wav, each line waits for the one before it to finish, so mp3s need a constant bitrate
 --
 -- Slop HUD, https://steamcommunity.com/sharedfiles/filedetails/?id=3701867447
 -- by https://steamcommunity.com/profiles/76561198836492014
@@ -54,32 +48,41 @@ local gradientMat = Material( "vgui/gradient-d" )
 local acceptMat = Material( "hunters_glee/slop/call_accept.png", "smooth" )
 local declineMat = Material( "hunters_glee/slop/call_decline.png", "smooth" )
 
-local callersFolder = "glee_slophud/callers/"
-local callerDefaults = {
-    minLines = 1,
-    maxLines = 3,
-    secondsBetweenLines = { 0.2, 0.8 },
-    weight = 1,
-}
+local strangerLines = { 1, 3 } -- how many lines a stranger says, least and most
+local secondsBetweenLines = { 0.2, 0.8 }
 
 local callers = {}
-for _, fileName in ipairs( file.Find( callersFolder .. "*.lua", "LUA" ) ) do
-    local caller = include( callersFolder .. fileName )
+for _, folderName in ipairs( shared.FindFolders( "callers" ) ) do
+    local folder = "callers/" .. folderName
+    local contactPaths = shared.FindPictures( folder .. "/contact.png" )
+    local screenPaths = shared.FindPictures( folder .. "/screen.png" )
 
-    if not istable( caller ) or not caller.name or not caller.contactPicture or not caller.screenPicture then
-        ErrorNoHalt( "Slop HUD: " .. callersFolder .. fileName .. " needs to return a table with a name, contactPicture and screenPicture\n" )
+    if #contactPaths <= 0 or #screenPaths <= 0 then
+        ErrorNoHalt( "Slop HUD: materials/hunters_glee/slop/" .. folder .. "/ needs a contact.png and a screen.png\n" )
         continue
 
     end
 
-    for key, value in pairs( callerDefaults ) do
-        if caller[key] == nil then caller[key] = value end
+    local caller = {
+        name = shared.NameFromFolder( folderName ),
+        contact = Material( contactPaths[1], "smooth" ),
+        screen = Material( screenPaths[1], "smooth" ),
+        lines = {},
+    }
 
+    for _, path in ipairs( shared.FindAnySounds( folder .. "/*" ) ) do
+        local soundName = string.StripExtension( string.GetFileFromFilename( path ) )
+        if soundName == "pickup" then
+            caller.pickupSound = path
+
+        elseif soundName == "ring" then
+            caller.ringSound = path
+
+        else
+            caller.lines[#caller.lines + 1] = path
+
+        end
     end
-
-    caller.lines = caller.lines or {}
-    caller.contact = Material( caller.contactPicture, "smooth" )
-    caller.screen = Material( caller.screenPicture, "smooth" )
 
     callers[#callers + 1] = caller
 
@@ -90,14 +93,9 @@ local function formatTime( seconds )
 
 end
 
+-- nil if there aren't any
 local function pickCaller()
-    local pool = {}
-    for _, caller in ipairs( callers ) do
-        if not caller.canCall or caller.canCall() then pool[#pool + 1] = caller end
-
-    end
-
-    return shared.PickWeighted( pool )
+    return callers[math.random( #callers )]
 
 end
 
@@ -181,6 +179,7 @@ return function( slop )
     --   pending: still has to be answered, so it isn't heard yet
     --   onAnswer, onDecline: called when it's answered, and when it's declined or missed
     local ringing = nil
+    local lastRing = nil -- the one before, its call screen stays drawn while the phone slides away
     local clickerOn = false
 
     -- a call can't ring while it can't be answered, it just shows on the phone
@@ -215,8 +214,9 @@ return function( slop )
 
         end
 
+        -- alive only, the dead get the voice feed. A call still up when you die goes with it
         huntersGlee_Notify( nil, {
-            text = ply:Nick(),
+            text = { alive = ply:Nick() },
             description = description,
             kind = kind,
             time = time,
@@ -240,6 +240,7 @@ return function( slop )
         if not ringing then return end
 
         local ended = ringing
+        lastRing = ended
         ringing = nil
 
         if ended.shownAt then slop.overlays.Stop( "call" ) end
@@ -272,7 +273,7 @@ return function( slop )
         local ended = endRing()
         if not ended then return end
 
-        huntersGlee_Notify( nil, { text = ended.name, description = "Missed call", kind = "info", time = 4 } )
+        huntersGlee_Notify( nil, { text = { alive = ended.name }, description = "Missed call", kind = "info", time = 4 } )
 
         if ended.call.onDecline then ended.call.onDecline() end
 
@@ -293,7 +294,7 @@ return function( slop )
     -- it's drawn on the big phone's screen, in the phone's own space so it rattles with it
     -- the buttons are hit tested where they would be if it was still, a few pixels of rattle doesn't matter
     local function drawCallScreen( x, y, w, h )
-        local ring = ringing
+        local ring = ringing or lastRing
         if not ring then return end
 
         surface.SetDrawColor( callScreenBottom[1], callScreenBottom[2], callScreenBottom[3], 255 )
@@ -365,6 +366,8 @@ return function( slop )
         drawText( { text = "Decline", centerX = declineX, top = centerY + radius * 1.3, maxScale = 0.6, maxWidth = w * 0.4 } )
         drawText( { text = "Accept", centerX = acceptX, top = centerY + radius * 1.3, maxScale = 0.6, maxWidth = w * 0.4 } )
 
+        if ringing ~= ring then return end -- sliding away, nothing to click
+
         local mouseDown = input.IsMouseDown( MOUSE_LEFT )
         local clicked = mouseDown and not ring.wasMouseDown
         ring.wasMouseDown = mouseDown
@@ -435,7 +438,7 @@ return function( slop )
         if not stranger then return end
 
         if stranger.answered and not callScreenIsUp() then
-            huntersGlee_Notify( nil, { text = stranger.caller.name, description = "Call ended", kind = "info", time = 3, replaceKey = "slop_call_stranger" } )
+            huntersGlee_Notify( nil, { text = { alive = stranger.caller.name }, description = "Call ended", kind = "info", time = 3, replaceKey = "slop_call_stranger" } )
 
         end
 
@@ -450,7 +453,7 @@ return function( slop )
 
         local lines = {}
         if #caller.lines > 0 then
-            for i = 1, math.random( caller.minLines, caller.maxLines ) do
+            for i = 1, math.random( strangerLines[1], strangerLines[2] ) do
                 lines[i] = caller.lines[math.random( #caller.lines )]
 
             end
@@ -463,7 +466,7 @@ return function( slop )
 
         end
 
-        local gap = caller.secondsBetweenLines
+        local gap = secondsBetweenLines
         for i, path in ipairs( lines ) do
             effect:Timer( "slop_stranger_line_" .. i, at, 1, function() surface.PlaySound( path ) end )
 
@@ -475,7 +478,7 @@ return function( slop )
 
         -- the phone first, the notice is drawn on it
         slop.overlays.Start( "call", { screen = caller.screen, secondsUp = at } )
-        huntersGlee_Notify( nil, { text = caller.name, description = "On call", kind = "good", time = at, replaceKey = "slop_call_stranger" } )
+        huntersGlee_Notify( nil, { text = { alive = caller.name }, description = "On call", kind = "good", time = at, replaceKey = "slop_call_stranger" } )
 
     end
 
@@ -551,11 +554,13 @@ return function( slop )
         end
     end )
 
-    -- the default voice panels are swapped for the calls
+    -- whoever talks calls you, while alive, the phone isn't there while dead
+    -- returns nothing, glee's voice feed still has to see every talker, slop hides it while you're alive
     slop.effect:Hook( "PlayerStartVoice", "calls", function( ply )
         if not IsValid( ply ) then return end
+        if not slop:IsAlive() then return end
 
-        if ply == LocalPlayer() then return true end -- nobody calls themselves
+        if ply == LocalPlayer() then return end -- nobody calls themselves
 
         local call = calls[ply]
         if call then
@@ -565,14 +570,10 @@ return function( slop )
             startCall( ply )
 
         end
-
-        return true
-
     end )
 
     slop.effect:Hook( "PlayerEndVoice", "calls", function( ply )
-        endCall( ply )
-        return true
+        endCall( ply ) -- a call from before you died still has to end
 
     end )
 

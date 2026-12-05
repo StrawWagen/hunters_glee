@@ -1,6 +1,7 @@
 
 -- The Windows XP error window the Slop HUD bargain's popups come in
 -- one of slop's own images in it, with a red cross beside it, and an X that does something
+-- it can have buttons under the picture, and a progress bar
 --
 -- The window's colours, gradients and the shape of its caption buttons are from
 -- Windows XP Classic UI & HUD, https://steamcommunity.com/sharedfiles/filedetails/?id=3816955790
@@ -12,6 +13,15 @@ surface.CreateFont( titleFont, {
     font = "Tahoma",
     size = 13,
     weight = 700,
+    antialias = true,
+    extended = true,
+} )
+
+local bodyFont = "glee_slop_xp_body"
+surface.CreateFont( bodyFont, {
+    font = "Tahoma",
+    size = 13,
+    weight = 400,
     antialias = true,
     extended = true,
 } )
@@ -32,6 +42,12 @@ local colors = {
     closeTopGlint = Color( 255, 185, 175, 210 ),
     closeDown = Color( 176, 38, 38 ),
     dropShadow = Color( 0, 0, 0, 75 ),
+    black = Color( 0, 0, 0 ),
+    buttonBorder = Color( 0, 60, 116 ),
+    buttonHoverBorder = Color( 250, 198, 89 ),
+    buttonDown = Color( 203, 199, 184 ),
+    progressBlock = Color( 54, 199, 35 ),
+    detailText = Color( 90, 88, 76 ),
 }
 
 local function buildGradient( from, to, steps )
@@ -54,6 +70,7 @@ local gradients = {
     title = buildGradient( Color( 0, 85, 234 ), Color( 0, 45, 150 ), 12 ),
     close = buildGradient( Color( 242, 120, 106 ), Color( 224, 67, 67 ), 6 ),
     closeHover = buildGradient( Color( 255, 145, 132 ), Color( 244, 96, 96 ), 6 ),
+    button = buildGradient( Color( 255, 255, 255 ), Color( 214, 210, 197 ), 6 ),
 }
 
 local function drawGradient( x, y, w, h, gradient )
@@ -74,6 +91,14 @@ local title = "Windows XP — Critical Error" -- the other addon's own title for
 local closeSize = 21
 local iconSize = 32
 local iconGap = 12
+local buttonHeight = 23
+local buttonPadding = 16 -- either side of a button's text
+local buttonGap = 8
+local progressHeight = 18
+local progressBlockWidth = 8
+local progressBlockGap = 2
+local detailHeight = 14 + iconGap
+local textRoom = 40 -- beside the icon, past the text as it was when the window opened, for it to grow into
 
 -- the error icon, from Windows XP Materials, https://steamcommunity.com/sharedfiles/filedetails/?id=1810918776
 local errorIconMat = Material( "hunters_glee/slop/xp/error_icon.png", "smooth" )
@@ -120,7 +145,29 @@ local function drawCloseButton( button, w, h )
 
 end
 
-local function paintFrame( _, w, h )
+-- the XP push button
+local function drawButton( button, w, h )
+    local down = button:IsDown()
+
+    draw.RoundedBox( 3, 0, 0, w, h, colors.buttonBorder )
+    if button:IsHovered() or down then
+        draw.RoundedBox( 2, 1, 1, w - 2, h - 2, colors.buttonHoverBorder )
+
+    end
+
+    if down then
+        draw.RoundedBox( 2, 2, 2, w - 4, h - 4, colors.buttonDown )
+
+    else
+        drawGradient( 2, 2, w - 4, h - 4, gradients.button )
+
+    end
+
+    draw.SimpleText( button.xpText, bodyFont, w / 2 + ( down and 1 or 0 ), h / 2 + ( down and 1 or 0 ), colors.black, TEXT_ALIGN_CENTER, TEXT_ALIGN_CENTER )
+
+end
+
+local function paintFrame( _, w, h, windowTitle )
     surface.SetDrawColor( colors.dropShadow )
     surface.DrawRect( 2, 2, w, h )
 
@@ -149,37 +196,159 @@ local function paintFrame( _, w, h )
 
     drawErrorIcon( 6, 5, 16 )
 
-    draw.SimpleText( title, titleFont, 27, 13, colors.titleShadow, TEXT_ALIGN_LEFT, TEXT_ALIGN_CENTER )
-    draw.SimpleText( title, titleFont, 26, 12, colors.white, TEXT_ALIGN_LEFT, TEXT_ALIGN_CENTER )
+    draw.SimpleText( windowTitle, titleFont, 27, 13, colors.titleShadow, TEXT_ALIGN_LEFT, TEXT_ALIGN_CENTER )
+    draw.SimpleText( windowTitle, titleFont, 26, 12, colors.white, TEXT_ALIGN_LEFT, TEXT_ALIGN_CENTER )
 
 end
 
 -- fields:
---   material: the image in the window
---   picWidth, picHeight: how big to draw it, in pixels
+--   material, picWidth, picHeight: the image in the window and how big to draw it, in pixels
+--   text: optional, a string or a function returning one, what it says beside the icon when there's no image
+--   textSamples: optional, every string text could be, the window is as wide as the widest, instead of the text it opens with
+--   title: optional, a string or a function returning one, the title bar's text, "Windows XP — Critical Error" if you leave it out
+--   titleSamples: optional, every string title could be, same as textSamples
+--   progress: optional, a function returning 0 to 1, it's asked every frame, draws a bar under the rest
+--   detail: optional, a function returning a smaller line of text, under the bar. Needs progress
+--   detailSamples: optional, every string detail could be, same as textSamples
+--   buttons: optional, a list of { text, onClick = function( frame ) }, in a row under the rest
 --   onClose: function( frame ), what the X does, it has to close the frame itself
 -- returns the frame, sized, and not placed
 return function( fields )
-    local picW = fields.picWidth
-    local picH = fields.picHeight
+    local picW = fields.picWidth or 0
+    local picH = fields.picHeight or 0
+
+    local function currentText()
+        if isfunction( fields.text ) then return fields.text() end
+
+        return fields.text or ""
+
+    end
+
+    local function currentTitle()
+        if isfunction( fields.title ) then return fields.title() end
+
+        return fields.title or title
+
+    end
+
+    -- the widest of the strings, in the font that's set
+    local function widest( samples )
+        local most = 0
+        for _, sample in ipairs( samples ) do
+            local width = surface.GetTextSize( sample )
+            most = math.max( most, width )
+
+        end
+
+        return most
+
+    end
+
+    surface.SetFont( bodyFont )
+
+    if not fields.material then
+        picW = widest( fields.textSamples or { currentText() } ) + textRoom
+        picH = iconSize
+
+    end
+
+    local detailW = fields.detail and widest( fields.detailSamples or { fields.detail() } ) + iconGap * 2 or 0
+
+    -- the buttons set the least it can be
+    local buttonWidths = {}
+    local buttonsW = 0
+    for i, def in ipairs( fields.buttons or {} ) do
+        buttonWidths[i] = surface.GetTextSize( def.text ) + buttonPadding * 2
+        buttonsW = buttonsW + buttonWidths[i] + ( i > 1 and buttonGap or 0 )
+
+    end
+
+    -- the title has the little icon before it, and the X after
+    surface.SetFont( titleFont )
+    local titleW = widest( fields.titleSamples or { currentTitle() } ) + 27 + closeSize + border * 2 + iconGap
+
+    local bodyW = math.max( iconSize + iconGap * 3 + picW, buttonsW + iconGap * 2, detailW, titleW )
 
     local frame = vgui.Create( "glee_frame" )
     terminator_Extras.glee_SetPanelStyle( frame, "slop" )
-    frame.Paint = paintFrame
+    frame.Paint = function( self, w, h ) paintFrame( self, w, h, currentTitle() ) end
     frame:DockPadding( border, titleHeight, border, border )
 
-    local pic = vgui.Create( "DPanel", frame )
-    local bodyW = iconSize + iconGap * 3 + picW
-    pic:SetSize( bodyW, math.max( picH, iconSize ) + iconGap * 2 )
-    pic:Dock( TOP )
-    pic.GetContentWidth = function() return bodyW end
-    pic.Paint = function( _, _w, h )
+    -- a panel stacked under the last, as wide as the window
+    local function addRow( height, paint )
+        local row = vgui.Create( "DPanel", frame )
+        row:SetSize( bodyW, height )
+        row:Dock( TOP )
+        row.GetContentWidth = function() return bodyW end
+        row.Paint = paint or function() end
+
+        return row
+
+    end
+
+    addRow( math.max( picH, iconSize ) + iconGap * 2, function( _, _w, h )
         drawErrorIcon( iconGap, iconGap, iconSize )
 
-        surface.SetDrawColor( 255, 255, 255 )
-        surface.SetMaterial( fields.material )
-        surface.DrawTexturedRect( iconSize + iconGap * 2, ( h - picH ) / 2, picW, picH )
+        local contentX = iconSize + iconGap * 2
+        if fields.material then
+            surface.SetDrawColor( 255, 255, 255 )
+            surface.SetMaterial( fields.material )
+            surface.DrawTexturedRect( contentX, ( h - picH ) / 2, picW, picH )
 
+        else
+            draw.SimpleText( currentText(), bodyFont, contentX, h / 2, colors.black, TEXT_ALIGN_LEFT, TEXT_ALIGN_CENTER )
+
+        end
+    end )
+
+    if fields.progress then
+        addRow( progressHeight + iconGap, function( _, w )
+            local x = iconGap
+            local barW = w - iconGap * 2
+
+            surface.SetDrawColor( colors.bevelShadow )
+            surface.DrawOutlinedRect( x, 0, barW, progressHeight )
+            surface.SetDrawColor( colors.white )
+            surface.DrawRect( x + 1, 1, barW - 2, progressHeight - 2 )
+
+            local blockStep = progressBlockWidth + progressBlockGap
+            local blocks = math.floor( ( barW - 4 ) / blockStep )
+            local filled = math.floor( math.Clamp( fields.progress(), 0, 1 ) * blocks )
+
+            surface.SetDrawColor( colors.progressBlock )
+            for block = 0, filled - 1 do
+                surface.DrawRect( x + 2 + block * blockStep, 3, progressBlockWidth, progressHeight - 6 )
+
+            end
+        end )
+    end
+
+    if fields.detail then
+        addRow( detailHeight, function()
+            draw.SimpleText( fields.detail(), bodyFont, iconGap, 0, colors.detailText, TEXT_ALIGN_LEFT, TEXT_ALIGN_TOP )
+
+        end )
+    end
+
+    if fields.buttons then
+        local row = addRow( buttonHeight + iconGap )
+
+        local x = ( bodyW - buttonsW ) / 2
+        for i, def in ipairs( fields.buttons ) do
+            local button = vgui.Create( "DButton", row )
+            button:SetText( "" )
+            button.xpText = def.text
+            button:SetSize( buttonWidths[i], buttonHeight )
+            button:SetPos( x, 0 )
+            button.Paint = drawButton
+            function button:DoClick()
+                def.onClick( frame )
+
+            end
+
+            x = x + buttonWidths[i] + buttonGap
+
+        end
     end
 
     -- the one X, in the title bar

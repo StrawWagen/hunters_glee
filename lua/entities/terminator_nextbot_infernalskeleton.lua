@@ -436,6 +436,69 @@ ENT.MyClassTask = {
 
 local coroutine_yield = coroutine.yield
 
+local huntRadius = 1000 -- how far from where they vanished we'll search
+local trailHeight = 72 -- standing under them on an overpass isn't getting to where they vanished
+
+-- have we run out of ways to chase an enemy we can't see?
+-- true when we got to where they vanished, or we're stuck on the way there
+local function lostTheTrail( self, myTbl, data, gotoPos )
+    if myTbl.IsSeeEnemy then
+        data.ClosestToTrail = nil
+        return false
+
+    end
+    -- EnemyLastPos follows them for a moment after they leave our sight, let it settle
+    if myTbl.TimeSinceEnemySpotted( self, myTbl ) < 2 then return false end
+
+    local myPos = entMeta.GetPos( self )
+    local lastPos = myTbl.EnemyLastPos
+    if myPos:Distance2D( lastPos ) < 75 and math.abs( myPos.z - lastPos.z ) < trailHeight then return true end
+
+    -- a route can lead away from them before it leads to them, so on one, measure along it
+    -- the two measures don't compare, a route's always the longer, so switching starts over
+    local dist = myTbl.SimplePathDistanceLeft( self, myTbl )
+    local onRoute = dist ~= nil
+    if not onRoute then
+        dist = myPos:Distance2D( gotoPos )
+
+    end
+    if data.TrailOnRoute ~= onRoute then
+        data.TrailOnRoute = onRoute
+        data.ClosestToTrail = nil
+
+    end
+
+    local cur = CurTime()
+    local closest = data.ClosestToTrail
+    if not closest or dist < closest - 25 then
+        data.ClosestToTrail = dist
+        data.GiveUpTime = cur + math.Rand( 5, 8 ) -- long enough to bash a door down
+        return false
+
+    end
+    return cur > data.GiveUpTime
+
+end
+
+-- can we walk straight there?
+local function canWanderTo( self, myTbl, area, canStandRn )
+    if canStandRn then
+        return myTbl.CanStandAtPos( self, myTbl, entMeta.GetPos( self ), area:GetCenter() )
+
+    end
+    return area:IsPartiallyVisible( self:WorldSpaceCenter(), self )
+
+end
+
+-- how dueling runs at the enemy, the sentinel overrides this to run around pits
+function ENT:SkeleChaseTo( myTbl, pos )
+    myTbl.GotoPosSimple( self, myTbl, pos, 35, true )
+
+end
+
+local leapCooldown = { 4, 8 } -- seconds, after a leap at the enemy
+local leapRecheck = 0.5 -- seconds, after a leap we couldn't make
+
 function ENT:DoCustomTasks( defaultTasks )
     self.TaskList = {
         ["shooting_handler"] = defaultTasks["shooting_handler"],
@@ -499,19 +562,34 @@ function ENT:DoCustomTasks( defaultTasks )
                         gotoPos = data.LastPosSeenEnemy
                         if vecMeta.DistToSqr( entMeta.GetPos( self ), gotoPos ) < 150^2 then
                             data.LastPosSeenEnemy = nil
+                            data.ClosestToTrail = nil -- headed somewhere new
 
                         end
                     else
-                        gotoPos = myTbl.LastEnemyShootPos -- off the ground but w/e
+                        gotoPos = myTbl.EnemyLastPos
 
                     end
 
-                    myTbl.GotoPosSimple( self, myTbl, gotoPos, 35, true )
+                    if lostTheTrail( self, myTbl, data, gotoPos ) then
+                        self:TaskComplete( "movement_duelenemy" )
+                        self:StartTask( "movement_wander", { HuntPos = myTbl.EnemyLastPos, HuntUntil = CurTime() + math.Rand( 20, 40 ) }, "they got away, searching" )
+                        return
+
+                    end
+
+                    myTbl.SkeleChaseTo( self, myTbl, gotoPos )
                     if myTbl.Term_Leaps and not fodder and not myTbl.Term_LeapMinimizesHeight and self:IsOnGround() and myTbl.DistToEnemy < myTbl.DuelEnemyDist then
                         self:Anger( 5 )
-                        if math.random( 0, 100 ) < 5 and self:GetVelocity():Length() <= myTbl.MoveSpeed then
-                            myTbl.JumpToPos( self, enemy:GetPos() ) -- jump directly to enemy's pos 
+                        local cur = CurTime()
+                        if ( data.NextLeap or 0 ) < cur and self:GetVelocity():Length() <= myTbl.MoveSpeed then
+                            local leapt = myTbl.JumpToPos( self, enemy:GetPos() ) -- jump directly to enemy's pos
+                            if leapt then
+                                data.NextLeap = cur + math.Rand( leapCooldown[1], leapCooldown[2] )
 
+                            else
+                                data.NextLeap = cur + leapRecheck
+
+                            end
                         end
                     end
                 elseif myTbl.TimeSinceEnemySpotted( self, myTbl ) > math.Rand( 3, 4 ) then
@@ -570,11 +648,11 @@ function ENT:DoCustomTasks( defaultTasks )
                         if not ally.IsSeeEnemy then continue end
 
                         local alliesPos = ally:GetPos()
+                        if alliesPos:DistToSqr( myPos ) < 150^2 then continue end -- already with them, keep moving
                         if not self:ClearOrBreakable( myPos, alliesPos ) then continue end
 
-                        chosenPos = ally:GetPos()
+                        chosenPos = alliesPos
                         chosenArea = ally:GetCurrentNavArea()
-                        data.NextWanderChooseTime = CurTime() + math.Rand( 25, 50 )
                         break
 
                     end
@@ -598,6 +676,9 @@ function ENT:DoCustomTasks( defaultTasks )
                             currsDistToLast = myNav:GetCenter():Distance( lastArea:GetCenter() )
 
                         end
+                        local hunting = data.HuntPos and data.HuntUntil > CurTime()
+                        local myDistToHunt = hunting and myPos:Distance( data.HuntPos )
+
                         local canStandRn = myTbl.CanStandUp( self, myTbl )
                         for _ = 1, 20 do
                             if #finalAreasToCheck <= 0 then break end -- math.random( 1, 0 ) errors
@@ -612,26 +693,38 @@ function ENT:DoCustomTasks( defaultTasks )
                             end
 
                             local areasCenter = area:GetCenter()
-                            if canStandRn then
-                                if not myTbl.CanStandAtPos( self, myTbl, myPos, areasCenter ) then
-                                    continue
-
-                                end
-                            elseif not area:IsPartiallyVisible( self:WorldSpaceCenter(), self ) then
-                                continue
+                            if hunting then
+                                local distToHunt = areasCenter:Distance( data.HuntPos )
+                                if distToHunt > huntRadius and distToHunt > myDistToHunt then continue end
 
                             end
 
+                            if not canWanderTo( self, myTbl, area, canStandRn ) then continue end
+
                             chosenPos = areasCenter
                             chosenArea = area
-                            data.NextWanderChooseTime = CurTime() + math.Rand( 2, 5 )
                             --debugoverlay.Line( self:WorldSpaceCenter(), chosenPos, 5, Color( 0, 255, 0 ), true )
                             break
 
                         end
+
+                        -- boxed in, any neighbor beats standing here
+                        if not chosenPos and IsValid( myNav ) then
+                            for _, area in RandomPairs( myNav:GetAdjacentAreas() ) do
+                                coroutine_yield()
+                                if not IsValid( area ) then continue end
+                                if not canWanderTo( self, myTbl, area, canStandRn ) then continue end
+
+                                chosenPos = area:GetCenter()
+                                chosenArea = area
+                                break
+
+                            end
+                        end
                     end
 
                     if chosenPos then
+                        data.NextWanderChooseTime = CurTime() + math.Rand( 2, 5 )
                         data.CurrentTaskGoalPos = chosenPos
                         data.LastWanderArea = chosenArea
 
@@ -639,7 +732,8 @@ function ENT:DoCustomTasks( defaultTasks )
                 end
 
                 if data.CurrentTaskGoalPos then
-                    myTbl.GotoPosSimple( self, myTbl, data.CurrentTaskGoalPos, 35, true )
+                    -- measured from our hull, so it has to be well under the 35 above or we stop before we "arrive"
+                    myTbl.GotoPosSimple( self, myTbl, data.CurrentTaskGoalPos, 5, true )
 
                     if data.NextLookAt > CurTime() then return end
                     data.NextLookAt = CurTime() + math.Rand( 0.05, 0.2 )

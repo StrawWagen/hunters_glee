@@ -19,12 +19,6 @@ if SERVER then
 
     end
 
-    -- strangers who call, one file each
-    for _, fileName in ipairs( file.Find( "glee_slophud/callers/*.lua", "LUA" ) ) do
-        AddCSLuaFile( "glee_slophud/callers/" .. fileName )
-
-    end
-
     GAMEMODE:RegisterStatusEffect( effectName,
         function() end -- the client does all the work, the server only has to hold it
     )
@@ -62,11 +56,12 @@ if CLIENT then
 
     -- later ones are on top
     local drawOrder = {
-        "blackBox", "vitals", "news", -- these are there from the start, the rest wait for the startup
-        "barney", -- before the events, so the mossball cam is over him
-        "scanner", "tv", "events", "egoDeath", "overlays", "crosshair", "bubbles", "whisper", "noAmmo",
+        "vitals", "news", -- these are there from the start, the rest wait for the startup
+        "barney", -- before the events, so the cams are over him
+        "scanner", "tv", "events", "overlays", "crosshair", "bubbles", "whisper", "noAmmo",
+        "egoDeath", -- over everything, it's not to be missed
     }
-    local drawnInStartup = { blackBox = true, vitals = true, news = true }
+    local drawnInStartup = { vitals = true, news = true }
 
     -- the engine's, slop draws its own
     local hiddenEngineHud = {
@@ -83,6 +78,8 @@ if CLIENT then
         killfeed = true, -- the news, and the phone
         battery = true, -- the shield
         heartbeat = true, -- the kick drum
+        backSlot = true, -- draws in the same hook as slop's pieces, so nothing decides who's on top
+        voiceFeed = true, -- the calls
     }
 
     local beatSound = "hunters_glee/slop/beat.mp3"

@@ -1,6 +1,6 @@
 
 -- Things that happen to the screen of someone with the Slop HUD bargain, for no reason
--- keys jingle in your face, a lamer slides past, your posture gets checked
+-- keys jingle in your face, a lamer slides past, your posture gets checked, someone walks across the screen
 -- and the more scared you are, the more images flash at you
 --
 -- Slop HUD, https://steamcommunity.com/sharedfiles/filedetails/?id=3701867447
@@ -46,11 +46,17 @@ local centreMeanSeconds = 60
 local flashFadePerSecond = 400 -- of 255
 local centreSecondsCalm = 0.2 -- longer the scarier
 
--- somebody's cam, a loop of 67 frames at 20 a second
-local mossballFrames = {}
-for i = 1, 67 do
-    mossballFrames[i] = Material( "hunters_glee/slop/mossball/" .. i .. ".png" )
+-- somebody's cam, in the corner. Each folder in cams/ is one, a video, the folder's name is the caption
+--   materials/hunters_glee/slop/cams/Mossball_Cam/frame_000.png ...
+-- they're live, so they're smoother than the broadcasts, and loop for as long as they're up
+local camFps = 20
+local cams = {}
+for _, name in ipairs( shared.FindFolders( "cams" ) ) do
+    local video = shared.LoadVideo( "cams/" .. name, camFps )
+    if #video.frames > 0 then
+        cams[#cams + 1] = { name = shared.NameFromFolder( name ), video = video }
 
+    end
 end
 
 -- a glass that slides over the screen from the right, the sound is it starting to move, in and out
@@ -58,10 +64,36 @@ local magnifierMeanSeconds = 90
 local magnifierSeconds = 8
 local magnifierSpeed = 0.25 -- of the screen width, per second
 
-local mossballMeanSeconds = 50
-local mossballSeconds = 7
-local mossballFps = 20
-local mossballName = "Mossball Cam"
+local camMeanSeconds = 50
+local camSeconds = 7
+
+-- someone walks across the screen. Each video_ folder in crossers/ is one, a walk cycle that loops
+-- they're drawn facing left as they come, and turned around to go the other way
+--   materials/hunters_glee/slop/crossers/video_silhouette/frame_000.png ...
+local crosserMeanSeconds = 100
+local crosserHeight = { 0.3, 0.55 } -- of the screen height
+local crosserFeetY = { 0.75, 1 } -- of the screen height, where their feet land, lower is nearer so they're taller
+local crosserSpeed = { 0.4, 0.8 } -- their own heights, per second
+local crossers = {}
+for _, name in ipairs( shared.FindFolders( "crossers" ) ) do
+    if string.StartsWith( name, shared.videoPrefix ) then
+        local video = shared.LoadVideo( "crossers/" .. name )
+        if #video.frames > 0 then crossers[#crossers + 1] = video end
+
+    end
+end
+
+-- cl_huntersglee_slop_crosser
+-- one walks across now, in place of the one that's out. Needs developer 1
+concommand.Add( "cl_huntersglee_slop_crosser", function()
+    if GetConVar( "developer" ):GetInt() <= 0 then return end
+
+    local slop = shared.active
+    if not slop then print( "Buy the Slop HUD first" ) return end
+
+    slop.events.Cross()
+
+end )
 
 local keysSeconds = 5
 local keysStillSpeed = 10 -- units a second, slower than this counts as standing still
@@ -73,7 +105,10 @@ return function( slop )
     local keysWaiting = false -- they're due, but you're still moving
     local lamerLeft = 0
     local postureAlpha = 0
-    local mossballLeft = 0
+    local camLeft = 0
+    local cam = nil
+    local camShowing = nil
+    local crosser = nil -- { showing, x, y, width, height, speed, dir }, x is its left edge, dir is 1 going right, -1 going left
     local magnifierLeft = 0
     local magnifierPos = nil -- x of its left edge, nil until there's a screen width
     local lastMagnifierTarget = nil
@@ -83,6 +118,30 @@ return function( slop )
     local centreImage = nil
     local centreLeft = 0
     local centreSeconds = 1
+
+    -- starts just off the edge it comes from, the draw ends it just off the other
+    local function startCrosser()
+        local video = crossers[math.random( #crossers )]
+        local scrw, scrh = ScrW(), ScrH()
+
+        local feetY = math.Rand( crosserFeetY[1], crosserFeetY[2] )
+        -- nearer is bigger, across the range of heights
+        local nearness = ( feetY - crosserFeetY[1] ) / ( crosserFeetY[2] - crosserFeetY[1] )
+        local height = Lerp( nearness, crosserHeight[1], crosserHeight[2] ) * scrh
+        local width = height * 152 / 256 -- the pictures' shape
+
+        local dir = shared.RandomSign()
+
+        crosser = {
+            showing = shared.StartVideo( video, CurTime() ),
+            x = dir == 1 and -width or scrw,
+            y = feetY * scrh - height,
+            width = width,
+            height = height,
+            speed = height * math.Rand( crosserSpeed[1], crosserSpeed[2] ),
+            dir = dir,
+        }
+    end
 
     slop.effect:Timer( "slop_events", 1, 0, function()
         if not slop:IsAlive() or not slop:IsStartupOver() then return end
@@ -117,8 +176,15 @@ return function( slop )
 
         end
 
-        if mossballLeft <= 0 and math.random( mossballMeanSeconds ) == 1 then
-            mossballLeft = mossballSeconds
+        if not crosser and #crossers > 0 and math.random( crosserMeanSeconds ) == 1 then
+            startCrosser()
+
+        end
+
+        if camLeft <= 0 and #cams > 0 and math.random( camMeanSeconds ) == 1 then
+            camLeft = camSeconds
+            cam = cams[math.random( #cams )]
+            camShowing = shared.StartVideo( cam.video, CurTime() )
 
         end
 
@@ -190,21 +256,40 @@ return function( slop )
 
         end
 
-        if mossballLeft > 0 then
+        if crosser then
+            crosser.x = crosser.x + crosser.dir * crosser.speed * dt
+
+            local gone = crosser.dir == 1 and crosser.x >= scrw or crosser.x + crosser.width <= 0
+            if gone then
+                crosser = nil
+
+            else
+                -- the pictures face left, so going right is drawn flipped
+                local left, right = 0, 1
+                if crosser.dir == 1 then left, right = 1, 0 end
+
+                surface.SetDrawColor( 255, 255, 255 )
+                surface.SetMaterial( shared.VideoFrame( crosser.showing ) )
+                surface.DrawTexturedRectUV( crosser.x, crosser.y, crosser.width, crosser.height, left, 0, right, 1 )
+
+            end
+        end
+
+        if camLeft > 0 then
             local width = scrw / 8
             local height = scrh / 8
             local y = scrh - height - scrh / 16
 
             surface.SetDrawColor( 255, 255, 255 )
-            surface.SetMaterial( mossballFrames[math.floor( CurTime() * mossballFps ) % #mossballFrames + 1] )
+            surface.SetMaterial( shared.VideoFrame( camShowing ) )
             surface.DrawTexturedRect( 0, y, width, height )
 
             surface.SetFont( shared.font )
             surface.SetTextColor( 255, 255, 255 )
             surface.SetTextPos( 0, y + height )
-            surface.DrawText( mossballName )
+            surface.DrawText( cam.name )
 
-            mossballLeft = mossballLeft - dt
+            camLeft = camLeft - dt
 
         end
 
@@ -252,6 +337,13 @@ return function( slop )
         end
     end
 
-    return { Draw = drawAll }
+    return {
+        Draw = drawAll,
+
+        Cross = function()
+            if #crossers > 0 then startCrosser() end
+
+        end,
+    }
 
 end

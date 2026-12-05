@@ -29,11 +29,18 @@ local shakeBurstOnFraction = 0.6
 local shakeShift = 0.004 -- of the screen's width, how far it's thrown
 local shakeDegrees = 2
 
--- returns the piece, BigOut, BigAway and IsBigOut are for cl_overlays.lua, and anything that has to keep clear of it
+-- the big phone comes up from below the screen, and goes back down
+local slideInSeconds = 0.35
+local slideOutSeconds = 0.3
+
+-- returns the piece, BigOut, BigAway, DrawLeaving and IsBigOut are for cl_overlays.lua, and anything that has to keep clear of it
 return function( slop )
     local phone = {}
 
-    local bigIsOut = false
+    local bigIsOut = false -- whether it's wanted, it slides in and out behind that
+    local slide = 0 -- 0 is below the screen, 1 is all the way up
+    local lastScreen = nil -- what was on it, for as long as it takes to leave
+    local lastShaking = false
     local widestNotice = 0 -- pixels, of the widest notification since the big phone came out
 
     local wallpaper = nil
@@ -50,8 +57,9 @@ return function( slop )
 
     end
 
+    -- the big phone is in the way, from when it starts coming up until it's all the way down
     function phone.IsBigOut()
-        return bigIsOut
+        return bigIsOut or slide > 0
 
     end
 
@@ -93,7 +101,7 @@ return function( slop )
         if bigIsOut then
             widestNotice = math.max( widestNotice, w )
 
-        else
+        elseif slide <= 0 then
             drawSmall( x, y, w, h )
 
         end
@@ -104,13 +112,18 @@ return function( slop )
 
     --[[---------------------------------------------------------
         phone.DrawBig
-        @desc Draws the big phone, and what's on its screen.
+        @desc Draws the big phone, and what's on its screen. Call it once a frame, it slides itself in and out.
         @param scrw, scrh: The screen's size.
         @param screen: A material, cropped to fill the phone's screen, or function( x, y, w, h ) to draw it yourself.
         @param shaking: true to rattle all of it, in bursts, like a phone buzzing on a table.
         @return: None
     --]]---------------------------------------------------------
     function phone.DrawBig( scrw, scrh, screen, shaking )
+        lastScreen = screen
+        lastShaking = shaking
+
+        slide = math.Approach( slide, bigIsOut and 1 or 0, FrameTime() / ( bigIsOut and slideInSeconds or slideOutSeconds ) )
+
         local phoneH = scrh * 0.9
         local phoneW = phoneH * phoneAspect
 
@@ -123,6 +136,10 @@ return function( slop )
         local margin = scrw / 50
         local phoneX = scrw - margin - ( phoneScreen.x + phoneScreen.w ) * phoneW
         local phoneY = scrh - margin - ( phoneScreen.y + phoneScreen.h ) * phoneH
+
+        -- slides up from below the screen, smoothly at both ends
+        local eased = slide * slide * ( 3 - 2 * slide )
+        phoneY = phoneY + ( 1 - eased ) * ( scrh - phoneY )
 
         local pushedMatrix = false
         if shaking and CurTime() % shakeBurstSeconds < shakeBurstSeconds * shakeBurstOnFraction then
@@ -154,6 +171,23 @@ return function( slop )
         end
 
         if pushedMatrix then cam.PopModelMatrix() end
+
+    end
+
+    --[[---------------------------------------------------------
+        phone.DrawLeaving
+        @desc Finishes the slide down, with whatever was on its screen. Does nothing when it's out, or gone.
+        @param scrw, scrh: The screen's size.
+        @return: None
+    --]]---------------------------------------------------------
+    function phone.DrawLeaving( scrw, scrh )
+        if bigIsOut or slide <= 0 or not lastScreen then return end
+
+        slop.tv.GiveWay() -- the tv would come back up behind it
+
+        phone.DrawBig( scrw, scrh, lastScreen, lastShaking )
+
+        if slide <= 0 then lastScreen = nil end
 
     end
 

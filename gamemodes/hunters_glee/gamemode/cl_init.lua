@@ -93,7 +93,9 @@ include( "modules/orbitcamera/cl_orbitcamera.lua" )
 include( "modules/clhud/cl_plynames.lua" )
 include( "modules/clhud/cl_whowespectating.lua" )
 include( "modules/clhud/cl_bosshealthbar.lua" )
+include( "modules/clhud/cl_voicefeed.lua" ) -- the bottom of the notice feed's stack
 include( "modules/clhud/cl_noticefeed.lua" )
+include( "modules/voicedebug/cl_voicedebug.lua" )
 include( "modules/pickupnotices/cl_pickupnotices.lua" )
 
 include( "modules/glee_christmas/cl_glee_christmas_snow.lua" )

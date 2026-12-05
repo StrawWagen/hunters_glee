@@ -7,6 +7,7 @@ local shopHelpers = GAMEMODE.shopHelpers
 
 local infectionName = "supercovid"
 local effectName = "infection_supercovid"
+local contaminatedEffectName = "infection_supercovid_contaminated" -- sv_infection.lua gives it to their skulls
 
 if SERVER then
     -- ported from CFC's ttt_round_modifiers super covid
@@ -142,6 +143,15 @@ if SERVER then
         { sanctionedVictim = true }
     )
 
+    -- splats snot wherever the skull splats blood
+    GAMEMODE:RegisterStatusEffect( contaminatedEffectName, function( self )
+        self:HookOnce( "glee_skullbled", function( skull, hitPos, hitNormal )
+            if not skull:HasStatusEffect( contaminatedEffectName ) then return end
+            util.Decal( "YellowBlood", hitPos - hitNormal * 4, hitPos + hitNormal * 8, skull )
+
+        end )
+    end )
+
     -- the flies and snot of the infected dead, their skull's progress picks up where they left off
     local function skullTick( skull )
         skull.glee_InfectionProgress = skull.glee_InfectionProgress + 0.5
@@ -167,8 +177,23 @@ if SERVER then
         prettyName = "Super Covid",
         statusEffect = effectName,
         cough = { sprayColor = 1, decal = "YellowBlood" }, -- snot
+        contaminatedEffect = contaminatedEffectName,
         sourceTick = skullTick,
         waitForRound = true, -- it's bought before the round too
+    } )
+end
+
+-- what contaminated skulls look like, coated in snot
+-- a dripping particle effect is coming, it'll go here too
+if CLIENT then
+    GAMEMODE:RegisterStatusEffect( contaminatedEffectName, nil, nil, {
+        extraModels = {
+            {
+                model = "models/Gibs/HGIBS.mdl", -- the skull's, see termhunt_skull_pickup
+                material = "models/glee/infection/snot_coat",
+                color = Color( 205, 210, 140, 235 ), -- alpha under 255, it's see-through
+            },
+        },
     } )
 end
 

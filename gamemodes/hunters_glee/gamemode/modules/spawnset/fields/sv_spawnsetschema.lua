@@ -101,6 +101,7 @@ local setCommonTypos = {
     chanceToBeVotableIfHard = "chanceToBeVotableWhenHard",
     authors = "author",
     earlyStartSound = "roundEarlyStartSound",
+    hordeSpawns = "hordeSpawn",
 }
 
 
@@ -127,6 +128,7 @@ local spawnDefaults = {
 
 local spawnCommonTypos = {
     difficultyRequired = "difficultyNeeded",
+    hordeSpawns = "hordeSpawn",
 }
 
 local function isTableOfFunctions( dat )

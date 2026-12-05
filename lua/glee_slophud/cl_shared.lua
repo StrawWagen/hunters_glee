@@ -48,10 +48,126 @@ function shared.LoadPictures( pattern, flags )
 
 end
 
+-- mp3s and wavs both, the pattern leaves off the extension, eg "tv/doggo/*"
+-- an mp3 needs a constant bitrate if anything times itself by it, SoundDuration can't read a variable one
+function shared.FindAnySounds( pattern )
+    local paths = shared.FindSounds( pattern .. ".mp3" )
+    table.Add( paths, shared.FindSounds( pattern .. ".wav" ) )
+
+    return paths
+
+end
+
+-- the folders in a folder, names only
+function shared.FindFolders( folder )
+    local _, folders = file.Find( "materials/" .. slopFolder .. folder .. "/*", "GAME" )
+    return folders
+
+end
+
+-- a folder's name as a name on screen, underscores are spaces, "mossball_cam" is "Mossball Cam"
+-- every path in a workshop addon is lowercased, so the capitals come back here
+function shared.NameFromFolder( folderName )
+    local spaced = string.Replace( folderName, "_", " " )
+    return ( spaced:gsub( "(%a)(%w*)", function( first, rest ) return string.upper( first ) .. rest end ) )
+
+end
+
+
+-- Videos
+-- a video is a folder of frames, and its sounds are in the matching folder under sound/
+--   materials/hunters_glee/slop/tv/video_doggo/frame_000.png
+--   sound/hunters_glee/slop/tv/video_doggo/bark.mp3
+-- the number in a frame's name is the tick it appears on, there are videoFps ticks a second
+-- a tick with no frame keeps showing the one before it, so a slow video only has the frames it needs
+--   frame_000.png, frame_005.png, frame_010.png is 2 pictures a second
+--   frame_000.png, frame_001.png, frame_002.png is 10 a second
+-- a video lasts until its last frame's tick, and then loops
+
+shared.videoFps = 10
+shared.videoPrefix = "video_"
+
+local stutterFrames = 2 -- before it starts it twitches between this many of its first frames
+local stutterSeconds = { 0.05, 0.4 } -- how long it holds each twitch
+
+-- folder is under slop's, eg "tv/video_doggo". fps is for the ones that aren't broadcasts, like the cams
+-- returns
+--   frames: every picture, in order
+--   byTick: the picture for each tick, byTick[1] is the first tick
+--   seconds: how long it lasts
+function shared.LoadVideo( folder, fps )
+    fps = fps or shared.videoFps
+
+    local numbered = {}
+    for _, path in ipairs( shared.FindPictures( folder .. "/*.png" ) ) do
+        local tick = tonumber( string.match( path, "(%d+)%.png$" ) )
+        if tick then
+            numbered[#numbered + 1] = { tick = tick, mat = Material( path, "smooth" ) }
+
+        else
+            ErrorNoHalt( "Slop HUD: " .. path .. " needs its tick in its name, like frame_005.png\n" )
+
+        end
+    end
+
+    table.sort( numbered, function( a, b ) return a.tick < b.tick end )
+
+    local frames = {}
+    local byTick = {}
+    local lastTick = #numbered > 0 and numbered[#numbered].tick or -1
+    local current = 1
+    for tick = 0, lastTick do
+        while numbered[current + 1] and numbered[current + 1].tick <= tick do current = current + 1 end
+
+        byTick[tick + 1] = numbered[current].mat
+
+    end
+
+    for i, frame in ipairs( numbered ) do frames[i] = frame.mat end
+
+    return {
+        frames = frames,
+        byTick = byTick,
+        sounds = shared.FindAnySounds( folder .. "/*" ),
+        fps = fps,
+        seconds = ( lastTick + 1 ) / fps,
+    }
+end
+
+-- one showing of a video, it stutters on its first frames until startsAt, then plays from the top, looping
+function shared.StartVideo( video, startsAt )
+    return { video = video, startsAt = startsAt, stutterFrame = 1, nextStutter = 0 }
+
+end
+
+-- the frame to draw right now
+function shared.VideoFrame( showing )
+    local video = showing.video
+    local now = CurTime()
+
+    if now >= showing.startsAt then
+        return video.byTick[math.floor( ( now - showing.startsAt ) * video.fps ) % #video.byTick + 1]
+
+    end
+
+    -- the stutter flickers, so without flashing lights it holds still
+    if not terminator_Extras.glee_FlashingLightsOn() then return video.frames[1] end
+
+    if now >= showing.nextStutter then
+        showing.stutterFrame = math.random( math.min( stutterFrames, #video.frames ) )
+        showing.nextStutter = now + math.Rand( stutterSeconds[1], stutterSeconds[2] )
+
+    end
+
+    return video.frames[showing.stutterFrame]
+
+end
+
 
 -- Pictures and fonts more than one piece uses
 
 shared.memePaths = shared.FindPictures( "memes/*.png" )
+shared.workshopPaths = shared.FindPictures( "workshop/*.png" )
 shared.staticMats = shared.LoadPictures( "tv/static/*.png" )
 
 -- the skull, it only comes with dying and guilt

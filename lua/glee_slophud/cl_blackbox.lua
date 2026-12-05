@@ -86,6 +86,15 @@ return function( slop )
         end
     end
 
-    return { Draw = drawAll }
+    -- the notice feed, and the phone on it, are drawn in HUDPaint before slop's hud is,
+    -- so the box is drawn before all of that, in the background, or it covers them
+    slop.effect:Hook( "HUDPaintBackground", "blackBox", function()
+        if not slop:IsAlive() then return end
+
+        drawAll( ScrW(), ScrH() )
+
+    end )
+
+    return {}
 
 end

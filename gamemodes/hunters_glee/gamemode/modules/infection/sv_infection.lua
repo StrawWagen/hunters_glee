@@ -41,6 +41,7 @@ local infectionDefaults = {
     secondsToCatch = { 8, 12 }, -- how fast the meter fills right up against a source, much slower out near radius
     fadePerSecond = 0.05, -- a full meter drains in 20s
     cough = { sprayColor = 0, decal = "Blood" }, -- what comes up, sprayColor is bloodspray's, 0 red, 1 yellow
+    contaminatedEffect = nil, -- status effect given to sources, eg skulls, register it on the client too to change how they look
     sourceTick = nil, -- fn( source ), about once a second on each source that isn't a player, eg the flies on skulls
     symptoms = nil, -- environmental only, fn( ent, exposure ), about once a second while they've any exposure
     waitForRound = false, -- true and it's on hold until the round starts, see GM:IsInfectionOnHold
@@ -214,6 +215,12 @@ local sources = GM.InfectionSources -- [ent] = name, removed ents get pruned by 
 function GM:AddInfectionSource( ent, name )
     sources[ent] = name
 
+    -- never the living, seeing who's infected would spoil it
+    local contaminatedEffect = self.RegisteredInfections[name].contaminatedEffect
+    if contaminatedEffect then
+        ent:GiveStatusEffect( contaminatedEffect )
+
+    end
 end
 
 -- the viral dead drop infected skulls, whoever killed them

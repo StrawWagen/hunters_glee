@@ -5,6 +5,7 @@
 -- they hover about 200 units from you, drift around you, and keep off each other
 -- each has its own temperament, see defaultTraits
 -- they're never left in a wall
+-- they're there the whole time, but you only see and hear them as you get scared, all the way at revealCortisol
 -- one that ends up in geometry keeps coming until it pops out, then stops
 --
 -- the orbs are MyExtraModels drawn by hand with the local player as the host, so they show up in first person too
@@ -122,6 +123,8 @@ local soundLevel = 75
 local soundVolume = 0.7
 local secondsBetweenSounds = { 2, 8 } -- after the last one ends, for an average talker
 local chattyGapMultiplier = { 2.5, 0.4 } -- for the least chatty, and the most
+
+local revealCortisol = 25 -- of 100, at this and above they're fully there, below it they fade out to nothing at 0
 
 local touchDistance = 25 -- units, from your shoot pos to its center
 local cortisolPerSecond = 25 -- each one you're touching, it fades at under 1 a second, so this builds
@@ -413,24 +416,31 @@ return function( slop )
     local entries = {}
 
     local stillFor = 0 -- seconds the player hasn't moved, the curious ones creep in
+    local reveal = 0 -- 0 to 1, how much of them there is, from how scared you are
 
     -- bright, whatever the light is where it is
     local function drawBright( _host, prop, _realHost, flags )
+        if reveal <= 0 then return end
+
+        render.SetBlend( reveal )
         render.SuppressEngineLighting( true )
         prop:DrawModel( flags )
         render.SuppressEngineLighting( false )
+        render.SetBlend( 1 )
 
     end
 
     local function drawStatic( _host, prop, _realHost, flags )
         local mats = shared.staticMats
-        if #mats <= 0 then return end
+        if #mats <= 0 or reveal <= 0 then return end
 
+        render.SetBlend( reveal )
         render.SuppressEngineLighting( true )
         render.MaterialOverride( terminator_Extras.glee_FlashingLightsOn() and mats[math.random( #mats )] or mats[1] )
         prop:DrawModel( flags )
         render.MaterialOverride( nil )
         render.SuppressEngineLighting( false )
+        render.SetBlend( 1 )
 
     end
 
@@ -587,9 +597,10 @@ return function( slop )
 
     local function talk( orb, now )
         if not IsValid( orb.prop ) or now < orb.nextSound or #orb.kind.sounds <= 0 then return end
+        if reveal <= 0 then return end -- they wait to talk until you can see them
 
         local path = orb.kind.sounds[math.random( #orb.kind.sounds )]
-        orb.prop:EmitSound( path, soundLevel, orb.pitch, soundVolume )
+        orb.prop:EmitSound( path, soundLevel, orb.pitch, soundVolume * reveal )
 
         local duration = SoundDuration( path )
         orb.talkUntil = now + duration
@@ -614,6 +625,8 @@ return function( slop )
             stillFor = 0
 
         end
+
+        reveal = math.Clamp( slop:GetCortisol() / revealCortisol, 0, 1 )
 
         local severity = severityAt( slop:GetRoundTime() )
         local c = {

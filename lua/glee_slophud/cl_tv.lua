@@ -14,7 +14,7 @@ local staticFrameSeconds = 0.05
 -- a tenth of a second so a frame between the two drawing doesn't make it flicker
 local returnDelay = 0.1
 
-local broadcastSeconds = 6
+local pictureBroadcastSeconds = 6 -- a video lasts as long as it is
 local broadcastMeanSeconds = 10 -- on average, it changes channel this often while it's out
 
 local toggleSound = "hunters_glee/slop/tv_toggle.mp3"
@@ -29,23 +29,43 @@ local frameMat = Material( "hunters_glee/slop/tv/frame.png", "smooth" )
 
 -- each folder in tv/ is a combo, a broadcast picks one and then one image and one sound from it
 --   materials/hunters_glee/slop/tv/<name>/*.png
---   sound/hunters_glee/slop/tv/<name>/*.mp3, none is fine
+--   sound/hunters_glee/slop/tv/<name>/*.mp3 or .wav, none is fine
 -- tv/static/ is the static, it has no sounds
--- a folder named anim_<frames per second>_<name> is an animation, its images play in order, looping
---   tv/anim_10_doggo/frame_001.png, frame_002.png ...
+-- a folder starting with video_ is a video, see Videos in cl_shared.lua
+--   it twitches on its first frames while the tape goes in, then plays from the top with its sound
 local combos = {}
-local _, comboNames = file.Find( "materials/hunters_glee/slop/tv/*", "GAME" )
-for _, name in ipairs( comboNames ) do
+for _, name in ipairs( shared.FindFolders( "tv" ) ) do
     if name == "static" then continue end
 
-    local combo = {
-        images = shared.LoadPictures( "tv/" .. name .. "/*.png", "smooth" ),
-        sounds = shared.FindSounds( "tv/" .. name .. "/*.mp3" ),
-        fps = tonumber( string.match( name, "^anim_(%d+)_" ) ),
-    }
+    local folder = "tv/" .. name
+    local combo = { name = name }
+    if string.StartsWith( name, shared.videoPrefix ) then
+        combo.video = shared.LoadVideo( folder )
+        combo.images = combo.video.frames
+        combo.sounds = combo.video.sounds
+
+    else
+        combo.images = shared.LoadPictures( folder .. "/*.png", "smooth" )
+        combo.sounds = shared.FindAnySounds( folder .. "/*" )
+
+    end
+
     if #combo.images > 0 then combos[#combos + 1] = combo end
 
 end
+
+-- cl_huntersglee_slop_tv <part of a folder's name>
+-- cuts to a broadcast now, the one whose folder has that in its name, or a random one if there isn't one. Needs developer 1
+concommand.Add( "cl_huntersglee_slop_tv", function( _, _, _, argString )
+    if GetConVar( "developer" ):GetInt() <= 0 then return end
+
+    local slop = shared.active
+    if not slop then print( "Buy the Slop HUD first" ) return end
+
+    local shown = slop.tv.Broadcast( string.lower( argString ) )
+    if shown then print( "Broadcasting " .. shown ) else print( "There's nothing in tv/" ) end
+
+end )
 
 return function( slop )
     local tv = {}
@@ -53,8 +73,7 @@ return function( slop )
     local hideProgress = 1 -- 1 is put away, 0 is out
     local broadcastLeft = 0
     local broadcastMat = nil
-    local broadcastFrames = nil -- the broadcast's images, when it's an animation
-    local broadcastFps = 0
+    local broadcastShowing = nil -- when it's a video, see shared.StartVideo
     local broadcastStart = 0
     local lastGaveWay = -math.huge
 
@@ -64,20 +83,24 @@ return function( slop )
 
     end
 
-    -- cuts to a random broadcast now, with the tape going in
-    local function broadcast()
+    -- cuts to a broadcast now, with the tape going in
+    -- combo is optional, a random one if you leave it out
+    local function broadcast( combo )
         if #combos <= 0 then return end
 
-        local combo = combos[math.random( #combos )]
-        broadcastLeft = broadcastSeconds
+        combo = combo or combos[math.random( #combos )]
         broadcastStart = CurTime()
 
-        if combo.fps then
-            broadcastFrames = combo.images
-            broadcastFps = combo.fps
+        -- the last one's sound, if it's being replaced
+        slop.effect:TimerRemove( "slop_tvsound" )
+
+        if combo.video then
+            broadcastLeft = insertSeconds + combo.video.seconds
+            broadcastShowing = shared.StartVideo( combo.video, broadcastStart + insertSeconds )
 
         else
-            broadcastFrames = nil
+            broadcastLeft = pictureBroadcastSeconds
+            broadcastShowing = nil
             broadcastMat = combo.images[math.random( #combo.images )]
 
         end
@@ -90,6 +113,25 @@ return function( slop )
             surface.PlaySound( combo.sounds[math.random( #combo.sounds )] )
 
         end )
+    end
+
+    -- partOfName is optional, a random one if it's empty or nothing has it
+    -- returns the folder it's showing, false if there's nothing in tv/
+    function tv.Broadcast( partOfName )
+        local matching = {}
+        for _, combo in ipairs( combos ) do
+            if partOfName ~= "" and string.find( string.lower( combo.name ), partOfName, 1, true ) then matching[#matching + 1] = combo end
+
+        end
+
+        if #matching <= 0 then matching = combos end
+        if #matching <= 0 then return false end
+
+        local combo = matching[math.random( #matching )]
+        broadcast( combo )
+
+        return combo.name
+
     end
 
     slop.effect:Timer( "slop_tvbroadcast", 1, 0, function()
@@ -132,13 +174,7 @@ return function( slop )
 
         if broadcastLeft > 0 then
             surface.SetDrawColor( 255, 255, 255 )
-            local shown = broadcastMat
-            if broadcastFrames then
-                shown = broadcastFrames[math.floor( ( CurTime() - broadcastStart ) * broadcastFps ) % #broadcastFrames + 1]
-
-            end
-
-            surface.SetMaterial( shown )
+            surface.SetMaterial( broadcastShowing and shared.VideoFrame( broadcastShowing ) or broadcastMat )
 
             local sinceInsert = CurTime() - broadcastStart
             local tear = flashing and math.Clamp( 1 - sinceInsert / insertSeconds, 0, 1 ) or 0

@@ -1,6 +1,6 @@
 
 -- What the Slop HUD bargain says about everyone else
--- names on players, hunters marked through walls, and something over the head of whoever's talking
+-- names on players, hunters and loot crates marked through walls, and something over the head of whoever's talking
 --
 -- Slop HUD, https://steamcommunity.com/sharedfiles/filedetails/?id=3701867447
 -- by https://steamcommunity.com/profiles/76561198836492014
@@ -13,6 +13,7 @@ local threatMat = Material( "hunters_glee/slop/threat.png" )
 local white = Color( 255, 255, 255 )
 local red = Color( 255, 0, 0 )
 local green = Color( 0, 255, 0 )
+local amber = Color( 255, 190, 0 ) -- the turrets' own colour, see lua/glee_turrets/cl_turrets.lua
 
 local foidCalmsAbove = 55 -- with this much estrogen or more, seeing one calms you down instead
 
@@ -22,6 +23,46 @@ local falseAlarmThreshold = 20 -- of the cortisol, below this, no false alarms
 local falseAlarmGapMin = 0.2 -- seconds between false alarms, once it's over
 local falseAlarmGapMax = 0.6
 local falseAlarmSeconds = 0.15 -- how long each one stays, so they don't depend on the frame rate
+
+-- false loot crates, same cortisol threshold, they stay longer so there's time to go looking
+local falseLootGapMin = 0.4
+local falseLootGapMax = 1.2
+local falseLootSeconds = 0.25
+
+-- loot crates, the real ones and the manhack ones, the hud can't tell what's inside
+local lootCrateClass = "item_item_crate"
+local lootCrateModel = "models/items/item_item_crate.mdl" -- a manhack crate is a prop_physics with this
+local lootCrateLabel = "LOOT CRATE"
+local lootCrateBangs = { 1, 12 } -- how many !s, each crate keeps its own
+local lootCrateArrow = "\\/"
+
+-- it shouts like the no ammo text, same font and movement, much smaller, see cl_noammo.lua
+local lootFont = "glee_slop_lootcrate"
+surface.CreateFont( lootFont, {
+    font = "Comic Sans MS",
+    size = ScrW() / 64,
+    weight = 900,
+    antialias = false,
+    outline = true,
+} )
+
+local lootHueDegreesPerSecond = 900
+local lootHueDegreesPerLetter = 28
+local lootBlinksPerSecond = 12 -- every fourth one is a gap
+local lootPulseAmount = 0.12
+local lootPulsePerSecond = 9
+local lootWobbleDegrees = 6
+local lootShakeFraction = 1 / 360 -- of the screen's height
+local lootRaiseLines = 2.5 -- the label's middle is this many of its own lines above the crate
+local lootArrowGapLines = 1.1 -- the arrow's top is this many lines under the label's
+
+-- skull pickups, a skull emoji on each, through the walls, but only the ones near you
+local skullPickupClass = "termhunt_skull_pickup"
+local skullEmojiMat = Material( "hunters_glee/slop/skull_emoji.png", "smooth" )
+local skullEmojiSize = 1 / 12 -- of the screen's width
+local skullShowDistance = 400 -- units, from you, farther ones are left off
+local skullPulseAmount = 0.15
+local skullPulsePerSecond = 6
 
 local hateMat = Material( "hunters_glee/slop/hate_speech.png" )
 local hateSound = "hunters_glee/slop/static.mp3"
@@ -40,6 +81,91 @@ local function drawSmeared( text, x, y, color )
     end
 end
 
+-- each letter and how wide it is, they don't change, so they're worked out once
+local layouts = {}
+local function layoutOf( text )
+    local layout = layouts[text]
+    if layout then return layout end
+
+    surface.SetFont( lootFont )
+
+    local totalWidth, height = surface.GetTextSize( text )
+    layout = { total = totalWidth, height = height, letters = {}, widths = {} }
+    for i = 1, #text do
+        layout.letters[i] = string.sub( text, i, i )
+        layout.widths[i] = surface.GetTextSize( layout.letters[i] )
+
+    end
+
+    layouts[text] = layout
+
+    return layout
+
+end
+
+-- every letter its own colour, running round the rainbow and bobbing, x is the left of the row
+local function drawRow( layout, x, y, now, flashing )
+    for i, letter in ipairs( layout.letters ) do
+        local hue = i * lootHueDegreesPerLetter
+        if flashing then hue = hue + now * lootHueDegreesPerSecond end
+
+        local color = HSVToColor( hue % 360, 1, 1 )
+        local bob = math.sin( now * 14 + i * 0.7 ) * layout.height * 0.1
+
+        surface.SetTextColor( color.r, color.g, color.b, 255 )
+        surface.SetTextPos( x, y + bob )
+        surface.DrawText( letter )
+
+        x = x + layout.widths[i]
+
+    end
+end
+
+-- x, y is the crate, the label is over it with the arrow under that
+local function drawLootCrate( x, y, bangs )
+    local now = CurTime()
+    local flashing = terminator_Extras.glee_FlashingLightsOn() -- without it, the same colours held still
+
+    -- gaps in it, hard cuts
+    if flashing and math.floor( now * lootBlinksPerSecond ) % 4 == 3 then return end
+
+    local label = layoutOf( lootCrateLabel .. string.rep( "!", bangs ) )
+    local arrow = layoutOf( lootCrateArrow )
+
+    local pulse = 1 + math.abs( math.sin( now * lootPulsePerSecond ) ) * lootPulseAmount
+    local shake = ScrH() * lootShakeFraction
+
+    -- turned and pulsed about the middle of the label, the arrow goes with it
+    local matrix = Matrix()
+    matrix:Translate( Vector( x + math.Rand( -shake, shake ), y - label.height * lootRaiseLines + math.Rand( -shake, shake ), 0 ) )
+    matrix:Rotate( Angle( 0, math.sin( now * 7 ) * lootWobbleDegrees + math.Rand( -1.5, 1.5 ), 0 ) )
+    matrix:Scale( Vector( pulse, pulse, 1 ) )
+    matrix:Translate( Vector( -label.total / 2, -label.height / 2, 0 ) )
+
+    cam.PushModelMatrix( matrix )
+    surface.SetFont( lootFont )
+
+    drawRow( label, 0, 0, now, flashing )
+    drawRow( arrow, ( label.total - arrow.total ) / 2, label.height * lootArrowGapLines, now, flashing )
+
+    cam.PopModelMatrix()
+
+end
+
+-- x, y is the skull pickup, the emoji is centered on it. It only throbs with flashing lights on
+local function drawSkullEmoji( x, y )
+    local size = ScrW() * skullEmojiSize
+    if terminator_Extras.glee_FlashingLightsOn() then
+        size = size * ( 1 + math.abs( math.sin( CurTime() * skullPulsePerSecond ) ) * skullPulseAmount )
+
+    end
+
+    surface.SetDrawColor( 255, 255, 255 )
+    surface.SetMaterial( skullEmojiMat )
+    surface.DrawTexturedRect( x - size / 2, y - size / 2, size, size )
+
+end
+
 local function drawThreat( x, y )
     surface.SetDrawColor( 255, 0, 0 )
     surface.DrawTexturedRectRotated( x, y, threatSize, threatSize, 45 )
@@ -54,7 +180,7 @@ return function( slop )
     local scanner = {}
 
     -- Names
-    -- they replace the nameplates of anyone glee would have drawn
+    -- they replace the nameplates of anyone glee would have drawn, players and turrets
 
     slop.effect:Hook( "glee_cl_nametag_paintoverride", "scanner", function( ent )
         local name = ent:Nick()
@@ -67,7 +193,15 @@ return function( slop )
 
         local lineHeight = ScrH() / 54
 
-        if GAMEMODE:IsFemale( ent ) then
+        -- the shop's turrets, floor and heavy, they have names too
+        if not ent:IsPlayer() and terminator_Extras.glee_Turrets.IsShopTurret( ent ) then
+            surface.SetMaterial( threatMat )
+            surface.SetDrawColor( amber )
+            surface.DrawTexturedRectRotated( pos.x, pos.y, ScrW() / 60, ScrW() / 60, 45 )
+            drawSmeared( "clanker Detected", pos.x, pos.y - lineHeight, amber )
+            drawSmeared( name, pos.x, pos.y, amber )
+
+        elseif GAMEMODE:IsFemale( ent ) then
             local estrogen = 100 - slop.testosterone
             slop:AddCortisol( estrogen < foidCalmsAbove and FrameTime() or -FrameTime() )
 
@@ -126,23 +260,45 @@ return function( slop )
     -- Threats
     -- every hunter in range, marked through the walls
     -- and when you're scared enough, a few that aren't there
+    -- loot crates are found by the same scan, and are as easily made up
 
     local threats = {}
+    local lootCrates = {}
+    local skulls = {}
+    local crateBangs = setmetatable( {}, { __mode = "k" } )
     local nextThreatScan = 0
 
     local nextFalseAlarm = 0
     local falseAlarmUntil = 0
     local falseAlarmX, falseAlarmY = 0, 0
 
+    local nextFalseLoot = 0
+    local falseLootUntil = 0
+    local falseLootX, falseLootY = 0, 0
+    local falseLootBangs = 1
+
     local function scanForThreats()
         if CurTime() <= nextThreatScan then return end
 
         nextThreatScan = CurTime() + threatScanInterval
         threats = {}
+        lootCrates = {}
+        skulls = {}
 
         for _, ent in ipairs( ents.FindInSphere( slop.owner:GetPos(), scanRadius ) ) do
-            if ent.isTerminatorHunterBased then threats[#threats + 1] = ent end
+            if ent.isTerminatorHunterBased then
+                threats[#threats + 1] = ent
 
+            else
+                local class = ent:GetClass()
+                if class == skullPickupClass then
+                    skulls[#skulls + 1] = ent
+
+                elseif class == lootCrateClass or ( class == "prop_physics" and string.lower( ent:GetModel() or "" ) == lootCrateModel ) then
+                    lootCrates[#lootCrates + 1] = ent
+
+                end
+            end
         end
     end
 
@@ -160,6 +316,29 @@ return function( slop )
 
         end
 
+        local myPos = slop.owner:GetPos()
+
+        for _, ent in ipairs( skulls ) do
+            if not IsValid( ent ) then continue end
+            if ent:GetPos():DistToSqr( myPos ) > skullShowDistance ^ 2 then continue end
+
+            local screen = ent:WorldSpaceCenter():ToScreen()
+            if screen.visible then drawSkullEmoji( screen.x, screen.y ) end
+
+        end
+
+        for _, ent in ipairs( lootCrates ) do
+            if not IsValid( ent ) then continue end
+
+            local screen = ent:WorldSpaceCenter():ToScreen()
+            if screen.visible then
+                crateBangs[ent] = crateBangs[ent] or math.random( lootCrateBangs[1], lootCrateBangs[2] )
+                drawLootCrate( screen.x, screen.y, crateBangs[ent] )
+
+            end
+
+        end
+
         -- they jump around, that's the flashing part
         if not terminator_Extras.glee_FlashingLightsOn() then return end
         if slop:GetCortisol() < falseAlarmThreshold then return end
@@ -173,6 +352,19 @@ return function( slop )
         end
 
         if CurTime() <= falseAlarmUntil then drawThreat( falseAlarmX, falseAlarmY ) end
+
+        local lineHeight = scrh / 54
+
+        if CurTime() > nextFalseLoot then
+            nextFalseLoot = CurTime() + math.Rand( falseLootGapMin, falseLootGapMax )
+            falseLootUntil = CurTime() + falseLootSeconds
+            falseLootX = math.random( scrw )
+            falseLootY = math.random( lineHeight * 4, scrh ) -- the label is above it, so it's all on screen
+            falseLootBangs = math.random( lootCrateBangs[1], lootCrateBangs[2] )
+
+        end
+
+        if CurTime() <= falseLootUntil then drawLootCrate( falseLootX, falseLootY, falseLootBangs ) end
 
     end
 

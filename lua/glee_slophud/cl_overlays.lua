@@ -182,7 +182,11 @@ return function( slop )
     }
 
     function overlays.Draw( scrw, scrh )
-        if not current then return end
+        if not current then
+            slop.phone.DrawLeaving( scrw, scrh )
+            return
+
+        end
 
         local dt = FrameTime()
         elapsed = elapsed + dt
@@ -190,11 +194,16 @@ return function( slop )
 
         if left <= 0 then
             overlays.Stop( current )
+            slop.phone.DrawLeaving( scrw, scrh )
             return
 
         end
 
         slop.tv.GiveWay()
+
+        -- a phone that's still on its way down is drawn under whatever came up
+        if not onBigPhone[current] then slop.phone.DrawLeaving( scrw, scrh ) end
+
         drawers[current]( scrw, scrh, dt )
 
     end

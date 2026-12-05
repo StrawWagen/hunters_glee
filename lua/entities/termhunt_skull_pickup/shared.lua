@@ -49,7 +49,7 @@ function ENT:ApplyScale()
 end
 
 --sandbox support
-function ENT:SpawnFunction( ply, tr, ClassName )
+function ENT:SpawnFunction( _, tr, ClassName )
 
     if not tr.Hit then return end
 
@@ -498,6 +498,7 @@ function ENT:BleedOnCollide( colData )
     local hitPos = colData.HitPos
     local hitNormal = colData.HitNormal
     util.Decal( self.bloodDecal, hitPos - hitNormal * 4, hitPos + hitNormal * 8, self )
+    hook.Run( "glee_skullbled", self, hitPos, hitNormal ) -- eg super covid skulls splat snot too
 
     if bledFor > bleedSprayDuration * bleedMul then return end
 
