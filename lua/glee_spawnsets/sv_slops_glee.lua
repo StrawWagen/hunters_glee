@@ -18,6 +18,7 @@ local slopsGlee = {
 
     importedMiserySpawns = {
         { name = "hunters_glee" },
+        { name = "infernal_glee_thehorde", optional = true },
         { name = "zambies_glee", optional = true },
         { name = "jermas_glee", optional = true },
         { name = "supercops_glee", optional = true },
@@ -30,6 +31,12 @@ local slopsGlee = {
                 -- the crawlers already bring these two, same names
                 a_fungus = NULL,
                 a_crawler = NULL,
+            },
+         {
+            name = "combines_glee",
+            optional = true,   
+            overrides = {
+                combine_gunship = { isBoss = false },
             },
         },
     },
