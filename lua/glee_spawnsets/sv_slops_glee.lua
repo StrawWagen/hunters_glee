@@ -32,9 +32,10 @@ local slopsGlee = {
                 a_fungus = NULL,
                 a_crawler = NULL,
             },
-         {
+        },
+        {
             name = "combines_glee",
-            optional = true,   
+            optional = true,
             overrides = {
                 combine_gunship = { isBoss = false },
             },
