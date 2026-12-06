@@ -34,7 +34,7 @@ gamemodes\hunters_glee\gamemode\modules\sh_compathacks.lua
 gamemodes\hunters_glee\gamemode\modules\sh_danceslowdown.lua
 gamemodes\hunters_glee\gamemode\modules\sh_detecthunterkills.lua
 
-gamemodes\hunters_glee\gamemode\modules\voicestats\sh_voicestats.lua
+gamemodes\hunters_glee\gamemode\modules\voice\sh_voicestats.lua
 gamemodes\hunters_glee\gamemode\modules\spectatewatching\sh_spectatewatching.lua
 gamemodes\hunters_glee\gamemode\modules\spectatewatching\cl_watchscorer.lua
 gamemodes\hunters_glee\gamemode\modules\spectatewatching\cl_watchcamera.lua
@@ -53,9 +53,9 @@ gamemodes\hunters_glee\gamemode\modules\orbitcamera\cl_orbitcamera.lua
 gamemodes\hunters_glee\gamemode\modules\clhud\cl_plynames.lua
 gamemodes\hunters_glee\gamemode\modules\clhud\cl_whowespectating.lua
 gamemodes\hunters_glee\gamemode\modules\clhud\cl_bosshealthbar.lua
-gamemodes\hunters_glee\gamemode\modules\clhud\cl_voicefeed.lua
+gamemodes\hunters_glee\gamemode\modules\voice\cl_voicefeed.lua
 gamemodes\hunters_glee\gamemode\modules\clhud\cl_noticefeed.lua
-gamemodes\hunters_glee\gamemode\modules\voicedebug\cl_voicedebug.lua
+gamemodes\hunters_glee\gamemode\modules\voice\cl_voicedebug.lua
 
 gamemodes\hunters_glee\gamemode\modules\pickupnotices\sh_pickupnotices.lua
 gamemodes\hunters_glee\gamemode\modules\pickupnotices\cl_pickupnotices.lua

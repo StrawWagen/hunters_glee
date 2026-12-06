@@ -39,9 +39,9 @@ AddCSLuaFile( "modules/clhud/cl_backslot.lua" )
 AddCSLuaFile( "modules/orbitcamera/cl_orbitcamera.lua" )
 AddCSLuaFile( "modules/clhud/cl_plynames.lua" )
 AddCSLuaFile( "modules/clhud/cl_bosshealthbar.lua" )
-AddCSLuaFile( "modules/clhud/cl_voicefeed.lua" )
+AddCSLuaFile( "modules/voice/cl_voicefeed.lua" )
 AddCSLuaFile( "modules/clhud/cl_noticefeed.lua" )
-AddCSLuaFile( "modules/voicedebug/cl_voicedebug.lua" )
+AddCSLuaFile( "modules/voice/cl_voicedebug.lua" )
 AddCSLuaFile( "modules/pickupnotices/sh_pickupnotices.lua" )
 AddCSLuaFile( "modules/pickupnotices/cl_pickupnotices.lua" )
 AddCSLuaFile( "modules/cl_spectateflashlight.lua" )
@@ -84,7 +84,7 @@ AddCSLuaFile( "modules/sh_danceslowdown.lua" )
 AddCSLuaFile( "modules/sh_playerdrowning.lua" )
 AddCSLuaFile( "modules/sh_compathacks.lua" )
 AddCSLuaFile( "modules/sh_detecthunterkills.lua" )
-AddCSLuaFile( "modules/voicestats/sh_voicestats.lua" )
+AddCSLuaFile( "modules/voice/sh_voicestats.lua" )
 AddCSLuaFile( "modules/spectatewatching/sh_spectatewatching.lua" )
 
 AddCSLuaFile( "modules/shopitems/cl_shopgobbler.lua" )
@@ -146,9 +146,10 @@ include( "modules/sv_wallkick.lua" )
 include( "modules/sv_speedhandler.lua" )
 include( "modules/maxhealth/sv_maxhealth.lua" )
 include( "modules/bonemaniphandler/sv_bonemanip.lua" )
-include( "modules/sv_navmeshgroups.lua" )
-include( "modules/sv_navpatcher.lua" )
-include( "modules/sv_navmeshcategorizer.lua" )
+include( "modules/navmesh/sv_navmeshgroups.lua" )
+include( "modules/navmesh/sv_navpatcher.lua" )
+include( "modules/navmesh/sv_navmeshcategorizer.lua" )
+include( "modules/navmesh/sv_garagefinder.lua" ) -- after the categorizer, it needs the flags enum
 include( "modules/sv_doorbash.lua" )
 include( "modules/sv_maphacks.lua" )
 include( "modules/sv_mapvote.lua" )
@@ -368,7 +369,7 @@ function GM:Think()
     if self:handleGenerating( currState ) == true then return end
 
     -- see sv_player
-    -- see sv_navpatcher
+    -- see navmesh/sv_navpatcher
     -- see sv_playerdrowning
     -- see player_termrunner
     -- see sv_zproceduralspawner

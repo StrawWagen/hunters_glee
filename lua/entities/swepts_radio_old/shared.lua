@@ -4,6 +4,7 @@ ENT.Base = "base_anim"
 -- CREDITS!
 -- Swept's Radios 2 https://steamcommunity.com/sharedfiles/filedetails/?id=1368958015 by SweptThrone
 -- Hunter's Glee soundtrack stations by VACANT, and COMPAKT's Operating Systems 05 Busy-Noisy
+-- The Human Foins by ANOT
 
 ENT.PrintName = "Radio"
 ENT.Author = "SweptThrone + StrawWagen"
@@ -97,6 +98,7 @@ local stations = {
     { name = "VACANT: red_rolling_scoreball.ogg",                    path = "hunters_glee/music/VACANT/red_rolling_scoreball.ogg" },
     { name = "VACANT: ROOT_ESTRANGE.ogg",                            path = "hunters_glee/music/VACANT/ROOT_ESTRANGE.ogg" },
     { name = "VACANT: without-Under-naN-oK.ogg",                     path = "hunters_glee/music/VACANT/without-Under-naN-oK.ogg" },
+    { name = "ANOT: The Human Foins",                                path = "hunters_glee/music/ANOT/the human foins.mp3" },
 }
 
 -- Radios based off this one override it with their own stations

@@ -41,7 +41,6 @@ if SERVER then
                 class = "terminator_nextbot_snail",
                 spawnType = "hunter",
                 difficultyCost = { 15, 25 },
-                countClass = "terminator_nextbot_snail*",
                 minutesNeeded = { 4, 6 },
                 postSpawnedFuncs = { postSpawnedOvercharge },
             },

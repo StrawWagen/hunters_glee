@@ -874,7 +874,7 @@ Sounds must be in a subfolder of `sound/`, so a sound's path always has a `/`.
 | `spawnSameZ` | Prefer spawning at roughly the same height as a player |
 | `spawnAbove` | Prefer spawning above the highest player |
 | `spawnBelow` | Prefer spawning below the lowest player |
-| `preferredEFlags` | Prefer nav areas carrying all of these Extra Navmesh flags ( see sv_navmeshcategorizer ) |
+| `preferredEFlags` | Prefer nav areas carrying all of these Extra Navmesh flags ( see navmesh/sv_navmeshcategorizer ) |
 | `firmPreferredEFlags` | `true` stops `preferredEFlags` from bending, the entry never spawns outside those areas, and is never picked on maps without them |
 | `canSpawnOnMap` | `function(spawnData)`, asked once a map, after the navmesh is categorized. Return false and the entry never spawns on this map, eg the map's too cramped for it. A misery none of whose entries can spawn is left out of the vote, and can't be nominated. If it's already active, one !rtm is enough to start a vote |
 | `areaFilter` | `function(spawnData, area)`, return false and the entry won't spawn in that nav area. Pair it with `canSpawnOnMap`, an entry no area passes holds up its wave until it's dropped |

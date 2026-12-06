@@ -411,10 +411,10 @@ function GM:GetAreaInOccupiedBigGroupOrRandomBigGroup( noUnderWater )
 
 end
 
--- matches ALL flags in the mask
+-- matches ANY flag in the mask
 -- also returns when the areas were found, for terminator_Extras.fastAreaIsValid. nil when there's no groups to go by
-function GM:GetAreasInOccupiedGroupWithEFlag( flagMask )
-    local allWithFlags = self:GetAreasWithEFlags( flagMask )
+function GM:GetAreasInOccupiedGroupWithAnyEFlags( flagMask )
+    local allWithFlags = self:GetAreasWithAnyEFlags( flagMask )
     if #allWithFlags <= 0 then return {} end
 
     local bigGroups = GAMEMODE.biggestNavmeshGroups

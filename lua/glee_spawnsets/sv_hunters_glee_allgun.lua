@@ -54,7 +54,6 @@ local set = {
             class = "terminator_nextbot_snail",
             spawnType = "hunter",
             difficultyCost = { 1, 3 },
-            countClass = "terminator_nextbot_snail*",
             postSpawnedFuncs = { givePistol },
         },
         {
@@ -64,7 +63,6 @@ local set = {
             class = "terminator_nextbot_snail",
             spawnType = "hunter",
             difficultyCost = { 2, 4 },
-            countClass = "terminator_nextbot_snail*",
             postSpawnedFuncs = { giveSMG },
         },
         {
@@ -74,7 +72,6 @@ local set = {
             class = "terminator_nextbot_snail",
             spawnType = "hunter",
             difficultyCost = { 6, 12 },
-            countClass = "terminator_nextbot_snail*",
             postSpawnedFuncs = { giveAR2 },
         },
         {
@@ -84,7 +81,6 @@ local set = {
             class = "terminator_nextbot_snail",
             spawnType = "hunter",
             difficultyCost = { 6, 12 },
-            countClass = "terminator_nextbot_snail*",
             postSpawnedFuncs = { give357 },
         },
         {
@@ -94,7 +90,6 @@ local set = {
             class = "terminator_nextbot_snail",
             spawnType = "hunter",
             difficultyCost = { 50, 150 },
-            countClass = "terminator_nextbot_snail*",
             postSpawnedFuncs = { giveXBOW },
         },
         {
@@ -104,7 +99,6 @@ local set = {
             class = "terminator_nextbot_snail",
             spawnType = "hunter",
             difficultyCost = { 25, 75 },
-            countClass = "terminator_nextbot_snail*",
             postSpawnedFuncs = { giveRPG },
         },
         {
@@ -114,7 +108,6 @@ local set = {
             class = "terminator_nextbot_snail",
             spawnType = "hunter",
             difficultyCost = { 50, 150 },
-            countClass = "terminator_nextbot_snail*",
             postSpawnedFuncs = { giveAR3 },
         },
         {
@@ -124,7 +117,6 @@ local set = {
             class = "terminator_nextbot_snail",
             spawnType = "hunter",
             difficultyCost = { 100, 200 },
-            countClass = "terminator_nextbot_snail*",
             postSpawnedFuncs = { giveTauCannon },
         },
     }

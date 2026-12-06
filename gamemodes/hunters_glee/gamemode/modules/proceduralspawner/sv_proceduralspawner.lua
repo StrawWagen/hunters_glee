@@ -160,8 +160,8 @@ hook.Add( "glee_sv_validgmthink_not_over", "glee_proceduralspawner", function()
 
     if currJob.extraFlagsWhitelist and not isnumber( currJob.extraFlagsWhitelist ) then spawnJobErr( jobsName, "extraFlagsWhitelist is a bitflag" ) return end
     if currJob.extraFlagsBlacklist and not isnumber( currJob.extraFlagsBlacklist ) then spawnJobErr( jobsName, "extraFlagsBlacklist is a bitflag" ) return end
-    -- only spawn in areas with/without these custom flags, for spawning only on beaches, runways, etc
-    -- full list of flags in sv_navmeshcategorizer.lua
+    -- only spawn in areas with/without any of these custom flags, for spawning only on beaches, runways, etc
+    -- full list of flags in navmesh/sv_navmeshcategorizer.lua
 
     if not currJob.areaFilteringFunction then spawnJobErr( jobsName, "No areaFilteringFunction" ) return end
     -- filters areas, use this to discard like underwater areas, too small areas
@@ -222,7 +222,7 @@ hook.Add( "glee_sv_validgmthink_not_over", "glee_proceduralspawner", function()
 
         if currJob.extraFlagsWhitelist then
             local checkStartedAt = SysTime()
-            local withFlag, withFlagFoundAt = GAMEMODE:GetAreasInOccupiedGroupWithEFlag( currJob.extraFlagsWhitelist )
+            local withFlag, withFlagFoundAt = GAMEMODE:GetAreasInOccupiedGroupWithAnyEFlags( currJob.extraFlagsWhitelist )
             navAreasFoundAt = withFlagFoundAt or checkStartedAt -- without a found time, the check below is a real IsValid
             if #withFlag > 0 then
                 navAreas = {}
