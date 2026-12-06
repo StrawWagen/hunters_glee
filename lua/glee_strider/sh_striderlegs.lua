@@ -2,7 +2,7 @@
 terminator_Extras = terminator_Extras or {}
 
 -- the strider's three legs, what both sides agree on
--- each foot is four networked values, where its last step started and ended, which way it lifts, and when, plus a dangling and an impaled bit
+-- each foot is five networked values, where its last step started and ended, which way it lifts, when, and how long it takes, plus a dangling and an impaled bit
 -- both sides work out where a foot is from those, so a step isn't sent every frame
 -- only where it lands changes mid step, while the server closes in on it
 -- sv_striderlegs.lua decides the steps, cl_striderbones.lua draws them
@@ -34,6 +34,7 @@ legs.MaxHeight = 490
 legs.Overstretched = 0.98
 legs.Folded = 120
 
+-- a careful step, the gait shortens it with momentum, see legs.Gait
 legs.StepDuration = 0.45
 -- a stepping foot rises this far off the surface, mid step
 legs.StepLift = 80
@@ -44,14 +45,16 @@ local fromVar = { "FootFrom1", "FootFrom2", "FootFrom3" }
 local toVar = { "FootTo1", "FootTo2", "FootTo3" }
 local liftVar = { "FootLift1", "FootLift2", "FootLift3" }
 local startVar = { "StepStart1", "StepStart2", "StepStart3" }
+local timeVar = { "StepTime1", "StepTime2", "StepTime3" }
 
-local getFrom, getTo, getLift, getStart = {}, {}, {}, {}
-local setFrom, setTo, setLift, setStart = {}, {}, {}, {}
+local getFrom, getTo, getLift, getStart, getTime = {}, {}, {}, {}, {}
+local setFrom, setTo, setLift, setStart, setTime = {}, {}, {}, {}, {}
 for i = 1, 3 do
     getFrom[i], setFrom[i] = "Get" .. fromVar[i], "Set" .. fromVar[i]
     getTo[i], setTo[i] = "Get" .. toVar[i], "Set" .. toVar[i]
     getLift[i], setLift[i] = "Get" .. liftVar[i], "Set" .. liftVar[i]
     getStart[i], setStart[i] = "Get" .. startVar[i], "Set" .. startVar[i]
+    getTime[i], setTime[i] = "Get" .. timeVar[i], "Set" .. timeVar[i]
 
 end
 
@@ -66,6 +69,7 @@ function legs.SetupDataTables( ent )
         ent:NetworkVar( "Vector", toVar[i] )
         ent:NetworkVar( "Vector", liftVar[i] )
         ent:NetworkVar( "Float", startVar[i] )
+        ent:NetworkVar( "Float", timeVar[i] )
 
     end
     -- a bit per leg, set while it has nothing to stand on, it hangs as the anim has it
@@ -92,14 +96,29 @@ function legs.IsImpaled( ent, i )
 
 end
 
+--[[---
+    legs.StepDurationOf
+    @desc How long foot i's last step takes, each is as long as the gait was when it started.
+    @param ent Entity
+    @param i number
+    @return number seconds
+---]]
+function legs.StepDurationOf( ent, i )
+    local duration = ent[getTime[i]]( ent )
+    -- one spawned before an autorefresh never had it set
+    if duration <= 0 then return legs.StepDuration end
+    return duration
+
+end
+
 function legs.IsStepping( ent, i, now )
-    return now < ent[getStart[i]]( ent ) + legs.StepDuration
+    return now < ent[getStart[i]]( ent ) + legs.StepDurationOf( ent, i )
 
 end
 
 --[[---
     legs.SinceStepStart
-    @desc How long ago foot i's last step started, it landed StepDuration after that.
+    @desc How long ago foot i's last step started, it landed StepDurationOf after that.
     @param ent Entity
     @param i number
     @param now number
@@ -133,7 +152,7 @@ end
     @return Vector
 ---]]
 function legs.SwingPos( ent, i, now, to, lift )
-    local s = ( now - ent[getStart[i]]( ent ) ) / legs.StepDuration
+    local s = ( now - ent[getStart[i]]( ent ) ) / legs.StepDurationOf( ent, i )
     if s >= 1 then return to end
     if s <= 0 then return ent[getFrom[i]]( ent ) end
 
@@ -159,6 +178,20 @@ function legs.FootPos( ent, i, now )
 
 end
 
+--[[---
+    legs.PlantedFoot
+    @desc Where foot i is, if it's planted, holding the body up. A stepping or dangling foot isn't.
+    @param ent Entity
+    @param i number
+    @param now number
+    @return Vector or nil
+---]]
+function legs.PlantedFoot( ent, i, now )
+    if legs.IsDangling( ent, i ) or legs.IsStepping( ent, i, now ) then return end
+    return ( legs.StepTarget( ent, i ) )
+
+end
+
 if not SERVER then return end
 
 -- leaving a surface, a foot lifts off that one and onto the next
@@ -178,8 +211,9 @@ end
     @param spot Vector
     @param normal Vector, the surface it's landing on
     @param now number
+    @param duration number, seconds the step takes
 ---]]
-function legs.SetStep( ent, i, spot, normal, now )
+function legs.SetStep( ent, i, spot, normal, now, duration )
     local from = legs.FootPos( ent, i, now )
     -- a dangling foot just reaches
     local fromNormal = from and ent.glee_StriderFootNormals[i] or normal
@@ -190,6 +224,7 @@ function legs.SetStep( ent, i, spot, normal, now )
     ent[setTo[i]]( ent, spot )
     ent[setLift[i]]( ent, liftBetween( fromNormal, normal ) )
     ent[setStart[i]]( ent, now )
+    ent[setTime[i]]( ent, duration )
     ent:SetDanglingLegs( bit.band( ent:GetDanglingLegs(), bit.bnot( bit.lshift( 1, i - 1 ) ) ) )
     legs.SetImpaled( ent, i, false )
     ent.glee_StriderFootNormals[i] = normal

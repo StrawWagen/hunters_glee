@@ -114,6 +114,24 @@ end
 
 local footholdWeight = support.FootholdWeight
 
+-- distance a foothold that holds nothing would cost, a ceiling has to be 150 closer than a floor to win, a wall 50
+local weakerCost = 200
+
+--[[---
+    support.FootholdPrice
+    @desc What a foothold costs a foot, so the cheapest is where it goes. Its distance, with weaker surfaces costing more.
+        The support's bins and the feet both rank with this, so the support scores where the feet would really land.
+    @param dist number, from wherever the foot's measured from
+    @param normalZ number, the surface normal's z
+    @return number
+---]]
+function support.FootholdPrice( dist, normalZ )
+    return dist + ( 1 - footholdWeight( normalZ ) ) * weakerCost
+
+end
+
+local footholdPrice = support.FootholdPrice
+
 --[[---
     support.HeightLimit
     @desc How high off its support a grip this strong, facing up this way, can hold the body.
@@ -135,10 +153,11 @@ end
 --------------------------------------]]
 
 local gathered = {}
-local binBest = {} -- foothold index of each bin's best, and its runner up
+local gatheredDist = {} -- how far each in gathered is from the spot, by its number
+local binBest = {} -- foothold index of each bin's cheapest, and its runner up
 local binSecond = {}
-local binBestScore = {}
-local binSecondScore = {}
+local binBestPrice = {}
+local binSecondPrice = {}
 
 local trResult = {}
 local trData = {
@@ -157,21 +176,23 @@ local hullData = {
     output = trResult,
 }
 
+local reachEnd = Vector( 0, 0, 0 )
+
 -- can a leg get from the body to foothold i, or is a wall in the way
 local function legCanReach( pos, i )
     local k = ( i - 1 ) * 6
-    local spot = Vector( gathered[k + 1], gathered[k + 2], gathered[k + 3] )
-    local normal = Vector( gathered[k + 4], gathered[k + 5], gathered[k + 6] )
+    -- just off the surface, so the trace doesn't hit the foothold itself
+    reachEnd:SetUnpacked( gathered[k + 1] + gathered[k + 4] * 4, gathered[k + 2] + gathered[k + 5] * 4, gathered[k + 3] + gathered[k + 6] * 4 )
     trData.start = pos
-    trData.endpos = spot + normal * 4
+    trData.endpos = reachEnd
     util.TraceLine( trData )
     return not trResult.Hit
 
 end
 
--- which bin around the body rel falls in, flattened across up, nil when it's too near the up axis to trust
-local function binOf( rel, basisU, basisV )
-    local flatU, flatV = rel:Dot( basisU ), rel:Dot( basisV )
+-- which bin around the body a point falls in, from where it lands flattened onto the plane across up
+-- nil when it's too near the up axis to trust
+local function binOf( flatU, flatV )
     if flatU * flatU + flatV * flatV < minFlatDist * minFlatDist then return end
 
     local angle = math_atan2( flatV, flatU ) % twoPi
@@ -253,7 +274,9 @@ local function evaluate( pos )
     for i = 0, count - 1 do
         local k = i * 6
         local dx, dy, dz = px - gathered[k + 1], py - gathered[k + 2], pz - gathered[k + 3]
-        local weight = footholdWeight( gathered[k + 6] ) / math_sqrt( dx * dx + dy * dy + dz * dz )
+        local dist = math_sqrt( dx * dx + dy * dy + dz * dz )
+        gatheredDist[i + 1] = dist
+        local weight = footholdWeight( gathered[k + 6] ) / dist
         ux, uy, uz = ux + dx * weight, uy + dy * weight, uz + dz * weight
 
     end
@@ -273,30 +296,36 @@ local function evaluate( pos )
         bins[b] = 0
         binBest[b] = nil
         binSecond[b] = nil
-        binBestScore[b] = -1
-        binSecondScore[b] = -1
+        binBestPrice[b] = math.huge
+        binSecondPrice[b] = math.huge
 
     end
 
+    -- the basis as plain numbers, a Vector's fields cost an engine call each, and every foothold in reach reads them
+    local bux, buy, buz = basisU.x, basisU.y, basisU.z
+    local bvx, bvy, bvz = basisV.x, basisV.y, basisV.z
     for i = 1, count do
         local k = ( i - 1 ) * 6
-        local rel = Vector( gathered[k + 1] - px, gathered[k + 2] - py, gathered[k + 3] - pz )
-        local b = binOf( rel, basisU, basisV )
+        local rx, ry, rz = gathered[k + 1] - px, gathered[k + 2] - py, gathered[k + 3] - pz
+        local b = binOf( rx * bux + ry * buy + rz * buz, rx * bvx + ry * bvy + rz * bvz )
         if not b then continue end
 
-        -- heavier first, closer breaks ties, closer is likelier to have a clear line to it
-        local rank = footholdWeight( gathered[k + 6] ) - rel:LengthSqr() * 1e-8
-        if rank > binBestScore[b] then
-            binSecond[b], binSecondScore[b] = binBest[b], binBestScore[b]
-            binBest[b], binBestScore[b] = i, rank
+        -- ranked as a foot would pick, weighed on weight alone, uneven grass a degree flatter won every bin
+        -- the flattest patches anywhere in reach, far off past a rise, both traces clipped the ground, and open grass read weak
+        local price = footholdPrice( gatheredDist[i], gathered[k + 6] )
+        if price < binBestPrice[b] then
+            binSecond[b], binSecondPrice[b] = binBest[b], binBestPrice[b]
+            binBest[b], binBestPrice[b] = i, price
 
-        elseif rank > binSecondScore[b] then
-            binSecond[b], binSecondScore[b] = i, rank
+        elseif price < binSecondPrice[b] then
+            binSecond[b], binSecondPrice[b] = i, price
 
         end
     end
 
     -- only now trace, at most two per bin, a leg can't go through a wall to a floor on the other side
+    -- while debugging, where each bin's last trace was blocked, for DrawHold
+    local blockedAt = support.Debugging:GetBool() and {} or nil
     for b = 1, binCount do
         local best = binBest[b]
         if not best then continue end
@@ -304,6 +333,7 @@ local function evaluate( pos )
         if not legCanReach( pos, best ) then
             best = binSecond[b]
             if best and not legCanReach( pos, best ) then best = nil end
+            if not best and blockedAt then blockedAt[b] = Vector( trResult.HitPos ) end
 
         end
         if best then
@@ -315,6 +345,7 @@ local function evaluate( pos )
     -- kept, so Assess can add the strider's own feet to them
     node.bins = bins
     node.basisU, node.basisV = basisU, basisV
+    node.blockedAt = blockedAt
 
     local score = scoreBins( bins )
     node.score = score
@@ -380,7 +411,7 @@ local function holdBins( node, feet, out, fromFeet )
         local distSqr = rel:LengthSqr()
         if distSqr < minSqr or distSqr > maxSqr then continue end
 
-        local b = binOf( rel, node.basisU, node.basisV )
+        local b = binOf( rel:Dot( node.basisU ), rel:Dot( node.basisV ) )
         if not b then continue end
 
         local weight = foot.impaled and impaleHold or footholdWeight( foot.normal.z )
@@ -440,12 +471,14 @@ local upColor = Color( 255, 255, 255 )
 local feetColor = Color( 0, 255, 255 )
 local footColor = Color( 255, 0, 255 )
 local outOfRangeColor = Color( 120, 120, 120 )
+local blockedColor = Color( 255, 0, 0 )
 
 --[[---
     support.DrawHold
     @desc Draws why a node holds or doesn't, for debugging.
         A spoke per bin, across up, as long and as green as what fills it, cyan where its own feet do, red stubs where nothing does.
         Each foot gets a line, magenta when it counts, grey when it's out of range.
+        A red line to where a bin's traces were blocked, when huntersglee_debug_stridersupport was on as the node was scored.
         Score fails when every turn of three legs, 4 bins apart, lands one on a red stub.
     @param node table, from GetNode
     @param feet table or nil, from legs.Holds
@@ -473,6 +506,10 @@ function support.DrawHold( node, feet, duration )
 
     end
     debugoverlay.Line( pos, pos + node.up * 80, duration, upColor, true )
+    for _, hit in pairs( node.blockedAt or {} ) do
+        debugoverlay.Line( pos, hit, duration, blockedColor, true )
+
+    end
 
     local minSqr, maxSqr = support.MinReach * support.MinReach, support.MaxReach * support.MaxReach
     for _, foot in ipairs( feet or {} ) do

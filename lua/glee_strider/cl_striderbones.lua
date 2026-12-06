@@ -70,7 +70,8 @@ local function stepSway( ent, state, now )
         if legs.IsDangling( ent, i ) then continue end
 
         local since = legs.SinceStepStart( ent, i, now )
-        local s = since / legs.StepDuration
+        local duration = legs.StepDurationOf( ent, i )
+        local s = since / duration
         local side = stepSide[i]
 
         if s > 0 and s < 1 then
@@ -81,7 +82,7 @@ local function stepSway( ent, state, now )
             any = true
 
         elseif s >= 1 then
-            local landed = since - legs.StepDuration
+            local landed = since - duration
             if landed < landRing then
                 local ring = math.exp( -landed / 0.12 ) * math.sin( 2 * math.pi * landed / 0.4 )
                 z = z - landDip * ring

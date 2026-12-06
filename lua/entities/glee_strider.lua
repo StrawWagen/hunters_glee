@@ -30,6 +30,14 @@ if CLIENT then
 
     end
 
+    -- lit from the body, the model's own lighting point hangs below its origin, where the legs reach
+    -- crouched low, that point went under the floor, and it drew in shadow
+    function ENT:Draw()
+        render.SetLightingOrigin( self:GetPos() )
+        self:DrawModel()
+
+    end
+
     return
 
 end
@@ -49,7 +57,7 @@ function ENT:Initialize()
     self:SetModel( self.Model )
     self:SetSolid( SOLID_BBOX )
     self:SetCollisionBounds( bodyMins, bodyMaxs )
-    -- it flies, the brain only moves it through spots the body fits
+    -- the brain moves it, through spots the body fits, and drops it when no foot's holding it, see its Moving the body
     self:SetMoveType( MOVETYPE_NOCLIP )
 
     terminator_Extras.glee_Strider.Setup( self )

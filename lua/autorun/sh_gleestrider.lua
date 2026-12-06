@@ -32,5 +32,7 @@ if not SERVER then return end
 
 include( "glee_strider/sv_striderfootholds.lua" )
 include( "glee_strider/sv_stridersupport.lua" ) -- needs the footholds
-include( "glee_strider/sv_striderlegs.lua" ) -- needs the footholds, support, and sh_striderlegs
+include( "glee_strider/sv_striderstance.lua" ) -- needs sh_striderlegs
+include( "glee_strider/sv_striderlegs.lua" ) -- needs the footholds, support, and the stance
+include( "glee_strider/sv_striderbody.lua" ) -- needs sh_striderlegs
 include( "glee_strider/sv_striderbrain.lua" ) -- needs all of the above

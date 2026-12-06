@@ -66,6 +66,17 @@ Standing as tall as they reach leaves them straight, and then every move is a re
 Every stuck state so far was something a guess missed, and a debug view showed in one screenshot.
 Make the system show its reasons, then read them.
 `huntersglee_debug_strider`, `_striderlegs`, `_stridersupport`, `_striderfootholds`, and `_striderbones` on the client.
+The brain's view labels every spot it weighed with why it can't go there, or what it'd cost. It draws the bins of the spot it's standing at, what's building or bleeding its momentum, what its feet carry it at against how fast it's really going, the fan, and where it'll touch down.
+`huntersglee_debug_strider_seed` fixes the fan's scatter, to repeat what it did.
+Labels stack in lines at one point, so they never overlap however it's turned. Drawn for two thinks, every label left a ghost a step behind while it moved, and the screenshots read as noise.
+
+Find what makes it fail, not what makes it look bad.
+"It looks unconfident" is a symptom. The labels said it was the body outrunning its feet.
+
+The wall climb looked like the greedy picker needing A*. It was a height measured to an imaginary plane, a band thinner than a hop, and a body flown faster than its feet. Each was a short fix, once the labels showed it.
+
+When the labels can't tell two causes apart, add the label that does, before fixing either. The jump in speed had three suspects, one new line on the screen named it.
+A story built from a screenshot is still a guess. The goal line was read as pointing up onto a roof, and a whole fix was proposed for it. It was on the ground, straight ahead. Ask what's on screen when it's ambiguous.
 
 ---
 
@@ -86,6 +97,10 @@ Make the system show its reasons, then read them.
   Flatten the reachable footholds onto the plane across local up, and sort them into 12 bins by angle.
   It holds if some turn of the body puts a foothold under each leg, at 120 degrees apart.
   A pole fills one bin, so it fails at every turn, for free.
+  Each bin only traces its two best footholds, so how it ranks them decides what it finds. Ranked on weight, distance only breaking ties, uneven grass a degree flatter won every bin. Those were the flattest patches anywhere in reach, far off past a rise, both traces clipped the ground, and open grass read weak while the feet stood on it fine.
+  The feet ranked by price, distance with weaker surfaces costing more. Now the bins rank by the same price, support.FootholdPrice, so the support scores where the feet would really land.
+  Its reach is measured from the body's centre, the legs' from the hips ~30 below. Over a floor, nothing past ~475 up can score, it's a ring of floor too thin to fill the bins, while the legs say 490. It reads "weak", not "too high".
+  Measuring from hip level only moves that edge ~30 up. Each leg's own hip and reach, per turn, is the way, once something needs support exact.
 - **Overhangs are possible, they just hold less.** Each foothold is weighted by its surface, one curve from floor to ceiling.
   Floor 1, ceiling 0.25. The wall's weight is still a knob.
   A sector's value is its best foothold, not a sum, so a densely sampled ceiling can't add up to a floor.
@@ -109,11 +124,56 @@ Make the system show its reasons, then read them.
   Turning around on a wall is hard work, the legs shuffle round. Freeing the stance from the head smoothed that away, don't.
   Only the yaw counts. Facing away from a wall the head's pitch was all that was left of its facing, and it put the hind up the wall.
   The hind hurts to put above its hip, it only goes up when nothing else will do.
-- **The body only goes as fast as its feet let it.** A foot it's leaving behind slows it as that foot nears full reach.
+- **The body only goes as fast as its feet let it.** A planted foot it's leaving behind slows it as that foot nears full reach.
   Flown at a set speed, it outran one step at a time, and on a wall it dragged the hind to full reach while the others waited their turn.
+  Only planted feet in reach hold it, for support, for slack, and for keeping it up. A stepping foot holds nothing, which is what lets it fly over part of a step. They used to answer that differently.
   Bracing only goes part way to the widest stance, homes at the edge of reach leave no slack to move at all.
-- **A step has to be worth it.** Unless a foot's out of reach, folded or dangling, it only steps to land meaningfully nearer home.
+- **How it walks is momentum, not a mode.** Everything careful about the gait was tuned for walls, so on open ground it crept.
+  Momentum builds over a couple of seconds while things line up, firm footing, firm and clear ahead for as far as it'd take to stop, heading straight, the goal not inside that. It bleeds fast when any of them fails.
+  Not the feet keeping up. They already hold its speed back, counted in momentum too it was a loop, careful steps couldn't keep up so it stayed careful, then crept past and leapt.
+  No number in the gait switches at a threshold it can see. Feet driving in at 0.75 doubled their push at once, a jump in speed the moment it crossed.
+  Every gait number slides with it, stride lead, step length, two feet up at once, how soon a foot holds it back. How hard it bounces is the springs', from real speed, see Think in springs.
+  The faster it goes the further ahead it looks, for its runway and for the spots it picks. Picking only a few cells out, it re-picked every few thinks, and every greedy zig-zag bled momentum.
+  Out past the hop, the spots it weighs are scattered at random ahead, snapped to the lattice, the glee helicopter's trick. The lattice's own rings out there had three heights each, going down a slope the level one carried it off the ground, onto tiptoe, where its legs had no room left to move it.
+  Scattered through every height, the helicopter's way, most of them landed up in the air or under the floor, read weak, and it crawled along on the near grid. The helicopter flies, the strider stands on something. Its fan lies across its support, places, not points, and each place is taken to the height it wants there, so it follows slopes. Taken there, too tall ones went down, but one with nothing in reach has no up to go down along, so it couldn't be saved.
+  Its velocity's part along up is bobbing on its springs, not going anywhere. Aiming the fan with it tilted the fan into the sky.
+  The far spots are the helicopter's fan, aimed halfway between where it's going and where it wants to be. The first tight on that, each next one wider, so every pick has some of both. It leans in with real speed, slow it's scattered all round. It always weighs the spot straight toward the goal too, and the one it's already headed for.
+  The first try was a hard cone along its velocity, narrowed by momentum. It copied the idea, not what the helicopter learned. Momentum was intent, so it was wide open at the speeds it mattered. Aimed only along its velocity, a wrong heading kept itself wrong. And a hard cone could come up empty, momentum crashed, the cone widened, rebuilt, narrowed, and stalled again.
+  Close in, the full grid, it serves small moves in 3D perfectly.
+  Each spot's own height comes from support, already cached. Nothing new had to measure the ground.
+  Arriving at a spot counts from further out the faster it goes. Counting a spot it had passed as arrived would have stopped it ever turning back for one.
+  Urgency only caps it, calm it strides, angry or hurt it goes all out.
+  Firm footing is how strongly it's held, on any surface. It used to need the floor within ~26 degrees of flat, so an 18 degree slope cut its runway, and walls never built anything.
+  A slope doesn't weaken footing, it changes how far it takes to stop. Downhill gravity's with it, it needs more room, uphill or up a wall it needs less.
+  Speed is measured across its support. Flattened to the world, going up a wall read as standing still.
+  It only bounds as much as gravity presses it into its support. A bound off a wall is a fall.
+- **Bounding is the feet throwing it, not a look.** Like a horse at a gallop, at speed it leaves the ground between steps.
+  Feet only hold the body while they're planted and in reach. With none holding it, it can't steer, and gravity has it.
+  A foot that lands ahead of the body while it's still up waits for the body to come down onto it. Overstretched used to mean lost, and every take off read as all three legs failing.
+  Flying over a spot counts as reaching it, it can't steer up there to turn back for it.
+  In the air the landing is the plan. The arc already says where it comes down, so the feet reach there, all at once, timed to land as the body does. The harder it's coming down, the wider its feet and the deeper it crouches, before it lands.
+  A foot only looked for footholds in reach of its hip now. Mid air nothing is, so the feet dangled instead of reaching. Reaching for a landing, it's measured from where the hip will be when it's caught.
+  The body's height is now a bound's as much as a choice. Asked about the ground at the lattice spot nearest the body, mid bound that was up where the legs barely reach the floor. Its footing, its runway and every spot it picked from there read as no support at once, and it bled its momentum every bound. The ground is asked about at the height it'd stand at by choice, never higher.
+- **Think in springs.** Its legs are springs, along its support's up. Held, they take its weight and spring it toward the spot's height, as far as it's come across toward it. Across, the feet carry its velocity onto the brain's.
+  How damped they are is how quick it really is, not how much it means to go. Calm, they settle it without a bounce. Flat out, every landing rebounds, and the landing loads the next bound.
+  A foot it's leaving kicks it up once, the moment it lifts, a quick spring carries that out of reach of them all. That's all push off is.
+  As a standing push, the leaving feet reaching further the whole time one held, it rode 60 taller for as long as it ran, and ran standing up.
+  Steering used to hold its height too, a damper toward the spot, which threw away every landing, so it couldn't catch itself and fling forward.
+  The spring aims at that height, not a measured one. Near a wall, the nearest surface is as often the wall as the floor.
+  Aimed at the spot itself, at speed a spot up on a roof ~500 ahead lifted it there at once, head high, legs straight, and it stalled. In step with progress across, height comes as it gets there.
+  Progress along the 3D line between broke on a spot straight below, it never got any closer, and it hung over it forever. Across has no such spot, with nothing to cross it goes straight to the height.
+  A force with its own number, the lerp soaked up a fifth of every think. Feet driven in on every push anchored it mid sprint, it never committed. A pushing foot grips by pressing in, impaling is only ever strategic.
+  The gait still comes from momentum, so it commits its stride to where it's going. Only the bounce comes from real speed, only past the fastest it goes calm.
+  Not springs yet, on purpose. The feet holding its speed back, as a pull toward each trailing foot, would replace the hard-won fix for the body outrunning its feet on a wall. A yaw spring's built up spin could keep turning it while the legs are already straining. The client's dip on every foot landing is walking's life, only the dip after a bound is the spring's now.
+- **A step has to be worth it.** Unless a foot's out of reach, folded or dangling, it only steps to land meaningfully cheaper, priced the same way the planted foot is. Weighed on distance alone, pain and weak surfaces were undone.
   A foot with nowhere better keeps holding, only one out of reach lets go.
+- **Not built: momentum that's momentum.** At speed it swept past spots it picked off its heading, and crabbed sideways back to them.
+  The 0 to 1 it calls momentum is intent, how far it lets go, and has no direction. Its velocity is its momentum, and nothing treats it as something that resists turning, the feet ease onto any direction at a flat rate, at any speed.
+  Feet with limited grip would give it a turning circle, speed squared over grip, so turning hard means braking first. The picker would know that circle, a spot inside it can't be reached at this speed. A spot it swept past beside it would be picked again from where it is, not crabbed back to. The intent would be renamed for what it is.
+- **Optional, not built: a passive tier carried by the walk anim.** For striders that haven't found anyone yet, the authored walk cycle carries everything, legs included, paced by distance so every client's in step. Nothing fights it, unlike mixing the walk with our steps.
+  Its spots are the same lattice at stride resolution, not a second system: a body hull and three traces down where the walk puts the feet, cached and shared like support's.
+  The navmesh is the wrong question for something that strides over fences and can't fit a corridor. It's only a map of definitely walkable space, for where to wander to.
+  Waking up hands the feet to the full tier where the walk had them, or scrambles, and builds the full lattice only where it hunts.
 - **The anims stop at the hips.** They give the body and head life: idles, aim, gestures, one off attacks.
   The legs are all ours, the steps are planned from where it's going, the same on every surface.
   What the body does while walking comes from the steps, not from an anim.
@@ -129,8 +189,9 @@ Make the system show its reasons, then read them.
 
 - **The flight navigator can't drive a SENT.** It steers by path_track, `SetTrack` and `m_flPathMaxSpeed`, the engine NPCs' pather.
   Its steering is also built for open air 300 to 2200 units off the ground.
-- **A greedy walker.** It picks the cheapest supported spot nearby, so a deep dead end traps it.
-  Walls are its worst case, getting up one means going lower and sideways first, so it never gets pulled up. That's what A* is for.
+- **A greedy walker, for dead ends.** It picks the cheapest supported spot nearby, so a deep dead end traps it. That's what A* is for.
+  Walls weren't that. It was blamed for every failed climb, and every one was something else, see Look before guessing.
+- **Hops of one size.** A wall holds it in a band ~100 deep, hops of only 3 cells could step clean over it. It weighs every distance out to the hop.
 - **Rewarding a spot for holding better than the world.** Impaled feet push the score past 1, a reward for that paid it to stay by them.
   The feet never got far enough from home to step, the body never left the feet. Impaled feet raise where it can stand, they never make a spot cheaper.
 - **A cruise height.** One height it tries to hold everywhere. It stood tall on walls, where it should hug.
@@ -174,6 +235,8 @@ Make the system show its reasons, then read them.
 
 ## Inspirations
 
+Take what they learned, not how they did it.
+
 ### The engine strider (npc_strider.cpp)
 
 - **Height as a weapon.** `GetWeaponLosZ` scans down through its height range until its gun can see the target, then crouches to that height.
@@ -199,3 +262,14 @@ Make the system show its reasons, then read them.
 - **A handful of numbers per foot.** The client works the swing out itself, so nothing gets sent every frame.
 - **Swings that clear obstacles.** `SwingClear` lifts a swinging foot over whatever's between where it was and where it's going.
 - **Its leg numbers.** The hip and rest foot positions, and the thigh and shin lengths, come from its rig tables in `sh_rig.lua`.
+
+### The glee helicopter (glee_flight)
+
+- **Speed is earned by room to stop.** It looks along where it's going, further the faster it goes, and only takes the speed it has clear air for.
+- **It slows for the goal** well before it gets there.
+- **Top speed is for big open stretches.** Anywhere smaller it blitzes in faster than it can stop.
+- **Randomness beats a grid.** A fan of random directions, each pick, never aligns to anything, so it never zig-zags along one.
+- **A graded fan, not a cone.** The first samples tight on its heading, each next one wider, so a pick always has both, and never comes up empty.
+- **Aimed halfway between where it's going and where it wants to be.** Its velocity alone, a wrong heading would keep itself.
+- **Biased by real speed.** Slow, it scatters all round, the heading only matters once it's moving.
+- **Two spots every pick, besides the fan.** Straight at the goal, the fan alone would never line up with it, and its last best, so it doesn't change its mind every pick.

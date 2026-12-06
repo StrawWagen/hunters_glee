@@ -1,8 +1,10 @@
 -- CREDIT https://steamcommunity.com/sharedfiles/filedetails/?id=3835556860
--- the strider's gait, when each foot steps, and where it lands
+-- the strider's steps, when each foot steps, and where it lands
 -- feet are placed for where the body is about to be, not where it was
--- each leg's home is worked out at the spot the brain is heading to, and a foot that wouldn't hold it there steps first
+-- each leg's home is worked out at the spot the brain is heading to, see sv_striderstance.lua, a foot that wouldn't hold it there steps first
 -- it lands on a foothold, the same ones support was scored from, then a live trace lands it on props too
+-- how it steps, short and careful or long and striding, is the plan's gait, from the brain's momentum
+-- what the legs do to the body, holding, dragging, throwing it, is in sv_striderbody.lua
 --
 -- legs.Setup( ent ) once, legs.Think( ent, plan ) every think
 -- the plan is where the body's about to be, its blocks build up to Think, at the bottom
@@ -17,151 +19,12 @@ legs.Debugging = CreateConVar( "huntersglee_debug_striderlegs", "0", { FCVAR_NON
 -- [leg] = { why = string, need = number or nil, search = { { spot, blockedAt or chosen } }, retargetFrom = Vector or nil }
 local seen
 
--- how far a planted foot can be from its home before it steps
-local stepDistance = 120
--- one step starts this long after the last at the soonest, unless it's urgent
-local stepSpacing = legs.StepDuration * 0.3
 -- a foot that found nowhere to go waits this long before it looks again
 local retryDelay = 0.3
--- a step that isn't urgent has to bring the foot at least this much nearer its home
-local minStepGain = stepDistance * 0.5
 
-local worldUp = Vector( 0, 0, 1 )
-
---[[------------------------------------
-    The body at a plan
-    the hips ride the body, which stays upright, facing where it aims
-    the homes sit on its support, which can be a wall
-    both are worked out here, in the same place, so a leg's home is always measured from its own hip
---------------------------------------]]
-
-local function hipPos( ent, def )
-    return ent:LocalToWorld( def.hip )
-
-end
-
--- where this leg's hip will be with the body at the plan, the body only moves, it doesn't turn to its support
-local function plannedHip( ent, def, plan )
-    local hip = hipPos( ent, def )
-    hip:Sub( ent:GetPos() )
-    hip:Add( plan.pos )
-    return hip
-
-end
-
--- how far above the support's surface hip is, along up, with the body at the plan
-local function hipDepth( hip, plan )
-    local surface = plan.pos - plan.up * plan.height
-    return ( hip - surface ):Dot( plan.up )
-
-end
-
--- the stance's frame at a plan, up is the support's, forward is the body's yaw flattened across it
--- the stance turns with the body, so turning around on a wall is hard work, the legs have to rearrange
--- the head's pitch never counts, facing away from a wall it was all that was left, and it put the hind up the wall
--- facing straight into or away from a wall, there's no yaw left once it's flattened, so forward is up the wall
-local function legFrame( ent, up )
-    local forward = Angle( 0, ent:GetAngles().y, 0 ):Forward()
-    forward:Sub( up * forward:Dot( up ) )
-    if forward:LengthSqr() < 0.04 then
-        forward = worldUp - up * up.z
-
-    end
-    forward:Normalize()
-    return forward, up:Cross( forward )
-
-end
-
---[[------------------------------------
-    Stance
-    how wide the feet can go, the brain picks a spread between these
---------------------------------------]]
-
---[[---
-    legs.NaturalSpread
-    @desc How far out the feet sit at this height with nothing asking for more, the lower, the wider, as LVS's strider stands.
-    @param height number
-    @return number, times each leg's stance
----]]
-function legs.NaturalSpread( height )
-    return 1 + math.Clamp( ( legs.StandingTall - height ) / legs.StandingTall, 0, 1 ) * 0.6
-
-end
-
--- standing as tall as the legs reach leaves them straight, any move overstretches one, and every step is a reaction
--- a leg at this much of its reach has room to bend, either way
-local bendRoom = 0.82
-
--- the tallest it stands on a flat floor, natural stance, every leg still bent to bendRoom
-legs.ComfortHeight = legs.MinHeight
-for height = legs.MaxHeight, legs.MinHeight, -5 do
-    local bent = true
-    for _, def in ipairs( legs.Defs ) do
-        local below = height + def.hip.z
-        local across = def.stance:Length() * legs.NaturalSpread( height )
-        if math.sqrt( below * below + across * across ) > def.reach * bendRoom then
-            bent = false
-            break
-
-        end
-    end
-    if bent then
-        legs.ComfortHeight = height
-        break
-
-    end
-end
-
-
---[[---
-    legs.MaxSpread
-    @desc The widest the feet can spread with the body at this plan, every leg still bent to bendRoom, from its own hip.
-    @param ent Entity
-    @param plan table, pos, up and height, see legs.Think
-    @return number, times each leg's stance, 0 when a hip's too high for its foot to reach the surface at all
----]]
-function legs.MaxSpread( ent, plan )
-    local widest = math.huge
-    for _, def in ipairs( legs.Defs ) do
-        local depth = hipDepth( plannedHip( ent, def, plan ), plan )
-        local across = math.sqrt( math.max( ( def.reach * bendRoom ) ^ 2 - depth * depth, 0 ) )
-        widest = math.min( widest, across / def.stance:Length() )
-
-    end
-    return widest
-
-end
-
---[[------------------------------------
-    Homes
---------------------------------------]]
-
-local homeTrResult = {}
-local homeTrData = {
-    start = Vector( 0, 0, 0 ),
-    endpos = Vector( 0, 0, 0 ),
-    mask = MASK_SOLID_BRUSHONLY,
-    output = homeTrResult,
-}
-
--- where a foot would rest with the body at the plan, out by its stance, on whatever real surface the leg meets reaching there
--- the plane across up only exists on a flat floor or wall, at a corner it's imaginary, and a home on it can float in the air or sit inside the wall
-local function homePos( ent, def, plan )
-    local forward, left = legFrame( ent, plan.up )
-    local hip = plannedHip( ent, def, plan )
-    local home = hip - plan.up * hipDepth( hip, plan )
-    home:Add( forward * ( def.stance.x * plan.spread ) )
-    home:Add( left * ( def.stance.y * plan.spread ) )
-
-    local toHome = home - hip
-    toHome:Normalize()
-    homeTrData.start = hip
-    homeTrData.endpos = hip + toHome * def.reach
-    util.TraceLine( homeTrData )
-    if homeTrResult.Hit and not homeTrResult.StartSolid then return homeTrResult.HitPos end
-    return home
-
-end
+local hipPos = legs.HipPos
+local plannedHip = legs.PlannedHip
+local bendRoom = legs.BendRoom
 
 --[[------------------------------------
     Picking footholds
@@ -190,9 +53,7 @@ local upPain = { left = 0, right = 0, hind = 500 }
 -- every choice between two spots goes through this, a planted foot is priced the same as where it'd step
 -- weighed on distance alone, a painless spot a bit further from home lost, and closing in pulled the hind back up
 local function footholdCost( def, spot, normalZ, home, hipThen )
-    local cost = spot:Distance( home )
-    -- weaker surfaces cost distance, a ceiling foothold has to be a lot closer to win
-    cost = cost + ( 1 - support.FootholdWeight( normalZ ) ) * 200
+    local cost = support.FootholdPrice( spot:Distance( home ), normalZ )
     cost = cost + math.max( spot.z - hipThen.z, 0 ) / def.reach * ( upPain[def.name] or 0 )
     return cost
 
@@ -201,26 +62,45 @@ end
 -- the best foothold for this leg, near home, with nothing between it and the hip
 -- it has to be in reach from the hip as it is now, and from where the hip's about to be
 -- returns the spot, its surface normal, and its cost
+-- every foothold in reach is priced, only the cheapest few become Vectors
+-- candidates are kept as numbers, the foothold's start in gathered, and its cost
+local candidateAt = {}
+local candidateCost = {}
+local byCost = {}
+local spotScratch = Vector( 0, 0, 0 )
+local function cheaper( a, b ) return candidateCost[a] < candidateCost[b] end
+
 local function findFoothold( ent, def, home, hipNow, hipThen )
     local reach = def.reach * legs.Overstretched
     local reachSqr = reach * reach
     local count = footholds.Gather( hipThen, legs.Folded, reach, gathered )
     if count == 0 then return end
 
-    local candidates = {}
+    local hx, hy, hz = hipNow.x, hipNow.y, hipNow.z
+    local found = 0
     for i = 0, count - 1 do
         local k = i * 6
-        local spot = Vector( gathered[k + 1], gathered[k + 2], gathered[k + 3] )
-        if spot:DistToSqr( hipNow ) > reachSqr then continue end
+        local x, y, z = gathered[k + 1], gathered[k + 2], gathered[k + 3]
+        local dx, dy, dz = x - hx, y - hy, z - hz
+        if dx * dx + dy * dy + dz * dz > reachSqr then continue end
 
-        local cost = footholdCost( def, spot, gathered[k + 6], home, hipThen )
-        candidates[#candidates + 1] = { spot = spot, normal = Vector( gathered[k + 4], gathered[k + 5], gathered[k + 6] ), cost = cost }
+        spotScratch:SetUnpacked( x, y, z )
+        found = found + 1
+        candidateAt[found] = k
+        candidateCost[found] = footholdCost( def, spotScratch, gathered[k + 6], home, hipThen )
+        byCost[found] = found
 
     end
-    table.sort( candidates, function( a, b ) return a.cost < b.cost end )
+    for i = found + 1, #byCost do byCost[i] = nil end
+    table.sort( byCost, cheaper )
 
-    for i = 1, math.min( #candidates, maxTries ) do
-        local candidate = candidates[i]
+    for i = 1, math.min( found, maxTries ) do
+        local k = candidateAt[byCost[i]]
+        local candidate = {
+            spot = Vector( gathered[k + 1], gathered[k + 2], gathered[k + 3] ),
+            normal = Vector( gathered[k + 4], gathered[k + 5], gathered[k + 6] ),
+            cost = candidateCost[byCost[i]],
+        }
         trData.start = hipNow
         trData.endpos = candidate.spot + candidate.normal * 4
         trData.mask = MASK_SOLID_BRUSHONLY
@@ -249,6 +129,14 @@ local function findFoothold( ent, def, home, hipNow, hipThen )
     end
 end
 
+-- the hip a foot reaches from, for findFoothold's hipNow
+-- reaching for a landing, it's where the hip will be when it's caught, mid air nothing's in reach of it now
+local function reachingFrom( ent, def, plan, hipThen )
+    if plan.landing then return hipThen end
+    return hipPos( ent, def )
+
+end
+
 --[[------------------------------------
     Closing in
     a stepping foot keeps looking for a better landing as the plan moves
@@ -257,15 +145,15 @@ end
 
 local closeInRadius = 150 -- how far the landing can move, at the start of a step
 local closeInStop = 0.85 -- of the way through a step, it's committed to where it lands
-local closeInMargin = 20 -- a new landing has to be this much nearer home, so it doesn't dither between two
+local closeInMargin = 20 -- a new landing has to cost this much less, so it doesn't dither between two
 local closeInInterval = 0.1
 
-local function closeIn( ent, i, def, plan, now )
-    local progress = legs.SinceStepStart( ent, i, now ) / legs.StepDuration / closeInStop
+local function closeIn( ent, i, def, plan, home, now )
+    local progress = legs.SinceStepStart( ent, i, now ) / legs.StepDurationOf( ent, i ) / closeInStop
     if progress >= 1 then return end
 
-    local home = homePos( ent, def, plan )
-    local spot, normal = findFoothold( ent, def, home, hipPos( ent, def ), plannedHip( ent, def, plan ) )
+    local hipThen = plannedHip( ent, def, plan )
+    local spot, normal, cost = findFoothold( ent, def, home, reachingFrom( ent, def, plan, hipThen ), hipThen )
     if not spot then
         if seen then seen[i].why = "stepping, nothing closer" end
         return
@@ -278,7 +166,7 @@ local function closeIn( ent, i, def, plan, now )
         return
 
     end
-    if spot:Distance( home ) > to:Distance( home ) - closeInMargin then return end
+    if cost > footholdCost( def, to, ent.glee_StriderFootNormals[i].z, home, hipThen ) - closeInMargin then return end
 
     if seen then
         seen[i].why = "closed in"
@@ -290,88 +178,17 @@ local function closeIn( ent, i, def, plan, now )
 end
 
 --[[------------------------------------
-    Holding the body back
-    the legs carry the body, it only moves or turns as fast as its feet let it
-    turning swings the hips away from planted feet, so turning around is hard work, the legs have to shuffle round
---------------------------------------]]
-
--- never quite stops, a foot with nowhere better to step would hold it still forever
--- crawling, that foot overstretches, and then it steps anywhere, or lets go
-local minSpeedFactor = 0.15
--- it can always try to aim any way, the legs only make it slow
-local minTurnFactor = 0.25
-
--- 1 while every foot its hips are moving away from has room to bend, down to 0 as one nears full reach
--- hipMove( i, hip ) is the way hip i is moving, nil when it isn't
-local function footSlack( ent, hipMove )
-    local now = CurTime()
-    local slack = 1
-    for i, def in ipairs( legs.Defs ) do
-        if legs.IsDangling( ent, i ) then continue end
-
-        -- a stepping foot holds from where it lands
-        local foot = legs.IsStepping( ent, i, now ) and legs.StepTarget( ent, i ) or legs.FootPos( ent, i, now )
-        if not foot then continue end
-
-        local hip = hipPos( ent, def )
-        local move = hipMove( i, hip )
-        local fromFoot = hip - foot
-        -- moving towards a foot gives it room, only the ones it's leaving behind hold it back
-        if not move or fromFoot:Dot( move ) <= 0 then continue end
-
-        local stretch = fromFoot:Length() / def.reach
-        slack = math.min( slack, ( legs.Overstretched - stretch ) / ( legs.Overstretched - bendRoom ) )
-
-    end
-    return slack
-
-end
-
---[[---
-    legs.SpeedFactor
-    @desc How fast the body can move this way, 1 while every foot it's moving away from has room to bend, down as one nears full reach.
-    @param ent Entity
-    @param moveDir Vector, normalized
-    @return number, minSpeedFactor to 1
----]]
-function legs.SpeedFactor( ent, moveDir )
-    return math.Clamp( footSlack( ent, function() return moveDir end ), minSpeedFactor, 1 )
-
-end
-
---[[---
-    legs.TurnFactor
-    @desc How fast the body can turn this way, the same as SpeedFactor, for the hips swinging round it.
-    @param ent Entity
-    @param turn number, 1 to turn left, -1 right
-    @return number, minTurnFactor to 1
----]]
-function legs.TurnFactor( ent, turn )
-    local center = ent:GetPos()
-    local slack = footSlack( ent, function( _, hip )
-        local swing = worldUp:Cross( hip - center ) * turn
-        if swing:LengthSqr() < 1 then return end
-        swing:Normalize()
-        return swing
-
-    end )
-    return math.Clamp( slack, minTurnFactor, 1 )
-
-end
-
---[[------------------------------------
     Impaling
     the brain says which feet the spot it's heading for needs impaled, see legs.WantImpaled
     a wanted foot that's landed drives itself in, floor, wall or ceiling, it holds harder, see support.Assess
     while it's wanted it's an anchor, it only steps if it's overstretched or folded, the spot ahead needs it where it is
     once it isn't wanted it's a normal foot again, it just pulls out before it steps
     the taps before it are the steps closing in, until one lands
+    only ever strategic, driving in every foot that pushed off anchored it mid sprint, a pushing foot grips by pressing in
 --------------------------------------]]
 
 -- landed this long, so it's a foot that stayed, not one mid tap
 local impaleSettle = 0.2
--- pulling out holds the leg this long before it can step
-local pullOutTime = 0.3
 
 --[[---
     legs.WantImpaled
@@ -410,8 +227,9 @@ end
 function legs.Holds( ent, now )
     local feet = {}
     for i = 1, #legs.Defs do
-        if legs.IsDangling( ent, i ) or legs.IsStepping( ent, i, now ) then continue end
-        feet[#feet + 1] = { leg = i, pos = legs.StepTarget( ent, i ), normal = ent.glee_StriderFootNormals[i], impaled = legs.IsImpaled( ent, i ) }
+        local foot = legs.PlantedFoot( ent, i, now )
+        if not foot then continue end
+        feet[#feet + 1] = { leg = i, pos = foot, normal = ent.glee_StriderFootNormals[i], impaled = legs.IsImpaled( ent, i ) }
 
     end
     return feet
@@ -476,19 +294,20 @@ local function drawLeg( ent, def, foot, duration )
 end
 
 -- everything seen recorded this think, and the plan it was working to
-local function drawSeen( ent, plan, now, duration )
+local function drawSeen( ent, plan, homes, now, duration )
     -- the plan, the body there, down to its surface
     local surface = plan.pos - plan.up * plan.height
     debugoverlay.Cross( plan.pos, 12, duration, white, true )
     debugoverlay.Line( plan.pos, surface, duration, grey, true )
-    debugoverlay.Text( plan.pos + plan.up * 24, string.format( "plan, height %d, spread %.2f", plan.height, plan.spread ), duration, false )
+    -- down at the surface, the brain labels the spot itself
+    debugoverlay.Text( surface, string.format( "plan, height %d, spread %.2f, step %d", plan.height, plan.spread, plan.gait.stepDistance ), duration, false )
 
     for i, def in ipairs( legs.Defs ) do
         local info = seen[i]
         local color = legColors[i]
 
         -- where it wants to be, from where its hip will be
-        local home = homePos( ent, def, plan )
+        local home = homes[i]
         debugoverlay.Line( plannedHip( ent, def, plan ), home, duration, grey, true )
         debugoverlay.Cross( home, 16, duration, color, true )
 
@@ -505,7 +324,7 @@ local function drawSeen( ent, plan, now, duration )
 
         -- closing in, how far the landing can still move
         if legs.IsStepping( ent, i, now ) and not legs.IsDangling( ent, i ) then
-            local progress = legs.SinceStepStart( ent, i, now ) / legs.StepDuration / closeInStop
+            local progress = legs.SinceStepStart( ent, i, now ) / legs.StepDurationOf( ent, i ) / closeInStop
             if progress < 1 then
                 debugoverlay.Sphere( legs.StepTarget( ent, i ), closeInRadius * ( 1 - progress ), duration, color, true )
 
@@ -548,9 +367,20 @@ function legs.Setup( ent )
 
 end
 
+-- this fast toward a foot out of reach, the body's coming down to it, it isn't lost
+local closingSpeed = 40
+
+local function closingOn( hip, foot, velocity )
+    local toFoot = foot - hip
+    toFoot:Normalize()
+    return toFoot:Dot( velocity ) > closingSpeed
+
+end
 
 -- one think of stepping, see legs.Think
-local function stepLegs( ent, plan, now )
+-- homes, [leg] = where each foot wants to be at the plan, worked out once a think, each is a trace
+local function stepLegs( ent, plan, homes, now )
+    local gait = plan.gait
     -- one spawned before an autorefresh has no retry times yet
     local nextTry = ent.glee_StriderNextTry or { 0, 0, 0 }
     ent.glee_StriderNextTry = nextTry
@@ -570,7 +400,7 @@ local function stepLegs( ent, plan, now )
             if seen then seen[i].why = "stepping" end
             if closingIn and not legs.IsDangling( ent, i ) then
                 searchLog = seen and seen[i].search
-                closeIn( ent, i, def, plan, now )
+                closeIn( ent, i, def, plan, homes[i], now )
                 searchLog = nil
 
             end
@@ -597,8 +427,13 @@ local function stepLegs( ent, plan, now )
             need, why = 2, "dangling"
 
         else
-            local hipDist = hipPos( ent, def ):Distance( foot )
-            if hipDist > def.reach * legs.Overstretched then
+            local hip = hipPos( ent, def )
+            local hipDist = hip:Distance( foot )
+            if hipDist > def.reach * legs.Overstretched and closingOn( hip, foot, plan.velocity ) then
+                -- mid bound, it landed ahead of the body, which is coming down onto it
+                need, why = 0, "reaching"
+
+            elseif hipDist > def.reach * legs.Overstretched then
                 need, why = 3, "overstretched"
                 urgent = true
 
@@ -607,7 +442,8 @@ local function stepLegs( ent, plan, now )
                 urgent = true
 
             else
-                need, why = foot:Distance( homePos( ent, def, plan ) ) / stepDistance, "planted"
+                need, why = foot:Distance( homes[i] ) / gait.stepDistance, "planted"
+                local landedFor = legs.SinceStepStart( ent, i, now ) - legs.StepDurationOf( ent, i )
                 -- a wanted foot only being reluctant stepped anyway, and the body waited on it forever
                 local wanted = isWanted( ent, i )
                 if wanted then
@@ -615,7 +451,7 @@ local function stepLegs( ent, plan, now )
                     if legs.IsImpaled( ent, i ) then
                         why = "anchored"
 
-                    elseif legs.SinceStepStart( ent, i, now ) > legs.StepDuration + impaleSettle then
+                    elseif landedFor > impaleSettle then
                         legs.SetImpaled( ent, i, true )
                         why = "anchored"
 
@@ -639,12 +475,12 @@ local function stepLegs( ent, plan, now )
     end
 
     if not worstLeg then return end
-    if stepping >= ( urgent and 2 or 1 ) then
+    if stepping >= gait.together + ( urgent and 1 or 0 ) then
         if seen then seen[worstLeg].why = seen[worstLeg].why .. ", others stepping" end
         return
 
     end
-    if not urgent and now - ent.glee_StriderLastStep < stepSpacing then
+    if not urgent and now - ent.glee_StriderLastStep < gait.spacing then
         if seen then seen[worstLeg].why = seen[worstLeg].why .. ", spacing steps" end
         return
 
@@ -652,27 +488,27 @@ local function stepLegs( ent, plan, now )
 
     local def = legs.Defs[worstLeg]
     local hipNow = hipPos( ent, def )
-    local home = homePos( ent, def, plan )
+    local hipThen = plannedHip( ent, def, plan )
+    local home = homes[worstLeg]
     searchLog = seen and seen[worstLeg].search
-    local spot, normal = findFoothold( ent, def, home, hipNow, plannedHip( ent, def, plan ) )
+    local spot, normal, cost = findFoothold( ent, def, home, reachingFrom( ent, def, plan, hipThen ), hipThen )
     searchLog = nil
 
-    -- a foot that's only far from home, still in reach, steps only if it lands meaningfully nearer
+    -- a foot that's only far from home, still in reach, steps only if it lands meaningfully cheaper, priced the same way it's planted
     -- otherwise it re-steps forever toward a home with no footholds near it, and the other legs never get a turn
     local foot = legs.FootPos( ent, worstLeg, now )
-    local impaled = legs.IsImpaled( ent, worstLeg )
-    local nearer = spot and ( not foot or worstNeed >= 3 or spot:Distance( home ) < foot:Distance( home ) - minStepGain )
-    if nearer and impaled then
+    local better = spot and ( not foot or worstNeed >= 3 or cost < footholdCost( def, foot, ent.glee_StriderFootNormals[worstLeg].z, home, hipThen ) - gait.minStepGain )
+    if better and legs.IsImpaled( ent, worstLeg ) then
         -- it steps once it's out, wherever's best by then
         legs.SetImpaled( ent, worstLeg, false )
-        pullOut[worstLeg] = now + pullOutTime
+        pullOut[worstLeg] = now + gait.pullOut
         ent.glee_StriderLastStep = now
         if seen then seen[worstLeg].why = "pulling out" end
         return
 
     end
-    if nearer then
-        legs.SetStep( ent, worstLeg, spot, normal, now )
+    if better then
+        legs.SetStep( ent, worstLeg, spot, normal, now, gait.stepDuration )
         ent.glee_StriderLastStep = now
         if seen then seen[worstLeg].why = "stepped" end
         return
@@ -681,8 +517,8 @@ local function stepLegs( ent, plan, now )
 
     nextTry[worstLeg] = now + retryDelay
     -- nowhere better, a foot that can still reach where it's planted keeps holding
-    local why = spot and "nothing nearer home" or "no foothold"
-    if foot and hipNow:Distance( foot ) > def.reach then
+    local why = spot and "nothing better" or "no foothold"
+    if foot and hipNow:Distance( foot ) > def.reach and not closingOn( hipNow, foot, plan.velocity ) then
         legs.SetDangling( ent, worstLeg )
         if seen then seen[worstLeg].why = why .. ", let go" end
 
@@ -701,15 +537,24 @@ end
         up, Vector, its support's up there
         height, number, along up, off the surface under it there
         spread, number, how far out the feet go there, times each leg's stance
+        velocity, Vector, the body's, with momentum feet land ahead of their homes along it
+        gait, table, how it steps, from legs.Gait
+        landing, true when it's the body coming down at the end of a bound, the feet reach from where it'll be caught
 ---]]
 function legs.Think( ent, plan )
     local now = CurTime()
     seen = legs.Debugging:GetBool() and { { search = {} }, { search = {} }, { search = {} } } or nil
 
-    stepLegs( ent, plan, now )
+    local homes = {}
+    for i, def in ipairs( legs.Defs ) do
+        homes[i] = legs.HomePos( ent, def, plan )
+
+    end
+
+    stepLegs( ent, plan, homes, now )
 
     if seen then
-        drawSeen( ent, plan, now, 0.1 )
+        drawSeen( ent, plan, homes, now, 0.1 )
         seen = nil
 
     end
