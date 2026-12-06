@@ -3,7 +3,7 @@
 
         developer 1
         cl_huntersglee_voicefake bob 20     -- bob talks for 20 seconds
-        cl_huntersglee_voicefake null       -- someone outside your PVS talks
+        cl_huntersglee_voicefake null       -- someone who hasn't loaded in yet talks
         cl_huntersglee_voicedebug 1         -- the voice feed's numbers, at the left of the screen
 
     A fake talker goes through what real voice does.
@@ -20,8 +20,8 @@ local plyMeta = FindMetaTable( "Player" )
 local DEFAULT_SECONDS = 10
 
 -- How loud a fake gets, in the engine's VoiceVolume units.
--- The voice feed scales by the loudest it's heard, and never forgets it,
--- so a fake much louder than real voices makes them look quiet until the map changes.
+-- The voice feed scales by the loudest it's heard lately,
+-- so a fake much louder than real voices makes them look quiet for a few minutes.
 -- The overlay's "vol" column shows what real voices come in at
 local DEFAULT_PEAK = 0.1
 
@@ -147,7 +147,7 @@ hook.Add( "Think", "glee_voicedebug_fakes", function()
     end
 end )
 
--- a player slot with nobody in it, gmod hands the hooks NULL for them, as for a talker out of your PVS
+-- a player slot with nobody in it, gmod hands the hooks NULL for them, as for a talker who hasn't loaded in yet
 local function emptySlot()
     for index = 1, game.MaxPlayers() do
         if not IsValid( Entity( index ) ) and not fakes[index] then return index end
@@ -220,9 +220,11 @@ local function rowLine( row, now )
         "util " .. yesNo( utilTalking ),
         string.format( "vol %.3f", valid and ply:VoiceVolume() or utilVolume or 0 ),
         string.format( "loud %.2f", row.loudness ),
+        string.format( "crazy %.2f", IsValid( row.box ) and row.box:GetCrazy() or 0 ),
         string.format( "heard %.1fs", now - row.lastHeard ),
         "alpha " .. math.floor( IsValid( row.box ) and row.box:GetStateAlpha() or 0 ),
         row.style or "hud",
+        row.situation or "",
     }
 
     return table.concat( parts, "  " )

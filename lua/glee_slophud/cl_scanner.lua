@@ -17,6 +17,10 @@ local amber = Color( 255, 190, 0 ) -- the turrets' own colour, see lua/glee_turr
 
 local foidCalmsAbove = 55 -- with this much estrogen or more, seeing one calms you down instead
 
+-- on dedicated servers it sorts people by guilt instead, croids stop people escaping, foins want them out
+-- guilt only exists there, see sh_guilt.lua, developer 1 turns it on for testing
+local sortsByGuilt = game.IsDedicated() or GetConVar( "developer" ):GetBool()
+
 local threatScanInterval = 0.5 -- seconds, the scan only has to find them, the drawing follows them every frame
 local threatSize = 48
 local falseAlarmThreshold = 20 -- of the cortisol, below this, no false alarms
@@ -166,6 +170,28 @@ local function drawSkullEmoji( x, y )
 
 end
 
+-- x, y is who it's naming, the marker sits on them
+local function drawDetected( label, name, x, y, color )
+    local lineHeight = ScrH() / 54
+
+    surface.SetMaterial( threatMat )
+    surface.SetDrawColor( color )
+    surface.DrawTexturedRectRotated( x, y, ScrW() / 60, ScrW() / 60, 45 )
+    drawSmeared( label .. " Detected", x, y - lineHeight, color )
+    drawSmeared( name, x, y, color )
+
+end
+
+local function drawDanger( label, name, x, y )
+    local lineHeight = ScrH() / 54
+
+    drawSmeared( "DANGER:", x, y - lineHeight, white )
+    drawSmeared( "CORTISOL SPIKE IMMINENT", x, y, white )
+    drawSmeared( "AN " .. label, x, y + lineHeight, red )
+    drawSmeared( name, x, y + lineHeight * 2, red )
+
+end
+
 local function drawThreat( x, y )
     surface.SetDrawColor( 255, 0, 0 )
     surface.DrawTexturedRectRotated( x, y, threatSize, threatSize, 45 )
@@ -191,33 +217,29 @@ return function( slop )
         local pos = ent:WorldSpaceCenter():ToScreen()
         if not pos.visible then return true end
 
-        local lineHeight = ScrH() / 54
-
         -- the shop's turrets, floor and heavy, they have names too
         if not ent:IsPlayer() and terminator_Extras.glee_Turrets.IsShopTurret( ent ) then
-            surface.SetMaterial( threatMat )
-            surface.SetDrawColor( amber )
-            surface.DrawTexturedRectRotated( pos.x, pos.y, ScrW() / 60, ScrW() / 60, 45 )
-            drawSmeared( "clanker Detected", pos.x, pos.y - lineHeight, amber )
-            drawSmeared( name, pos.x, pos.y, amber )
+            drawDetected( "clanker", name, pos.x, pos.y, amber )
+
+        elseif sortsByGuilt then
+            if GAMEMODE:GetPlysGuiltLevel( ent ) >= GAMEMODE.PermaGuiltLevels.SOMEWHAT_GUILTY then
+                slop:AddCortisol( FrameTime() )
+                drawDanger( "CROID", name, pos.x, pos.y )
+
+            else
+                slop:AddCortisol( -FrameTime() )
+                drawDetected( "foin", name, pos.x, pos.y, green )
+
+            end
 
         elseif GAMEMODE:IsFemale( ent ) then
             local estrogen = 100 - slop.testosterone
             slop:AddCortisol( estrogen < foidCalmsAbove and FrameTime() or -FrameTime() )
-
-            drawSmeared( "DANGER:", pos.x, pos.y - lineHeight, white )
-            drawSmeared( "CORTISOL SPIKE IMMINENT", pos.x, pos.y, white )
-            drawSmeared( "AN FOID", pos.x, pos.y + lineHeight, red )
-            drawSmeared( name, pos.x, pos.y + lineHeight * 2, red )
+            drawDanger( "FOID", name, pos.x, pos.y )
 
         else
             slop:AddCortisol( -FrameTime() )
-
-            surface.SetMaterial( threatMat )
-            surface.SetDrawColor( 0, 255, 0 )
-            surface.DrawTexturedRectRotated( pos.x, pos.y, ScrW() / 60, ScrW() / 60, 45 )
-            drawSmeared( "moid Detected", pos.x, pos.y - lineHeight, green )
-            drawSmeared( name, pos.x, pos.y, green )
+            drawDetected( "moid", name, pos.x, pos.y, green )
 
         end
 

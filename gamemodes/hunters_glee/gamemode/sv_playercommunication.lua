@@ -2,9 +2,17 @@
 
 local distToBlockProxy = 1500^2
 local doProxChatCached = nil
+local proxChatNetworked = nil
 
+-- networked for the voice feed, so your row can say who hears you
 hook.Add( "Think", "glee_cachedoproxchat", function()
     doProxChatCached = GAMEMODE.doProxChat
+
+    local proxChat = doProxChatCached == true
+    if proxChat == proxChatNetworked then return end
+
+    proxChatNetworked = proxChat
+    SetGlobalBool( "glee_proxchat", proxChat )
 
 end )
 

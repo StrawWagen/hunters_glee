@@ -11,11 +11,11 @@ function glee_Actions.SendPick( reachName, ent, key )
 
 end
 
--- a wheel of what ent offers through the reach named reachName, held open while bind's key is
+-- a wheel of what ent offers through the reach named reachName, held open while inKey is, an IN_ enum
 -- see glee_FlickPickWheel in vgui/glee_wheel.lua
 -- greys out what CanPick refuses, closes once ent's out of reach
 -- nothing when it offers nothing
-function glee_Actions.OpenWheel( reachName, ent, bind )
+function glee_Actions.OpenWheel( reachName, ent, inKey )
     local reach = glee_Actions.GetReach( reachName )
     local actions = glee_Actions.Offered( reach, ent )
     if not actions then return end
@@ -43,6 +43,6 @@ function glee_Actions.OpenWheel( reachName, ent, bind )
 
     end
 
-    terminator_Extras.glee_FlickPickWheel( wheel, bind )
+    terminator_Extras.glee_FlickPickWheel( wheel, inKey )
 
 end

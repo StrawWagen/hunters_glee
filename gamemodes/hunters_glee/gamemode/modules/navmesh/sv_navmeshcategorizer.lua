@@ -24,6 +24,7 @@ flagsEnums.LOCALE_DREG = 128 -- lowest 10% of the map, can be underwater
 flagsEnums.LOCALE_DAMP = 256 -- right next to water
 flagsEnums.LOCALE_DEEP_UNDERSKY = 512 -- not under sky, but inside the square of a patch of sky, a shaded balcony, a floor of a tower
 flagsEnums.LOCALE_DEEP_UNDERNOSKY = 1024 -- not under sky, nor inside any patch of sky's square
+flagsEnums.GARAGE_NEAR = 2048 -- big covered areas behind big doors that open to the sky, set by sv_garagefinder
 
 concommand.Add( "glee_test_highlightallareaswithflag", function( ply, cmd, args )
     if not ply:IsAdmin() then return end
@@ -124,6 +125,28 @@ function GAMEMODE:GetAreasWithEFlags( flagMask )
 
 end
 
+-- matches ANY flag in the mask
+function GAMEMODE:GetAreasWithAnyEFlags( flagMask )
+    local result = {}
+    local added = {} -- an area with two of the flags is in both lists
+
+    local singleFlag = 1
+    while singleFlag <= flagMask do
+        if bit_band( flagMask, singleFlag ) ~= 0 then
+            for _, area in ipairs( self.areasByExtraFlags[singleFlag] or {} ) do
+                if added[area] then continue end
+                added[area] = true
+                result[#result + 1] = area
+
+            end
+        end
+        singleFlag = singleFlag * 2
+
+    end
+    return result
+
+end
+
 -- filter this indexed table of areas, returning all areas that have ALL flags in the mask
 function GAMEMODE:FilterForAreasWithEFlags( flagMask, areas )
     -- an empty mask means nothing was asked for, same as GetAreasWithEFlags.
@@ -167,6 +190,12 @@ end
 function GAMEMODE:MapHasEFlags( flagMask )
     if flagMask == 0 then return false end
     return bit_band( self.mapsExtraFlags, flagMask ) == flagMask
+
+end
+
+-- matches ANY flag in the mask, somewhere on the map
+function GAMEMODE:MapHasAnyEFlags( flagMask )
+    return bit_band( self.mapsExtraFlags, flagMask ) ~= 0
 
 end
 

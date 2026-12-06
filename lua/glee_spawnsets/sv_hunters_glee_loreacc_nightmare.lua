@@ -56,7 +56,6 @@ local set = {
             class = "terminator_nextbot_loreaccurate",
             spawnType = "hunter",
             difficultyCost = 5,
-            countClass = "terminator_nextbot_loreaccurate*",
             postSpawnedFuncs = { postSpawnedOvercharge },
         },
         {

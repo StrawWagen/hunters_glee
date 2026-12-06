@@ -22,7 +22,7 @@ RTM.ChatCommands = {
 
 local config = {
     RTMPercentPlayersRequired = 0.45,
-    PlyRTMCooldownSeconds = 20,
+    PlyRTMCooldownSeconds = 5,
 
 }
 
