@@ -37,6 +37,14 @@ local buckets = footholds.buckets
 local chunks = footholds.chunks
 local queue = footholds.queue
 
+-- the chunk being built was lost with the old file's locals, and Request never queues a "queued" one again
+-- so whatever was waiting is forgotten, the striders ask for it again next think
+for key, built in pairs( chunks ) do
+    if built ~= true then chunks[key] = nil end
+
+end
+table.Empty( queue )
+
 local math_floor = math.floor
 
 -- maps are ±16384, so these offsets keep every index positive

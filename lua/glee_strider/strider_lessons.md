@@ -52,7 +52,7 @@ A little from what's holding it up, mostly from what it wants to aim at.
 
 How high it stands isn't fixed, it's a preference it lands on from what it needs right now.
 Where it can be held shrinks toward a structure as the support gets weaker.
-A floor holds it tall, a wall makes it hug, a ceiling makes it cling.
+Out from a wall or under a ceiling, the further it stands, the harder its feet work, so it hugs and clings.
 Within what holds, its needs pick the height.
 
 How wide it stands is the same kind of choice.
@@ -99,13 +99,18 @@ A story built from a screenshot is still a guess. The goal line was read as poin
   A pole fills one bin, so it fails at every turn, for free.
   Each bin only traces its two best footholds, so how it ranks them decides what it finds. Ranked on weight, distance only breaking ties, uneven grass a degree flatter won every bin. Those were the flattest patches anywhere in reach, far off past a rise, both traces clipped the ground, and open grass read weak while the feet stood on it fine.
   The feet ranked by price, distance with weaker surfaces costing more. Now the bins rank by the same price, support.FootholdPrice, so the support scores where the feet would really land.
+  Priced from the body, the nearest footholds won every bin, and it scored bunched stances the feet never took. Each bin prices from where a foot would rest, on the surface, out by the stance at that height.
   Its reach is measured from the body's centre, the legs' from the hips ~30 below. Over a floor, nothing past ~475 up can score, it's a ring of floor too thin to fill the bins, while the legs say 490. It reads "weak", not "too high".
   Measuring from hip level only moves that edge ~30 up. Each leg's own hip and reach, per turn, is the way, once something needs support exact.
-- **Overhangs are possible, they just hold less.** Each foothold is weighted by its surface, one curve from floor to ceiling.
-  Floor 1, ceiling 0.25. The wall's weight is still a knob.
-  A sector's value is its best foothold, not a sum, so a densely sampled ceiling can't add up to a floor.
+- **Support is statics.** Each leg is a strut, pushing the body along the line from its foot. A foot only pushes, and only within a grip angle of its surface's normal. An impaled one pushes or pulls.
+  It holds where the three can push straight against gravity. The score is how far from tipping or slipping, and how hard its hardest working leg pushes.
+  Weights by which way a surface faced said a wall held at 0.75, with a body hanging off it, pressing on nothing. It stood in poses that should fall, its feet bunched, its weight off the edge.
+  So a floor holds while it's over its feet, wider is surer. A bare wall or a ceiling only holds with impaled feet pulling. A ledge below, or a chimney, holds without.
+  Out from a wall, the hardest working leg works harder the further it stands, so it hugs without being told.
+  Surface weights still vote for up, and price a foot. Not for whether it holds.
+  A wall only anchored feet hold, and only planted feet could be anchored, so no foot ever got up a wall to anchor. Every spot up it read would fall, it never committed. A spot also scores as if every foot there were driven in, and the picker takes one for a cost, the stop to anchor. Charged on every wall spot, with walls also reading weak, it was ~350 a spot against ~200 of progress a pick, and it still never left the floor. It's charged getting onto anchored ground, and a leg takes its whole weight before a stance weakens.
 - **Its own feet are part of its support.** The world's footholds are cached per spot, shared by every strider, its planted feet are added on top each time it picks.
-  An impaled foot is driven in along the leg, floor, wall or ceiling. It's anchored, so it holds 1.5 whichever way its surface faces.
+  An impaled foot is driven in along the leg, floor, wall or ceiling. It's anchored, so it can pull, whichever way its surface faces.
   The brain decides it, with the same question it asks of every spot. It picks as if any planted foot could be impaled, then impales only the fewest the spot it took needs, and waits for them to go in.
   A foot is anchored exactly as long as the plan needs it, it only steps if it's overstretched or folded. Then it's a normal foot again, it just pulls out first.
   Only making a wanted foot reluctant let it step anyway, toward its home, while the brain waited for it to go in. It pulled out, impaled again, forever.
@@ -113,8 +118,9 @@ A story built from a screenshot is still a guess. The goal line was read as poin
   Feet deciding for themselves, by surface, by brace, by being near home, impaled feet that were about to go stale, and missed the floor at the base of a wall.
   A multiplier on the facing weight left a ceiling nearly worthless.
   So the climb plans itself, impaling here is what makes the next spot up hold. The steps closing in are the taps before it. Brush only.
-- **How high support holds it is a lever.** Past MinHeight, score × grip over how hard gravity levers it off.
-  A flat floor has no lever, so only the legs limit it.
+- **Score spots ahead, not when picking.** A pick weighs about a hundred spots, and every one not cached yet was scored that think. It hitched every pick.
+  The next pick is from the spot it just took, so on the way there it scores what that pick will weigh, a couple of ms a think. The fan's seed is picked a pick early for it.
+  Spot scoring reuses its own gathered footholds for height. A second, wider gather was most of a spot's cost.
 - **Leg geometry lives in one place,** `sh_striderlegs.lua`. Support, the gait and the bones all derive from it.
 - **A home is measured from its own hip.** Both where they'll be with the body at the plan, in the support's frame.
   The hips ride the upright body, the homes sit on the support, keep them in one calculation.
@@ -207,6 +213,7 @@ A story built from a screenshot is still a guess. The goal line was read as poin
 - **Back faces.** Displacements are one sided, hit from under they read as a ceiling lying on the floor.
 - **A foothold behind a wall.** One within reach can be on the far side of it. Trace before letting it count.
 - **Support that ignores height.** Reach depends on how crouched it is. Standing tall, the legs barely spread at all.
+- **Surface weights and a lever.** Each foothold held by which way it faced, and how high it held was score × grip over how hard gravity levered it off. It never asked where its weight was against its feet. Statics does.
 
 ### Legs
 

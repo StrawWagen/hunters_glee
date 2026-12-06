@@ -30,11 +30,29 @@ if CLIENT then
 
     end
 
+    local cubeSides = {
+        Vector( 1, 0, 0 ),
+        Vector( -1, 0, 0 ),
+        Vector( 0, 1, 0 ),
+        Vector( 0, -1, 0 ),
+        Vector( 0, 0, 1 ),
+        Vector( 0, 0, -1 ),
+    }
+
     -- lit from the body, the model's own lighting point hangs below its origin, where the legs reach
     -- crouched low, that point went under the floor, and it drew in shadow
-    function ENT:Draw()
-        render.SetLightingOrigin( self:GetPos() )
-        self:DrawModel()
+    -- render.SetLightingOrigin didn't move it, so the lighting is sampled here by hand, like glee_shield's
+    function ENT:Draw( flags )
+        local center = self:GetPos()
+        render.SuppressEngineLighting( true )
+        for index, side in ipairs( cubeSides ) do
+            local light = render.ComputeLighting( center, side ) + render.ComputeDynamicLighting( center, side )
+            render.SetModelLighting( index - 1, light.x, light.y, light.z )
+
+        end
+
+        self:DrawModel( flags )
+        render.SuppressEngineLighting( false )
 
     end
 

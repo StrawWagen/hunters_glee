@@ -44,9 +44,12 @@ local heightCost = 1 -- per unit over the height it wants there
 -- the same both ways, 200 units of progress paid for 200 too tall, and at speed it ran with its head in the air
 local lowCost = 0.15
 -- at score 0, nothing at a full score, nor past it
--- impaled feet hold past 1, rewarding that paid it to stay by them, and they never had a reason to step
+-- a surer hold past 1 rewarding it paid it to stay by impaled feet, and they never had a reason to step
 local weakSupportCost = 400
 local revisitCost = 250 -- per time it's already been there, so it wanders out of shallow dead ends
+-- a spot only feet driven in there would hold, it has to stop and anchor, but a bare wall is only ever climbed this way
+-- only getting onto one, not every spot of the climb, a cost on each it was never worth leaving the floor for
+local anchorCost = 100
 
 -- clearance for the body moving between spots, under the support check's, so it fits through what that passed
 local moveHull = Vector( 40, 40, 30 )
@@ -85,6 +88,14 @@ local function scattered( name, seed )
 
 end
 
+-- what the next pick's fan is scattered from, picked a pick early, so its spots can be scored on the way, see Scoring ahead
+local function fanSeed()
+    local seed = strider.ScatterSeed:GetInt()
+    if seed ~= 0 then return seed end
+    return math.random( 1, 1000000 )
+
+end
+
 -- the spots it weighs with a goal, offsets from here, where it stands, snap them, see support.SnapToLattice
 -- the glee helicopter's lessons, not its code
 -- close, every lattice spot around it, the grid serves small moves in 3D perfectly
@@ -94,8 +105,9 @@ end
 --   across, not through every height, scattered in 3D most of it landed up in the air or under the floor, and it crawled on the near grid
 --   the height of each is the picker's, see pickNextNode, which takes every place to the height it wants there, so it follows slopes too
 -- and always the spot straight toward the goal, in 3D, the fan alone would never line up with it, and the spot it's already headed for, so it doesn't change its mind every pick
+-- seed scatters the fan, see fanSeed
 -- returns the offsets, and how far the fan's bias has faded in, 0 to 1
-local function goalOffsets( state, here )
+local function goalOffsets( state, here, seed )
     local offsets = {}
     for k, offset in ipairs( hopOffsets ) do offsets[k] = offset end
 
@@ -121,8 +133,6 @@ local function goalOffsets( state, here )
     if aim:LengthSqr() > 0.0001 then aim:Normalize() end
     local bias = math.Clamp( ( speed - strider.Speed ) / ( strider.TopSpeed - strider.Speed ), 0, 1 )
 
-    local seed = strider.ScatterSeed:GetInt()
-    if seed == 0 then seed = math.floor( CurTime() * 1000 ) end
     for i = 1, fanCount do
         local s = seed + i
         local way = Vector( scattered( "glee_strider_x", s ) * 2 - 1, scattered( "glee_strider_y", s ) * 2 - 1, scattered( "glee_strider_z", s ) * 2 - 1 )
@@ -146,10 +156,11 @@ end
 -- flat out, it runs this low, a sprinter's crouch, the same as its gait it comes in with momentum
 local runningHeight = legs.MinHeight + 140
 
--- the height it wants at a spot, within what the support there can hold
--- looming, as tall as it's held, but only so tall its legs still have room to bend, and lower the more it means to go
-local function wantedHeight( node, momentum )
-    return math.min( node.maxHeight, Lerp( momentum, legs.ComfortHeight, runningHeight ) )
+-- the height it wants, anywhere
+-- looming, as tall as its legs still have room to bend, and lower the more it means to go
+-- what the support there can hold is in its score, standing out from a wall works its feet harder, see support's Statics
+local function wantedHeight( momentum )
+    return Lerp( momentum, legs.ComfortHeight, runningHeight )
 
 end
 
@@ -209,16 +220,17 @@ local moveTrData = {
     output = trResult,
 }
 
-local function spotCost( state, node )
-    local cost = 0
+-- anchoring, it's held there only once its feet there are driven in, see node.anchored
+local function spotCost( state, node, anchoring )
+    local cost = ( anchoring and not state.onAnchorGround ) and anchorCost or 0
     if state.goal then
         cost = cost + node.pos:Distance( state.goal )
         cost = cost + ( state.visits[support.NodeKey( node.pos )] or 0 ) * revisitCost
 
     end
-    local over = node.height - wantedHeight( node, state.momentum )
+    local over = node.height - wantedHeight( state.momentum )
     cost = cost + ( over > 0 and over * heightCost or -over * lowCost )
-    cost = cost + math.max( 1 - node.score, 0 ) * weakSupportCost
+    cost = cost + math.max( 1 - ( anchoring and node.anchored or node.score ), 0 ) * weakSupportCost
     return cost
 
 end
@@ -276,6 +288,21 @@ local function feetToImpale( node, feet )
 
 end
 
+-- a spot is a place, at the height it wants there, as groundSpot is for where it stands
+-- too tall, it's taken down, further on was always worth standing taller for, and it ran with its head in the air
+-- too low to stand at all, it's taken up, the fan lies flat, so going uphill its places are in the slope
+-- low but standable stays, crouching is its choice, see lowCost
+-- returns the lattice point to weigh instead of spot, nil to weigh spot, raw is its node
+local function placedSpot( raw, spot, momentum )
+    if not raw.up or raw.height == math.huge then return end
+
+    local over = raw.height - wantedHeight( momentum )
+    if over > footholds.Cell * 0.5 or raw.height < legs.MinHeight then
+        return support.SnapToLattice( spot - raw.up * over )
+
+    end
+end
+
 local allImpaled = setmetatable( {}, { __index = function() return true end } )
 
 -- the cheapest supported spot around it that it can get to, nil when there's none, or they're still building
@@ -288,10 +315,10 @@ local function pickNextNode( ent, state, candidates )
     local feet = legs.Holds( ent, CurTime() )
     -- any planted foot could be impaled by the time it moves, so a spot one anchor makes reachable is one it can pick
     local couldHold = feetImpaling( feet, allImpaled )
-    local best, bestCost
+    local best, bestCost, bestAnchoring
 
     local offsets = settleOffsets
-    if state.goal then offsets, state.fanBias = goalOffsets( state, here ) end
+    if state.goal then offsets, state.fanBias = goalOffsets( state, here, state.fanSeed or fanSeed() ) end
 
     -- scattered spots can snap onto the same one
     local weighed = {}
@@ -305,34 +332,34 @@ local function pickNextNode( ent, state, candidates )
         local raw = support.GetNode( spot )
         if not raw then continue end
 
-        -- a spot is a place, at the height it wants there, as groundSpot is for where it stands
-        -- too tall, it's taken down, further on was always worth standing taller for, and it ran with its head in the air
-        -- too low to stand at all, it's taken up, the fan lies flat, so going uphill its places are in the slope
-        -- low but standable stays, crouching is its choice, see lowCost
-        if raw.up and raw.height < math.huge then
-            local over = raw.height - wantedHeight( raw, state.momentum )
-            if over > footholds.Cell * 0.5 or raw.height < legs.MinHeight then
-                local moved = support.SnapToLattice( spot - raw.up * over )
-                local movedKey = support.NodeKey( moved )
-                local movedNode = not weighed[movedKey] and support.GetNode( moved )
-                if movedNode then
-                    weighed[movedKey] = true
-                    raw = movedNode
+        local moved = placedSpot( raw, spot, state.momentum )
+        if moved then
+            local movedKey = support.NodeKey( moved )
+            local movedNode = not weighed[movedKey] and support.GetNode( moved )
+            if movedNode then
+                weighed[movedKey] = true
+                raw = movedNode
 
-                end
             end
         end
         state.weighedCount = state.weighedCount + 1
         local node = support.Assess( raw, couldHold )
 
+        -- nothing it stands on now holds it there, but its feet would, once they've got there and driven in
         local standable, why = support.IsStandable( node )
+        local anchoring = false
+        if not standable then
+            anchoring = true
+            standable, why = support.IsStandable( node, true )
+
+        end
         if not standable then
             noteCandidate( candidates, node.pos, rejectedColor, why )
             continue
 
         end
 
-        local cost = spotCost( state, node )
+        local cost = spotCost( state, node, anchoring )
         if bestCost and cost >= bestCost then
             noteCandidate( candidates, node.pos, candidateColor, string.format( "%d", cost ) )
             continue
@@ -349,16 +376,62 @@ local function pickNextNode( ent, state, candidates )
         end
 
         if best then noteCandidate( candidates, best.pos, candidateColor, string.format( "%d", bestCost ) ) end
-        best, bestCost = raw, cost
+        best, bestCost, bestAnchoring = raw, cost, anchoring
 
     end
 
     if not best then return end
 
+    -- anchored there, the feet that land there are driven in at the next pick, from there the planted ones hold the next spot up
+    if bestAnchoring then
+        noteCandidate( candidates, best.pos, pickedColor, string.format( "took %d, anchoring there", bestCost ) )
+        return support.Assess( best, feet ), {}
+
+    end
+
     -- all of them impaled is what it was picked on, so there's always an answer
     local held, impaled = feetToImpale( best, feet )
     noteCandidate( candidates, best.pos, pickedColor, string.format( "took %d, impaling %d", bestCost, table.Count( impaled ) ) )
     return held, impaled
+
+end
+
+--[[------------------------------------
+    Scoring ahead
+    a spot's support is worked out the first time anything asks about it, and a pick asks about a hundred at once, that hitched
+    the next pick is from the spot it's headed for, so on the way there it scores what that pick will ask about, a little each think
+    it can't know exactly, it arrives a little off, faster or slower, but most spots still land on the same lattice points
+--------------------------------------]]
+
+-- seconds of scoring a think, per strider
+local warmBudget = 0.002
+
+-- after a pick, what the next one will weigh, from node, the spot it just took
+local function queueWarming( state, node )
+    local here = groundSpot( node.pos, node.up, node.height )
+    state.warmFrom = here
+    state.warming = state.goal and goalOffsets( state, here, state.fanSeed ) or settleOffsets
+    state.warmed = 0
+
+end
+
+-- scores the next few of the queued spots, and where each is taken to its height, see placedSpot
+local function warmUp( state )
+    local offsets = state.warming
+    if not offsets then return end
+
+    local giveUpAt = SysTime() + warmBudget
+    local i = state.warmed
+    while i < #offsets and SysTime() < giveUpAt do
+        i = i + 1
+        local spot = support.SnapToLattice( state.warmFrom + offsets[i] )
+        local raw = support.GetNode( spot )
+        local moved = raw and placedSpot( raw, spot, state.momentum )
+        if moved then support.GetNode( moved ) end
+
+    end
+    state.warmed = i
+    if i >= #offsets then state.warming = nil end
 
 end
 
@@ -387,7 +460,7 @@ local runwayInterval = 0.25
 -- 0 to 1, how firm the footing at node is, how strongly it's held there, from barely holding to as well as a floor
 -- not which way up faces, an 18 degree slope cut its runway, and a wall never let it build at all
 local function firmness( node )
-    if not node or not node.up or not node.maxHeight then return 0 end
+    if not node or not node.up then return 0 end
     return math.Clamp( ( node.score - support.MinScore ) / ( 1 - support.MinScore ), 0, 1 )
 
 end
@@ -502,6 +575,7 @@ function strider.SetGoal( ent, pos, up )
     state.goal = pos
     state.goalUp = pos and up or nil
     state.node = nil
+    state.warming = nil -- aimed at the old goal
     table.Empty( state.visits )
 
 end
@@ -633,7 +707,7 @@ local function drawBrain( ent, state, standing, height, duration )
 
     -- one stack of lines above the body, each its own line, so they never overlap however it's turned
     local textPos = myPos + Vector( 0, 0, 90 )
-    local standingText = standing and string.format( "max %d, score %.2f", standing.maxHeight or 0, standing.score ) or "no support built yet"
+    local standingText = standing and string.format( "score %.2f", standing.score ) or "no support built yet"
     debugoverlay.EntityTextAtPosition( textPos, 0, string.format( "height %d, standing %s", height, standingText ), duration )
 
     local velocity = state.velocity
@@ -654,7 +728,7 @@ local function drawBrain( ent, state, standing, height, duration )
     if node then
         debugoverlay.Line( myPos, node.pos, duration, cyan, true )
         debugoverlay.Line( node.pos, node.pos - node.up * node.height, duration, grey, true )
-        debugoverlay.Text( node.pos + Vector( 0, 0, 40 ), string.format( "next, height %d of max %d, wants %d, score %.2f", node.height, node.maxHeight, wantedHeight( node, state.momentum ), node.score ), duration, false )
+        debugoverlay.Text( node.pos + Vector( 0, 0, 40 ), string.format( "next, height %d, wants %d, score %.2f", node.height, wantedHeight( state.momentum ), node.score ), duration, false )
 
     end
 
@@ -747,6 +821,14 @@ function strider.Think( ent )
             state.visits[key] = ( state.visits[key] or 0 ) + 1
 
         end
+
+        state.fanSeed = fanSeed()
+        if node then queueWarming( state, node ) end
+
+    else
+        -- not on a think that already picked, that's the hitch it's spreading out
+        warmUp( state )
+
     end
 
     -- a spot only impaled feet hold it at, it waits until they're in
@@ -770,6 +852,8 @@ function strider.Think( ent )
     local standingNode = support.GetNode( state.groundSpot )
     local feetNow = legs.Holds( ent, now )
     local standing = standingNode and support.Assess( standingNode, feetNow )
+    -- where the world alone wouldn't hold it, only anchored feet, it's already on the wall, see anchorCost
+    state.onAnchorGround = standingNode ~= nil and not support.IsStandable( standingNode ) and support.IsStandable( standingNode, true )
     local supportUp = standing and standing.up or worldUp
     state.supportUp = supportUp
     local height = math.min( measured or legs.MaxHeight, legs.MaxHeight )

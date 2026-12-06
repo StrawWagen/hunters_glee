@@ -62,13 +62,11 @@ end
 -- the best foothold for this leg, near home, with nothing between it and the hip
 -- it has to be in reach from the hip as it is now, and from where the hip's about to be
 -- returns the spot, its surface normal, and its cost
--- every foothold in reach is priced, only the cheapest few become Vectors
--- candidates are kept as numbers, the foothold's start in gathered, and its cost
-local candidateAt = {}
-local candidateCost = {}
-local byCost = {}
+-- every foothold in reach is priced, only the cheapest maxTries are kept, cheapest first, and only those become Vectors
+-- kept as numbers, the foothold's start in gathered, and its cost
+local cheapestAt = {}
+local cheapestCost = {}
 local spotScratch = Vector( 0, 0, 0 )
-local function cheaper( a, b ) return candidateCost[a] < candidateCost[b] end
 
 local function findFoothold( ent, def, home, hipNow, hipThen )
     local reach = def.reach * legs.Overstretched
@@ -77,7 +75,7 @@ local function findFoothold( ent, def, home, hipNow, hipThen )
     if count == 0 then return end
 
     local hx, hy, hz = hipNow.x, hipNow.y, hipNow.z
-    local found = 0
+    local kept = 0
     for i = 0, count - 1 do
         local k = i * 6
         local x, y, z = gathered[k + 1], gathered[k + 2], gathered[k + 3]
@@ -85,21 +83,27 @@ local function findFoothold( ent, def, home, hipNow, hipThen )
         if dx * dx + dy * dy + dz * dz > reachSqr then continue end
 
         spotScratch:SetUnpacked( x, y, z )
-        found = found + 1
-        candidateAt[found] = k
-        candidateCost[found] = footholdCost( def, spotScratch, gathered[k + 6], home, hipThen )
-        byCost[found] = found
+        local cost = footholdCost( def, spotScratch, gathered[k + 6], home, hipThen )
+        if kept == maxTries and cost >= cheapestCost[kept] then continue end
+
+        -- full up, it takes the dearest's slot, then slides up past every dearer one
+        local slot = math.min( kept + 1, maxTries )
+        kept = slot
+        while slot > 1 and cheapestCost[slot - 1] > cost do
+            cheapestAt[slot], cheapestCost[slot] = cheapestAt[slot - 1], cheapestCost[slot - 1]
+            slot = slot - 1
+
+        end
+        cheapestAt[slot], cheapestCost[slot] = k, cost
 
     end
-    for i = found + 1, #byCost do byCost[i] = nil end
-    table.sort( byCost, cheaper )
 
-    for i = 1, math.min( found, maxTries ) do
-        local k = candidateAt[byCost[i]]
+    for i = 1, kept do
+        local k = cheapestAt[i]
         local candidate = {
             spot = Vector( gathered[k + 1], gathered[k + 2], gathered[k + 3] ),
             normal = Vector( gathered[k + 4], gathered[k + 5], gathered[k + 6] ),
-            cost = candidateCost[byCost[i]],
+            cost = cheapestCost[i],
         }
         trData.start = hipNow
         trData.endpos = candidate.spot + candidate.normal * 4
