@@ -7,6 +7,7 @@ local PLY_STATUS_ALIVE = 1
 local PLY_STATUS_DEAD = 2
 local PLY_STATUS_GRIGORI = 3
 local PLY_STATUS_ESCAPED = 4
+local PLY_STATUS_ASTRAL = 5
 
 local white = Color( 255, 255, 255 )
 
@@ -65,6 +66,11 @@ local PLY_COLORS = {
         BG_UNHOVERED = Color( 0, 55, 75, 150 ),
         BG_HOVERED = Color( 50, 87, 100 ),
         NAME = Color( 200, 255, 255 ),
+    },
+    [PLY_STATUS_ASTRAL] = {
+        BG_UNHOVERED = Color( 55, 0, 75, 150 ),
+        BG_HOVERED = Color( 87, 50, 100 ),
+        NAME = Color( 235, 200, 255 ),
     },
 }
 
@@ -504,7 +510,11 @@ local PLAYER_LINE = {
         if not ply:Alive() and ply:HasEscaped() then
             status = PLY_STATUS_ESCAPED
         elseif not GAMEMODE:IsObscured() and not ply:Alive() then
-            status = PLY_STATUS_DEAD
+            if ply:HasStatusEffect( "astrallyprojected" ) then
+                status = PLY_STATUS_ASTRAL
+            else
+                status = PLY_STATUS_DEAD
+            end
         end
 
         -- Dynamic background and name color
