@@ -34,7 +34,9 @@ local FALL_SPEED = 3 -- slower, raw voice volume jumps around every frame
 local QUIETEST_LOUDEST = 0.05 -- the loudest heard never drifts below this, or a whisper would go crazy
 local LOUDEST_FORGET = 0.1 -- of the loudest heard, forgotten each minute, so one screamer doesn't make everyone after look quiet forever
 
-local SENT_TIME = 2 -- seconds your row stays solid after a chat message, before it fades
+local CONFIRM_TIME = 10 -- seconds your own talking is taken on your client's word, see serverAgrees
+
+local SENT_TIME = 2-- seconds your row stays solid after a chat message, before it fades
 local SENT_JOLT = 0.6 -- loudness a message gives your row, under glee_voicebox's crazy
 
 local UNKNOWN_NAME = "Someone" -- not loaded in yet, gmod hasn't sent us who they are
@@ -130,6 +132,7 @@ local function newRow( index )
         lastHeard = -math.huge,
         sentAt = -math.huge, -- your last chat message, only ever set on your row
         loudness = 0,
+        talkingSince = nil, -- your row's, see serverAgrees
         text = nil, -- what the box was last given, so it isn't rewrapped every frame
         situation = nil, -- your row's key in MESSAGES
         kind = nil, -- and in ICONS, "talking" or "chat"
@@ -175,10 +178,30 @@ end )
 -- How loud they are
 -- ---------------------------------------------------------------------------
 
+-- Your client can get stuck thinking you're talking, when no voice is going out at all.
+-- It predates the voice feed, gmod's own voice panels stuck the same way.
+-- So past CONFIRM_TIME of talking, the server has to have heard you lately too, see sh_voicestats.lua
+local function serverAgrees( row, ply, talking )
+    if not talking then
+        row.talkingSince = nil
+        return false
+
+    end
+
+    local now = CurTime()
+    row.talkingSince = row.talkingSince or now
+    if now - row.talkingSince <= CONFIRM_TIME then return true end
+
+    return now - ply:GetLastSpokeTime() <= CONFIRM_TIME
+
+end
+
 -- talking, and how loud, 0 to 1. The engine's volume, by entity when it can, by index when it's NULL
 local function hearing( row, ply )
     if IsValid( ply ) then
         if ply:IsMuted() then return false, 0 end
+
+        if ply == LocalPlayer() and not serverAgrees( row, ply, ply:IsSpeaking() ) then return false, 0 end
 
         return ply:IsSpeaking(), ply:VoiceVolume()
 
