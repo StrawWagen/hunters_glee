@@ -167,8 +167,8 @@ end
 
 -- The brightness readout -----------------------------------------------------
 -- the light the player stands in, read from the map's lighting rather than the picture, so the lamp, the gain
--- and the tint never reach the number. down the right edge, a bar and the reading as a percentage, drawn over
--- the vignette so it stays legible there. goggles opt in with SWEP.GleeBrightnessMeter
+-- and the tint never reach it. down the right edge, a bar under a caption, drawn over the vignette so it stays
+-- legible there. goggles opt in with SWEP.GleeBrightnessMeter
 
 local meterStyle = terminator_Extras.glee_Style( "hl2" )
 local meterColor = Color( 0, 0, 0 ) -- scratch, the role's colour is copied in each draw
@@ -176,7 +176,6 @@ local meterColor = Color( 0, 0, 0 ) -- scratch, the role's colour is copied in e
 local meterBarWidth = 10 -- 1080p pixels, times the style's scale
 local meterBarHeight = 280
 local meterEdge = 100 -- the bar's right edge, off the screen's
-local meterGap = 12 -- between the bar and the number
 local meterBorderAlpha = 0.55
 local meterFillAlpha = 0.85
 local meterTrackAlpha = 0.14
@@ -198,8 +197,7 @@ local function drawBrightnessMeter( wep, offsetY )
     local color = meterStyle:Color( "text" )
     local capColor = meterStyle:Color( "chosen" )
     -- Measure wants the role and resolves it itself; draw.SimpleText wants the resolved name
-    local fontRole, captionRole = "medium", "tiny"
-    local font = meterStyle:Font( fontRole )
+    local captionRole = "tiny"
     local captionFont = meterStyle:Font( captionRole )
 
     local barW = math.Round( meterBarWidth * scale )
@@ -243,25 +241,13 @@ local function drawBrightnessMeter( wep, offsetY )
         end
 
         -- the caption is part of the lit column, so it takes the bar's own colour rather than the disabled
-        -- one, with the same shadow as the percentage under it to stay legible over a bright picture
+        -- one, shadowed so it stays legible over a picture bright enough to swallow it
         local caption = "LIGHT"
         local captionW, captionH = meterStyle:Measure( caption, captionRole )
         local captionX = math.Round( x + barW * 0.5 - captionW * 0.5 )
         local captionY = math.Round( top - 4 * scale - captionH )
         draw.SimpleText( caption, captionFont, captionX + 1, captionY + 1, meterShadow )
         draw.SimpleText( caption, captionFont, captionX, captionY, color )
-
-        -- any light at all reads at least 1%: a dim corner is dim, not pitch black
-        local percent = math.Round( share * 100 )
-        if share > 0 then percent = math.max( 1, percent ) end
-
-        local label = percent .. "%"
-        local labelW = meterStyle:Measure( label, fontRole )
-        local labelX = math.Round( x + barW * 0.5 - labelW * 0.5 )
-        local labelY = math.Round( top + barH + meterGap * scale )
-        -- the shadow keeps it legible over a blown-out picture
-        draw.SimpleText( label, font, labelX + 1, labelY + 1, meterShadow )
-        draw.SimpleText( label, font, labelX, labelY, color )
     cam.End2D()
 
 end

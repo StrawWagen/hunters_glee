@@ -38,7 +38,7 @@ function SWEP.CellOf( pos )
 end
 
 SWEP.GleeNVG = {
-    lamp = 0.6,
+    lamp = 0.15, -- a quarter of the 0.6 it was tuned at: the eyes' own light, weakened 75%
     lampColor = Color( 70, 70, 100 ),
     lampFarZ = 2500, -- a short throw, it only lights what's close
     gain = 1, -- no brightening, just the colour pass below
