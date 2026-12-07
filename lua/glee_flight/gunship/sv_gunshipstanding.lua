@@ -1,5 +1,6 @@
 -- what the gunship does to others, and what it takes from them
 local gunship = terminator_Extras.glee_Gunship
+local combine = terminator_Extras.BrutalCombine
 
 -- its pulse gun, and its missiles, the missiles are env_explosions it owns
 local damageMul = 4
@@ -7,15 +8,12 @@ local damageMul = 4
 local damageCfg = gunship.DamageCfg
 
 -- call once, after Setup makes its state
+-- how it takes damage, and its spite, are the combine heavies', see lua/brutalcombine/core/
 function gunship.SetupStanding( npc )
     local state = npc.glee_GunshipState
+    combine.SetupSpite( state )
     state.biggestHitTaken = 0
-    state.spite = 0
-    state.grudges = {} -- [player] = damage they've dealt it, or tried to
-    state.raging = false
-    state.nextRageReroll = 0
     state.hurtSinceBombRun = false -- it only dodges rockets once they've proven they can hurt it
-    state.nextHurtable = 0
     state.nextTauHalving = 0
 
     local maxHealth = gunship.BaseHealth + gunship.HealthPerPlayer * player.GetCount()
@@ -39,35 +37,10 @@ local function heliMissileDirectHit( dmg )
 
 end
 
--- before its first hit, the floor's where it starts
-local function healthFloor( npc, state )
-    local sinceFirstHit = state.firstHurtTime and CurTime() - state.firstHurtTime or 0
-    local fraction = damageCfg.startFloor * math.max( 1 - sinceFirstHit / damageCfg.minLife, 0 )
-    return npc:GetMaxHealth() * fraction
-
-end
-
-local function floorTapered( npc, state, damage )
-    local floor = healthFloor( npc, state )
-    if floor <= 0 then return damage end
-
-    -- the taper shrinks with the floor, so there's none left once minLife's up
-    local aboveFloor = npc:Health() - floor
-    local taperMul = math.Clamp( aboveFloor / ( floor * damageCfg.taperOfFloor ), 0, 1 )
-    return math.max( math.min( damage * taperMul, aboveFloor ), 0 )
-
-end
-
-local function damageToTake( npc, state, rawDamage )
-    if CurTime() < state.nextHurtable then return 0 end
-    return floorTapered( npc, state, math.min( rawDamage, damageCfg.maxPerHit ) )
-
-end
-
 -- could the biggest hit it can take right now kill it, past the cap, and the health floor
 function gunship.NextHitCouldKill( npc )
     local state = npc.glee_GunshipState
-    return floorTapered( npc, state, damageCfg.maxPerHit ) >= npc:Health()
+    return combine.FloorTapered( npc, state, damageCfg.maxPerHit, damageCfg ) >= npc:Health()
 
 end
 
@@ -81,7 +54,7 @@ hook.Add( "glee_taucannon_overchargehit", "glee_gunship_tauhalving", function( n
     if cur < state.nextTauHalving then return end
     state.nextTauHalving = cur + damageCfg.hitCooldown
 
-    local damage = floorTapered( npc, state, npc:Health() / 2 )
+    local damage = combine.FloorTapered( npc, state, npc:Health() / 2, damageCfg )
     if damage <= 0 then return end
 
     npc:SetHealth( math.ceil( npc:Health() - damage ) )
@@ -109,7 +82,7 @@ hook.Add( "EntityTakeDamage", "glee_gunship_damage", function( target, dmg )
         damage = health
 
     else
-        damage = damageToTake( target, state, rawDamage )
+        damage = combine.DamageToTake( target, state, rawDamage, damageCfg )
 
     end
 
@@ -141,7 +114,7 @@ hook.Add( "PostEntityTakeDamage", "glee_gunship_realdamage", function( target, d
 
     local attacker = dmg:GetAttacker()
     if attacker ~= target then
-        gunship.GainSpite( state, state.hitRawDamage, attacker )
+        combine.GainSpite( state, state.hitRawDamage, attacker )
 
     end
 
@@ -156,9 +129,7 @@ hook.Add( "PostEntityTakeDamage", "glee_gunship_realdamage", function( target, d
     target:SetHealth( math.ceil( before - damage ) )
     if damage <= 0 then return end
 
-    local cur = CurTime()
-    state.firstHurtTime = state.firstHurtTime or cur
-    state.nextHurtable = cur + damageCfg.hitCooldown
+    combine.NoteHurt( state, damageCfg )
     state.biggestHitTaken = math.max( state.biggestHitTaken, damage )
     state.hurtSinceBombRun = true
 

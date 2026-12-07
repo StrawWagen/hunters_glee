@@ -37,8 +37,9 @@ local function snowMaterial( mat )
     if not ground.originals[name] then
         ground.originals[name] = {
             mat = mat,
-            basetexture = mat:GetTexture( "$basetexture" ),
-            basetexture2 = mat:GetTexture( "$basetexture2" ),
+            -- names, not ITextures, once the snow replaces it the original can unload, and its ITexture restores as missing texture
+            basetexture = mat:GetString( "$basetexture" ),
+            basetexture2 = mat:GetString( "$basetexture2" ),
             color2 = mat:GetVector( "$color2" ),
         }
     end

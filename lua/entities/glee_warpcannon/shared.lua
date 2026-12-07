@@ -1,10 +1,25 @@
 AddCSLuaFile()
 
--- the gunship's belly cannon, a strider warp cannon shot, parented under its hull
--- glows small while the gunship lines it up, charges, tracking its target, then one instant beam and a huge dissolving blast
+-- a strider warp cannon shot, parented to whatever fires it, the gunship's belly, the strider's body
+-- glows small while its owner lines it up, charges, tracking its target, then one instant beam and a huge dissolving blast
 -- the charge and shot visuals are c_strider.cpp's C_StriderFX, keyframes and all
+--
+-- local cannon = ents.Create( "glee_warpcannon" )
+-- cannon:SetOwner( shooter )
+-- cannon:SetPos( gun.MuzzlePos( shooter ) )
+-- cannon:SetParent( shooter )
+-- cannon.target = target
+-- cannon.gun = gun
+-- cannon:Spawn()
+-- cannon:StartCharge( aimPos ) -- once it's lined up, see IsCharging and GetFired
+--
+-- the gun is the owner's, the cannon only ever asks it, see the gunship's BellyGun
+--   cfg, prefireTime, maxLead, turnRate, hitDamage, hitForce, blastMagnitudes
+--   MuzzlePos( owner ), where the shot leaves from
+--   ShotTrace( owner, aimPos, filter ), a trace of where a shot aimed at aimPos would land
+--   Recoil( owner, shotDir ), the shot shoving it back, nil for none
 ENT.Type = "anim"
-ENT.PrintName = "Gunship Belly Cannon"
+ENT.PrintName = "Warp Cannon"
 ENT.Spawnable = false
 ENT.RenderGroup = RENDERGROUP_TRANSLUCENT
 
@@ -13,7 +28,7 @@ ENT.RenderGroup = RENDERGROUP_TRANSLUCENT
 local striderBigShotTime = 1.25
 local striderEndAllTime = 4
 
--- timings come from the gunship's BellyCannonCfg, on the server
+-- timings come from its gun's cfg, on the server
 function ENT:SetupDataTables()
     self:NetworkVar( "Float", "ChargeStart" )
     self:NetworkVar( "Float", "FireTime" )
@@ -23,7 +38,7 @@ function ENT:SetupDataTables()
 
 end
 
--- before this, the gunship's still lining the shot up
+-- before this, its owner's still lining the shot up
 function ENT:IsCharging()
     return self:GetChargeStart() > 0
 
@@ -41,12 +56,6 @@ if SERVER then
     local shotPanicRadius = 1800
     local blastOffsetMin = 25
     local blastOffsetMax = 100
-
-    -- the gunship module can load after this file
-    local function cannonCfg()
-        return terminator_Extras.glee_Gunship.BellyCannonCfg
-
-    end
 
     function ENT:Initialize()
         -- never drawn, but entities without a model don't get drawn at all
@@ -82,60 +91,59 @@ if SERVER then
 
     -- where they'll be when it fires, going by the last time it saw them
     function ENT:PredictedPos()
-        local lead = math.min( self:GetFireTime() - self.seenTime, cannonCfg().maxLead )
+        local lead = math.min( self:GetFireTime() - self.seenTime, self.gun.cfg.maxLead )
         return self.seenPos + self.seenVel * lead
 
     end
 
-    -- lined up on aimPos, where the gunship last saw them, the shot's coming
+    -- lined up on aimPos, where its owner last saw them, the shot's coming
     function ENT:StartCharge( aimPos )
         local cur = CurTime()
         self:SetChargeStart( cur )
-        self:SetFireTime( cur + cannonCfg().prefireTime )
+        self:SetFireTime( cur + self.gun.cfg.prefireTime )
 
-        -- it starts there, and swings out ahead once the belly sees them run
-        local owner = self:GetOwner()
-        local bellyPos = terminator_Extras.glee_Gunship.BellyPos( owner )
+        -- it starts there, and swings out ahead once the muzzle sees them run
+        local muzzlePos = self.gun.MuzzlePos( self:GetOwner() )
         self.seenPos = aimPos
         self.seenVel = Vector( 0, 0, 0 )
         self.seenTime = cur
-        self.aimDir = ( aimPos - bellyPos ):GetNormalized()
+        self.aimDir = ( aimPos - muzzlePos ):GetNormalized()
         self.lastTrack = cur
         self:TrackTarget()
 
     end
 
     -- swings towards where they'll be, no faster than turnRate
-    -- the aim is where it'd land right now, so if they've left the belly's cone, the shot misses
+    -- the aim is where it'd land right now, so if they've left the gun's cone, the shot misses
     function ENT:TrackTarget()
         local owner = self:GetOwner()
-        local gunship = terminator_Extras.glee_Gunship
-        local bellyPos = gunship.BellyPos( owner )
+        local gun = self.gun
+        local muzzlePos = gun.MuzzlePos( owner )
 
         local target = self.target
-        if IsValid( target ) and terminator_Extras.PosCanSee( bellyPos, target:WorldSpaceCenter(), MASK_SOLID_BRUSHONLY ) then
+        if IsValid( target ) and terminator_Extras.PosCanSee( muzzlePos, target:WorldSpaceCenter(), MASK_SOLID_BRUSHONLY ) then
             self:RememberTarget( target )
 
         end
 
         local cur = CurTime()
-        local turn = cannonCfg().turnRate * ( cur - self.lastTrack )
+        local turn = gun.cfg.turnRate * ( cur - self.lastTrack )
         self.lastTrack = cur
 
-        local wantDir = ( self:PredictedPos() - bellyPos ):GetNormalized()
+        local wantDir = ( self:PredictedPos() - muzzlePos ):GetNormalized()
         self.aimDir = swingTowards( self.aimDir, wantDir, turn )
 
-        local landing = gunship.BellyShotTrace( owner, bellyPos + self.aimDir * 1000, { owner, self } ).HitPos
+        local landing = gun.ShotTrace( owner, muzzlePos + self.aimDir * 1000, { owner, self } ).HitPos
         self:SetAimPos( landing )
 
     end
 
     function ENT:Shoot()
-        local cfg = cannonCfg()
+        local gun = self.gun
+        local cfg = gun.cfg
         local owner = self:GetOwner()
-        local gunship = terminator_Extras.glee_Gunship
 
-        local result = gunship.BellyShotTrace( owner, self:GetAimPos(), { owner, self } )
+        local result = gun.ShotTrace( owner, self:GetAimPos(), { owner, self } )
         local impactPos = result.HitPos
         local dir = result.Normal
         self:SetImpactPos( impactPos )
@@ -192,7 +200,7 @@ if SERVER then
 
         end
 
-        gunship.BellyCannonRecoil( owner, dir )
+        if gun.Recoil then gun.Recoil( owner, dir ) end
 
     end
 
@@ -215,7 +223,7 @@ if SERVER then
                 return
 
             end
-            -- the gunship's brain starts the charge, or removes us
+            -- its owner starts the charge, or removes us
             if not self:IsCharging() then
                 self:NextThink( cur + 0.1 )
                 return true

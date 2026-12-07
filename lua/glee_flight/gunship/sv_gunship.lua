@@ -5,6 +5,7 @@ terminator_Extras = terminator_Extras or {}
 -- kept across autorefresh, the other gunship files add their functions to this
 local gunship = terminator_Extras.glee_Gunship or {}
 terminator_Extras.glee_Gunship = gunship
+local combine = terminator_Extras.BrutalCombine
 
 gunship.Debugging = CreateConVar( "huntersglee_debug_gunship", "0", { FCVAR_NONE }, "Enable debug info for the gunship?" )
 
@@ -153,18 +154,17 @@ gunship.BellyCannonCfg = {
 
 -- every hit banks spite, taken or shrugged off, bullets it's immune to count
 -- only firing back spends it, so a horde that keeps shooting keeps it furious
-gunship.SpiteCfg = {
+-- the rest is the combine heavies', see combine.SpiteCfg
+gunship.SpiteCfg = combine.SpiteCfg( {
     attackAt = 200, -- duelling with this much banked, it bombs out of spite
     perMissile = 100,
     perBellyCannon = 500,
-    -- under this fraction of its health, with rageAt banked, it stops waiting to acquire anyone
+    -- hurt enough, with rageAt banked, it stops waiting to acquire anyone
     -- and bombards whoever's hurt it, rockets coming at it or not
-    rageBelowHealth = 0.5,
     rageAt = 1000,
     rageUntil = 300, -- spent down under this, it calms down
     rageRerollEvery = 1.8, -- about a missile pair, so the whole horde gets some
-    rageUnseenWeight = 0.2, -- a grudge against someone it can't see counts this much
-}
+} )
 
 -- backed off to fire the belly cannon, and lost them, it reloads and charges where it last saw them, missiles away
 gunship.ChargeCfg = {
@@ -177,14 +177,8 @@ gunship.ChargeCfg = {
 gunship.BaseHealth = 1000
 gunship.HealthPerPlayer = 200
 
--- so a team with heavy explosives can't burst it down
-gunship.DamageCfg = {
+-- so a team with heavy explosives can't burst it down, the floor's the combine heavies', see combine.DamageCfg
+gunship.DamageCfg = combine.DamageCfg( {
     maxPerHit = 100,
     hitCooldown = 0.25, -- after a hit lands, nothing does for this long
-    -- from its first hit, a floor its health can't go under, sliding from this fraction of max health to nothing over minLife
-    -- so it always lives at least minLife seconds once the fight starts
-    startFloor = 0.5,
-    minLife = 60 * 3,
-    -- this far above the floor, as a fraction of the floor, damage starts tapering off, so it slows down before it hits it
-    taperOfFloor = 0.4,
-}
+} )

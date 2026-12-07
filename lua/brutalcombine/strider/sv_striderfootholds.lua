@@ -10,6 +10,8 @@ terminator_Extras = terminator_Extras or {}
 -- brush only, props and doors move, so whoever plants a foot traces again, live
 local footholds = terminator_Extras.glee_StriderFootholds or {}
 terminator_Extras.glee_StriderFootholds = footholds
+local cfg = terminator_Extras.glee_StriderCfg
+local costCfg = cfg.Cost
 
 footholds.Debugging = CreateConVar( "huntersglee_debug_striderfootholds", "0", { FCVAR_NONE }, "Draw the strider's footholds near each strider?" )
 
@@ -24,9 +26,6 @@ local bucketSize = cell * 4
 
 -- a line stops at most this many times, a wall of thin brushes shouldn't hang the builder
 local maxHitsPerLine = 16
-
--- ms of building a tick, shared by every strider
-local buildBudget = 0.003
 
 -- built chunks and their footholds outlive autorefresh, they're expensive and the world doesn't change
 footholds.buckets = footholds.buckets or {} -- [bucketKey] = { x, y, z, nx, ny, nz, x, ... }
@@ -161,7 +160,7 @@ local building -- { key, thread }
 hook.Add( "Tick", "glee_strider_buildfootholds", function()
     if not building and #queue == 0 then return end
 
-    local giveUpAt = SysTime() + buildBudget
+    local giveUpAt = SysTime() + costCfg.buildSecondsPerTick
     while SysTime() < giveUpAt do
         if not building then
             local key = table.remove( queue, 1 )

@@ -1,4 +1,5 @@
 local gunship = terminator_Extras.glee_Gunship
+local combine = terminator_Extras.BrutalCombine
 local gleeFlightNavigator = terminator_Extras.gleeFlightNavigator
 local gleeFlightHeavies = terminator_Extras.gleeFlightHeavies
 
@@ -9,12 +10,6 @@ local chargeCfg = gunship.ChargeCfg
 local spiteCfg = gunship.SpiteCfg
 
 local debugging = gunship.Debugging
-
--- 1 is nearly dead, 3 is full health, most of the tuning is indexed by this
-function gunship.HealthSegment( self )
-    return math.Clamp( math.ceil( self:Health() / self:GetMaxHealth() * 3 ), 1, 3 )
-
-end
 
 -- whoever we're fighting, or chasing from memory
 local function gunshipUpdateMemory( state, target, rocket )
@@ -39,15 +34,6 @@ local function gunshipUpdateMemory( state, target, rocket )
 
     end
     return rememberedTarget
-
-end
-
--- the last time it saw target, { target, pos, time, missilesSince }
--- nil if it never has, or it's seen someone else since, so nothing shoots at the wrong person's spot
-function gunship.LastSighting( state, target )
-    local sighting = state.sighting
-    if not sighting or sighting.target ~= target then return end
-    return sighting
 
 end
 
@@ -176,7 +162,7 @@ function gunship.Think( self )
     local target = validEnemy and not rocket and currEnemy or nil
     local rememberedTarget = gunshipUpdateMemory( state, target, rocket )
     -- raging, it picks who to fight itself, the engine never has to acquire them
-    local rageTarget = gunship.ManageRage( self, state )
+    local rageTarget = combine.ManageRage( self, state, gunship.Rage )
     if rageTarget then
         rememberedTarget = rageTarget
 
@@ -204,9 +190,9 @@ function gunship.Think( self )
         end
     end
 
-    local segment = gunship.HealthSegment( self )
-    local segmentDropped = segment < state.lastSegment
-    state.lastSegment = segment
+    local segment = combine.HealthSegment( self )
+    local segmentDropped = combine.SegmentDropped( self, state )
+    combine.NoteSegment( self, state )
 
     -- down to its last third, where it goes mad at rockets and fires the belly cannon from anywhere
     if segment == 1 and not state.wentDesperate then
@@ -222,10 +208,13 @@ function gunship.Think( self )
 
     -- where it last saw them, led a little
     local orbitCenter
-    local sighting = rememberedTarget and gunship.LastSighting( state, rememberedTarget )
+    local sighting = rememberedTarget and combine.LastSighting( state, rememberedTarget )
     if rememberedTarget then
         local seenAt = sighting and sighting.pos or rememberedTarget:WorldSpaceCenter()
-        orbitCenter = seenAt + rememberedTarget:GetVelocity() * orbitCfg.centerLeadTime
+        -- across only, someone mid jump or fall put the center way above or below them
+        local vel = rememberedTarget:GetVelocity()
+        vel.z = 0
+        orbitCenter = seenAt + vel * orbitCfg.centerLeadTime
 
     end
 
@@ -425,7 +414,7 @@ function gunship.Think( self )
             -- paid in full
             state.currentGunshipTask = "bellycannon_done"
             state.ammo = 0
-            gunship.SpendSpite( state, spiteCfg.perBellyCannon )
+            combine.SpendSpite( state, spiteCfg.perBellyCannon )
             -- backing off often loses them, if so, it'll charge back in
             if plan == "backoff" then
                 state.chargeWindowEnd = CurTime() + chargeCfg.window

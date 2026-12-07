@@ -15,6 +15,7 @@ include( "glee_flight/rescueheli/sv_rescuehelispawn.lua" )
 include( "glee_flight/rescueheli/sv_rescuehelibrain.lua" )
 include( "glee_flight/rescueheli/sv_rescuehelicall.lua" )
 
+-- the gunship needs the combine heavies' core, autorun/sh_brutalcombine.lua loads it, autorun/ runs before autorun/server/
 include( "glee_flight/gunship/sv_gunship.lua" )
 include( "glee_flight/gunship/sv_gunshipstanding.lua" )
 include( "glee_flight/gunship/sv_gunshiprage.lua" )

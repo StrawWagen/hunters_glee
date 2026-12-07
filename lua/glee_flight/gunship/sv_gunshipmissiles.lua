@@ -1,5 +1,6 @@
 -- bomb runs, salvos of dumbfire missiles fired in pairs, led at the target
 local gunship = terminator_Extras.glee_Gunship
+local combine = terminator_Extras.BrutalCombine
 
 local bombCfg = gunship.BombCfg
 
@@ -102,7 +103,7 @@ function gunship.ManageMissiles( npc, state, segment, target, distToTarget, canS
     local side = state.ammo % 2 == 1 and 1 or -1
     local spawnPos = npc:GetPos() + npc:GetRight() * bombCfg.launchSideOffset * side + npc:GetForward() * bombCfg.launchForwardOffset
 
-    local sighting = gunship.LastSighting( state, target )
+    local sighting = combine.LastSighting( state, target )
     local aimPos = aimAt( sighting, target, distToTarget, canSeeTarget )
 
     if not util.IsInWorld( spawnPos ) then return end
@@ -110,7 +111,7 @@ function gunship.ManageMissiles( npc, state, segment, target, distToTarget, canS
 
     launch( npc, spawnPos, aimPos )
     state.ammo = state.ammo - 1
-    gunship.SpendSpite( state, gunship.SpiteCfg.perMissile )
+    combine.SpendSpite( state, gunship.SpiteCfg.perMissile )
     if sighting then
         sighting.missilesSince = sighting.missilesSince + 1
 

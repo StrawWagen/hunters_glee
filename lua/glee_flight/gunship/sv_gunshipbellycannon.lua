@@ -3,6 +3,7 @@
 -- then it charges for a couple seconds and fires
 -- the cannon entity does the shot and the visuals, this decides how and when, and gives up if it never lines up
 local gunship = terminator_Extras.glee_Gunship
+local combine = terminator_Extras.BrutalCombine
 
 local cannonCfg = gunship.BellyCannonCfg
 
@@ -155,7 +156,7 @@ local planOrder = { "overhead", "backoff" }
 function gunship.PlanBellyCannon( npc, state, target, canSeeTarget )
     if CurTime() < state.nextBellyCannon then return end
     if not IsValid( target ) then return end
-    local sighting = gunship.LastSighting( state, target )
+    local sighting = combine.LastSighting( state, target )
     if not sighting then return end
 
     local aimPos = sighting.pos
@@ -202,12 +203,13 @@ end
 -- the cannon's there from the moment it's decided, glowing small under the belly as a warning
 -- planName from PlanBellyCannon
 function gunship.StartBellyCannon( npc, state, target, planName )
-    local cannon = ents.Create( "glee_gunshipbellybeam" )
+    local cannon = ents.Create( "glee_warpcannon" )
     if IsValid( cannon ) then
         cannon:SetOwner( npc )
         cannon:SetPos( gunship.BellyPos( npc ) )
         cannon:SetParent( npc )
         cannon.target = target
+        cannon.gun = gunship.BellyGun
         cannon:Spawn()
 
     end
@@ -226,7 +228,7 @@ end
 
 local function finish( npc, state )
     state.bellyCannon = nil
-    state.nextBellyCannon = CurTime() + cannonCfg.cooldown[gunship.HealthSegment( npc )]
+    state.nextBellyCannon = CurTime() + cannonCfg.cooldown[combine.HealthSegment( npc )]
 
 end
 
@@ -249,7 +251,7 @@ function gunship.BellyCannonRoutine( npc, state, distracted )
     if not cannon:IsCharging() then
         if not IsValid( target ) or target:Health() <= 0 or CurTime() > routine.giveUpTime then return giveUp( npc, state ) end
         -- it's seen someone else since, or what it saw's too old to commit to
-        local sighting = gunship.LastSighting( state, target )
+        local sighting = combine.LastSighting( state, target )
         if not sighting or plan.tooOld( sighting ) then return giveUp( npc, state ) end
 
         local aimPos = sighting.pos
@@ -287,7 +289,7 @@ function gunship.BellyCannonMovePos( npc, state )
     local routine = state.bellyCannon
     local target = routine.target
     if not IsValid( target ) then return end
-    local sighting = gunship.LastSighting( state, target )
+    local sighting = combine.LastSighting( state, target )
     if not sighting then return end
 
     return plans[routine.planName].movePos( npc, target, sighting.pos )
@@ -324,3 +326,11 @@ function gunship.ManageBellyCannonRecoil( npc, state )
     setSpeed( npc, state, nil )
 
 end
+
+-- what the warp cannon asks, see glee_warpcannon
+gunship.BellyGun = {
+    cfg = cannonCfg,
+    MuzzlePos = gunship.BellyPos,
+    ShotTrace = gunship.BellyShotTrace,
+    Recoil = gunship.BellyCannonRecoil,
+}
