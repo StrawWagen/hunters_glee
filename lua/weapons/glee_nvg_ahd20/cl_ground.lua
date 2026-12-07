@@ -1,17 +1,22 @@
 -- The audio goggles' ground survey, included by cl_init.lua.
--- every frame a ray leaves the wearer's eyes in a random direction, bounces off whatever it finds five times,
--- and every bounce that lands on a surface flat enough to stand on leaves a mark. the marks pile up into a map
--- of the walkable floor, drawn on the lens with the sound blips, and kept on the weapon it belongs to.
--- three switches in the wheel: whether it surveys, whether the marks are drawn, and wiping them.
+-- every frame a few rays leave the wearer's eyes in random directions, each bouncing off whatever it finds ten
+-- times, and every bounce that lands on a surface flat enough to stand on leaves a mark. the marks pile up into
+-- a map of the walkable floor, drawn on the lens with the sound blips, and kept on the weapon it belongs to.
+-- where enough marks fill a patch of that floor, the patch is drawn as one plane instead of its dots, see
+-- cl_planes.lua.
+-- four switches in the wheel: whether it surveys, whether the marks are drawn, the same map drawn alone from
+-- above, and wiping the marks.
 -- what it finds goes to the server after five seconds, which keeps it on the weapon, so the floor one wearer
 -- walked is still there for whoever picks the goggles up next. see sv_ground.lua.
 
 local haptic = SWEP.Haptic
 local cellOf = SWEP.CellOf -- the same cells the server keeps them in, see shared.lua
+local planes = SWEP.GroundPlanes -- the patches of floor the marks have filled in, see cl_planes.lua
 
 -- a surface this upright, by its normal, can be walked on: about 45 degrees off flat
 local walkableZ = 0.7
-local bounces = 5
+local shotsPerFrame = 5 -- rays leaving the eyes each frame, each one on a path of its own
+local bounces = 10
 local reach = 4096 -- how far one leg goes before it gives up
 
 -- no cap on any of these: the map grows for as long as it is walked, and the limits are the machine's
@@ -19,6 +24,8 @@ local marks = {}
 local markSky = {} -- whether a mark is under open sky, see underSky
 local marked = {}
 local markCount = 0
+local planesDirty = true -- the planes lag the marks: any new mark, or a wipe, asks for a rebuild
+local planeBuiltMarks = 0 -- how many marks the last walk started with, so a rebuild waits for new ground
 
 -- a shot straight up from the mark: nothing solid over it, or the sky itself, and it's under open sky.
 -- only asked when a cell is first marked, so it's one trace per new patch of floor rather than one per ray
@@ -46,6 +53,7 @@ local function addMark( pos, sky )
     markCount = markCount + 1
     marks[markCount] = Vector( pos )
     markSky[markCount] = sky
+    planesDirty = true
 
 end
 
@@ -112,6 +120,9 @@ local function wipeMarks()
     markCount = 0
     uploadedCount = 0
     sendingFrom = 0
+    planesDirty = true
+    planeBuiltMarks = 0
+    planes.clear() -- the last map's planes would otherwise outlive it until the next build
 
 end
 
@@ -193,7 +204,7 @@ end )
 
 -- What it sounds like --------------------------------------------------------
 -- while the survey is running the goggles tick, high and dry, a few times a second, like something feeling the
--- walls with sound. one looping channel rather than a sound per scan: a ray leaves every frame, so a sound per
+-- walls with sound. one looping channel rather than a sound per scan: rays leave every frame, so a sound per
 -- scan would be a sound per frame. it starts when surveying comes on, and stops when it goes off or the goggles
 -- are taken off. the file is four slightly different ticks, so the loop doesn't sound like a metronome.
 
@@ -241,6 +252,9 @@ end
 
 
 local function groundThink( wep, wearer )
+    -- the plane walk gets a slice of every frame, whether or not the survey is still running
+    planes.step()
+
     syncWith( wep )
 
     -- the switches, then whether the wearer can see through them at all: the ticking follows surveying exactly
@@ -248,16 +262,39 @@ local function groundThink( wep, wearer )
     if surveying then startScanSound() else stopScanSound() end
     if not surveying then return end
 
-    survey( wearer:EyePos() )
+    local eye = wearer:EyePos()
+    for _ = 1, shotsPerFrame do survey( eye ) end
 
 end
 
 
 -- Drawing it -----------------------------------------------------------------
--- every mark anywhere on the map, as a tiny square on the lens. no range limit: a mark on the far side of the
--- world is as big as one under the wearer's feet, the only ones skipped are the ones behind the eyes or off
--- screen, and being drawn on the lens rather than in the world it reads through whatever's in the way
+-- every mark anywhere on the map, as a tiny square on the lens, and the patches the marks have filled in as
+-- filled planes under them. no range limit: a mark on the far side of the world is as big as one under the
+-- wearer's feet, the only ones skipped are the ones behind the eyes or off screen, and being drawn on the lens
+-- rather than in the world it reads through whatever's in the way
 -- a mark under open sky is dark blue, one with a roof over it the hud's yellow
+
+-- a rebuild reads every mark, so one is only asked for once this much new ground has been found, and then no
+-- sooner than this: the walk is sliced across frames, so this is its cadence rather than its cost
+local planeRebuildEvery = 0.5
+local planeRebuildMarks = 48 -- a walk reads every mark, so it waits for this much new ground to be worth one
+local planeBuiltAt = 0
+
+local function refreshPlanes()
+    if not planesDirty then return end
+    if planes.building() then return end
+
+    local now = CurTime()
+    if now - planeBuiltAt < planeRebuildEvery then return end
+    if markCount - planeBuiltMarks < planeRebuildMarks then return end
+
+    planeBuiltAt = now
+    planeBuiltMarks = markCount
+    planesDirty = false
+    planes.build( marks, markSky, markCount )
+
+end
 
 -- the suit hud's own yellow, taken from the hl2 style's palette rather than through a handle: a handle hands back
 -- white for every colour role while high contrast is on, and the map stays the hud's colour
@@ -268,7 +305,207 @@ local skyColor = Color( 25, 70, 190 )
 local markPixels = 2
 local markAlpha = 0.45
 
+local planeFillAlpha = 0.20 -- a plane's fill, as a share of the mark's own alpha: a wash under the blips, and
+-- no outline on purpose: neighbouring patches meeting at the same alpha read as one floor rather than a grid
+
 local drawColor = Color( 0, 0, 0 )
+
+-- DrawPoly walks the table's length, so a four-point shape always fills all five and repeats its last point:
+-- a zero-length edge that draws nothing, rather than a fifth corner left over from the shape before
+local planePoly = {
+    { x = 0, y = 0, u = 0, v = 0 }, { x = 0, y = 0, u = 0, v = 0 }, { x = 0, y = 0, u = 0, v = 0 },
+    { x = 0, y = 0, u = 0, v = 0 }, { x = 0, y = 0, u = 0, v = 0 },
+}
+
+-- a polygon is only filled on the side its corners wind towards, so a patch over the wearer's head is blank
+-- from below unless the same corners are walked the other way too. this is that second winding
+local planePolyBack = {
+    { x = 0, y = 0, u = 0, v = 0 }, { x = 0, y = 0, u = 0, v = 0 }, { x = 0, y = 0, u = 0, v = 0 },
+    { x = 0, y = 0, u = 0, v = 0 }, { x = 0, y = 0, u = 0, v = 0 },
+}
+
+-- a polygon is filled with whichever material happens to be bound, which during the world's render is whatever
+-- the last panel painted with, and the cursor's is transparent where it matters. this one is the fill's own
+-- texture, so its mesh and grain read as the lens' phosphor rather than as something painted underneath
+local planeMat = Material( "vgui/hud/ahd20_plane.png", "noclamp smooth" )
+if planeMat:IsError() then planeMat = Material( "vgui/white" ) end
+
+-- a polygon is only textured where its corners carry u, v: without them every corner reads the same texel and
+-- the fill comes out flat. one tile per this many pixels keeps the grain the same size on screen however far
+-- off a patch is, and neighbouring patches line up because the corners are screen pixels to begin with
+local planeTilePx = 128
+
+local function tilePoly( poly )
+    for i = 1, 5 do
+        local point = poly[i]
+        point.u, point.v = point.x / planeTilePx, point.y / planeTilePx
+
+    end
+end
+
+-- a mark's colour at a share of its own alpha: the hud's yellow under a roof, blue under open sky
+local function useMarkColor( sky, alpha )
+    local color = markColor
+    if sky then color = skyColor end
+
+    drawColor:SetUnpacked( color.r, color.g, color.b, color.a * alpha )
+    surface.SetDrawColor( drawColor )
+
+end
+
+-- The picture, held in screen space ------------------------------------------
+-- the marks live in the world, but the lens is a display: both maps are projected here, on the display
+-- pass, and drawn from those pixels until the next one, patches and dots alike. turning the head steps
+-- the picture along instead of sliding it, which reads as an instrument sampling the room, not a window.
+
+local dotX, dotY = {}, {}
+local dotOn = {}
+
+local lensPts = {} -- per plane, eight numbers: its corners' pixels on the lens, clockwise
+local lensPtsN = {} -- per plane, how many corners survived the near clip
+
+-- the plan from above keeps its own pixels, sampled on the same pass
+local mapDotX, mapDotY = {}, {}
+local mapPts = {} -- per plane, eight numbers: its corners' pixels on the plan
+local mapShown = {} -- per plane, whether any part of it landed on the screen
+
+local mapRange = 6000 -- how far out the screen's shorter half reaches, in units: a plan of what's around them
+local mapDotPixels = 3 -- 1080p pixels, times the style's scale
+local mapAlpha = 0.9
+local mapPlaneFillAlpha = 0.38 -- a plane's fill, as a share of the mark's own alpha
+local mapBackdrop = 204 -- the black's alpha: 20% see-through, so the room reads faintly under the plan
+local mapMargin = 64 -- the black runs past the screen's edge, so the flip's slide can't open a gap
+
+local function sampleScreen()
+    local count = markCount
+    if count == 0 then return end
+
+    refreshPlanes()
+
+    local screen = haptic.screen
+    local midX, midY, focal = screen.midX, screen.midY, screen.focal
+    local screenW, screenH = screen.w, screen.h
+
+    local ex, ey, ez = haptic.eyePos:Unpack()
+    local fx, fy, fz = haptic.eyeForward:Unpack()
+    local lx, ly, lz = haptic.eyeLeft:Unpack()
+    local ux, uy, uz = haptic.eyeUp:Unpack()
+
+    -- the lens' dots: a bearing to each mark, projected through the eye's own frame
+    for i = 1, count do
+        local mx, my, mz = marks[i]:Unpack()
+        local ox, oy, oz = mx - ex, my - ey, mz - ez
+
+        local ahead = ox * fx + oy * fy + oz * fz
+        if ahead > 0.01 then
+            dotX[i] = midX - focal * ( ox * lx + oy * ly + oz * lz ) / ahead
+            dotY[i] = midY - focal * ( ox * ux + oy * uy + oz * uz ) / ahead
+            dotOn[i] = true
+
+        else
+            dotOn[i] = false
+
+        end
+    end
+
+    local planeCount = planes.count
+    if planeCount > 0 then
+        local quad, out = planes.quad, planes.quadOut
+
+        -- the patches on the lens, in the eyes' own frame: a corner is ahead along the view, then left and
+        -- up from it. one behind the eyes is cut away before it's projected, or it turns the shape inside out
+        local function corner( i, wx, wy, wz )
+            local ox, oy, oz = wx - ex, wy - ey, wz - ez
+            local at = i * 3
+            quad[at - 2] = ox * fx + oy * fy + oz * fz
+            quad[at - 1] = ox * lx + oy * ly + oz * lz
+            quad[at] = ox * ux + oy * uy + oz * uz
+
+        end
+
+        for p = 1, planeCount do
+            local plane = planes.planes[p]
+
+            -- the corners run clockwise on screen, like every other polygon here: wound the other way they're
+            -- culled. each carries its own height off the fitted plane, so a patch that sits on a slope lies
+            -- along the slope instead of floating flat at the average of its marks
+            corner( 1, plane.xa, plane.ya, plane.zA )
+            corner( 2, plane.xa, plane.yb, plane.zB )
+            corner( 3, plane.xb, plane.yb, plane.zC )
+            corner( 4, plane.xb, plane.ya, plane.zD )
+
+            local points = planes.clipQuad( 4 )
+            if points >= 3 then
+                local at = ( p - 1 ) * 8
+                for i = 1, points do
+                    local b = i * 3
+                    local ahead = out[b - 2]
+                    lensPts[at + i * 2 - 1] = midX - focal * out[b - 1] / ahead
+                    lensPts[at + i * 2] = midY - focal * out[b] / ahead
+
+                end
+                lensPtsN[p] = points
+
+            else
+                lensPtsN[p] = nil
+
+            end
+        end
+    end
+
+    -- the plan's dots, from the floor's forward and right taken off the yaw alone: the map doesn't pitch
+    -- when they look up or down
+    local mfx, mfy = fx, fy
+    local flat = math.sqrt( mfx * mfx + mfy * mfy )
+    if flat < 0.001 then
+        local yaw = math.rad( LocalPlayer():EyeAngles().yaw )
+        mfx, mfy = math.cos( yaw ), math.sin( yaw )
+        flat = 1
+
+    end
+    mfx, mfy = mfx / flat, mfy / flat
+    local rx, ry = mfy, -mfx -- the wearer's right, on the floor
+    local perUnit = math.min( screenW, screenH ) * 0.5 / mapRange
+
+    for i = 1, count do
+        local mx, my = marks[i]:Unpack()
+        local ox, oy = mx - ex, my - ey
+        mapDotX[i] = midX + ( ox * rx + oy * ry ) * perUnit
+        mapDotY[i] = midY - ( ox * mfx + oy * mfy ) * perUnit
+
+    end
+
+    if planeCount > 0 then
+        local function put( at, k, wx, wy )
+            local ox, oy = wx - ex, wy - ey
+            mapPts[at + k * 2 - 1] = midX + ( ox * rx + oy * ry ) * perUnit
+            mapPts[at + k * 2] = midY - ( ox * mfx + oy * mfy ) * perUnit
+
+        end
+
+        for p = 1, planeCount do
+            local plane = planes.planes[p]
+            local at = ( p - 1 ) * 8
+
+            put( at, 1, plane.xa, plane.ya )
+            put( at, 2, plane.xa, plane.yb )
+            put( at, 3, plane.xb, plane.yb )
+            put( at, 4, plane.xb, plane.ya )
+
+            -- a plane with nothing of itself on the screen is skipped: at this range most of a map is off it
+            local left, right = mapPts[at + 1], mapPts[at + 1]
+            local top, bottom = mapPts[at + 2], mapPts[at + 2]
+            for k = 2, 4 do
+                local x, y = mapPts[at + k * 2 - 1], mapPts[at + k * 2]
+                if x < left then left = x elseif x > right then right = x end
+                if y < top then top = y elseif y > bottom then bottom = y end
+
+            end
+
+            mapShown[p] = right > 0 and left < screenW and bottom > 0 and top < screenH
+        end
+    end
+end
 
 local function drawGround( scale )
     local count = markCount
@@ -277,41 +514,63 @@ local function drawGround( scale )
     local size = math.max( 1, math.Round( markPixels * scale ) )
     local half = size * 0.5
 
-    -- the screen and the eyes, read once for the whole pass: a mark is three multiplies away from a pixel
     local screen = haptic.screen
-    local midX, midY, focal = screen.midX, screen.midY, screen.focal
     local edgeX, edgeY = screen.w + size, screen.h + size
 
-    local ex, ey, ez = haptic.eyePos:Unpack()
-    local fx, fy, fz = haptic.eyeForward:Unpack()
-    local lx, ly, lz = haptic.eyeLeft:Unpack()
-    local ux, uy, uz = haptic.eyeUp:Unpack()
+    -- the filled patches first, from the corners the last sample pass left: nothing here reads the world
+    local planeCount = planes.count
+    if planeCount > 0 then
+        surface.SetMaterial( planeMat )
 
-    local groundAlpha = markColor.a * markAlpha
-    local skyAlpha = skyColor.a * markAlpha
+        for p = 1, planeCount do
+            local points = lensPtsN[p]
+            if points then
+                local at = ( p - 1 ) * 8
+                for i = 1, points do
+                    planePoly[i].x = lensPts[at + i * 2 - 1]
+                    planePoly[i].y = lensPts[at + i * 2]
+
+                end
+                -- DrawPoly walks the table's length, so the corners past the last one repeat it: zero-length
+                -- edges that draw nothing, rather than leftovers from the patch before
+                for i = points + 1, 5 do
+                    planePoly[i].x, planePoly[i].y = planePoly[points].x, planePoly[points].y
+
+                end
+                tilePoly( planePoly )
+
+                -- the same shape walked backwards, so the face turned away from the eyes is filled as well
+                for i = 1, points do
+                    local back, front = planePolyBack[i], planePoly[points + 1 - i]
+                    back.x, back.y = front.x, front.y
+
+                end
+                for i = points + 1, 5 do
+                    planePolyBack[i].x, planePolyBack[i].y = planePolyBack[points].x, planePolyBack[points].y
+
+                end
+                tilePoly( planePolyBack )
+
+                useMarkColor( planes.planes[p].sky, planeFillAlpha )
+                surface.DrawPoly( planePoly )
+                surface.DrawPoly( planePolyBack )
+            end
+        end
+    end
 
     -- the colour is only set again where the marks change from open sky to covered, and they're stored in the
-    -- order they were found, so a room's worth of them share one. -1 is neither answer, so the first mark drawn
+    -- order they were found, so a room's worth of them share one, -1 is neither answer, so the first mark drawn
     -- always sets the colour rather than matching a marker that hasn't been set
     local drewSky = -1
 
     for i = 1, count do
-        local mx, my, mz = marks[i]:Unpack()
-        local ox, oy, oz = mx - ex, my - ey, mz - ez
-
-        local ahead = ox * fx + oy * fy + oz * fz
-        if ahead > 0.01 then
-            local x = midX - focal * ( ox * lx + oy * ly + oz * lz ) / ahead
-            local y = midY - focal * ( ox * ux + oy * uy + oz * uz ) / ahead
-            if x > -size and x < edgeX and y > -size and y < edgeY then
+        if dotOn[i] then
+            local x, y = dotX[i], dotY[i]
+            if x > -size and x < edgeX and y > -size and y < edgeY and not planes.covered[i] then
                 local sky = markSky[i]
                 if sky ~= drewSky then
                     drewSky = sky
-                    local color, alpha = markColor, groundAlpha
-                    if sky then color, alpha = skyColor, skyAlpha end
-
-                    drawColor:SetUnpacked( color.r, color.g, color.b, alpha )
-                    surface.SetDrawColor( drawColor )
+                    useMarkColor( sky, markAlpha )
 
                 end
                 surface.DrawRect( math.floor( x - half ), math.floor( y - half ), size, size )
@@ -322,8 +581,70 @@ local function drawGround( scale )
 end
 
 
+-- The map from above ----------------------------------------------------------
+-- the wheel's Top Down: every mark as a dot on black, seen from straight above, with the way the wearer faces
+-- up the screen. nothing else is drawn: no lens, no contacts, no text, and the picture behind is covered
+-- rather than mixed with. the dots keep the map's own colours, blue under open sky and yellow under a roof.
+
+-- shiftY is GleeFlipOffset's slide, so the black still covers the screen while the goggles are flipping
+local function drawGroundTop( scale, shiftY )
+    surface.SetDrawColor( 0, 0, 0, mapBackdrop )
+    surface.DrawRect( -mapMargin, -shiftY - mapMargin, ScrW() + mapMargin * 2, ScrH() + mapMargin * 2 )
+
+    local count = markCount
+    if count == 0 then return end
+
+    -- the filled patches, where the dots would fall, then the dots left outside them: both from the last pass
+    local planeCount = planes.count
+    if planeCount > 0 then
+        surface.SetMaterial( planeMat )
+
+        for p = 1, planeCount do
+            if mapShown[p] then
+                local at = ( p - 1 ) * 8
+                for i = 1, 4 do
+                    planePoly[i].x = mapPts[at + i * 2 - 1]
+                    planePoly[i].y = mapPts[at + i * 2]
+
+                end
+                planePoly[5].x, planePoly[5].y = planePoly[4].x, planePoly[4].y
+                tilePoly( planePoly )
+
+                useMarkColor( planes.planes[p].sky, mapPlaneFillAlpha )
+                surface.DrawPoly( planePoly )
+
+            end
+        end
+    end
+
+    local screenW, screenH = ScrW(), ScrH()
+
+    local size = math.max( 1, math.Round( mapDotPixels * scale ) )
+    local half = size * 0.5
+    local edgeX, edgeY = screenW + size, screenH + size
+    local drewSky = -1
+
+    for i = 1, count do
+        -- a mark found since the last pass has no pixel yet: it appears on the next one
+        local x, y = mapDotX[i], mapDotY[i]
+        if x and x > -size and x < edgeX and y > -size and y < edgeY and not planes.covered[i] then
+            local sky = markSky[i]
+            if sky ~= drewSky then
+                drewSky = sky
+                useMarkColor( sky, mapAlpha )
+
+            end
+            surface.DrawRect( math.floor( x - half ), math.floor( y - half ), size, size )
+
+        end
+    end
+end
+
+
 -- What the other files use --------------------------------------------------
 
 haptic.groundThink = groundThink
 haptic.stopScanSound = stopScanSound
 haptic.drawGround = drawGround
+haptic.drawGroundTop = drawGroundTop
+haptic.sampleScreen = sampleScreen

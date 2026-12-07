@@ -40,7 +40,8 @@ end
 local cellSize = 64
 
 local function cellKey( pos )
-    return math.floor( pos.x / cellSize ) .. ":" .. math.floor( pos.y / cellSize ) .. ":" .. math.floor( pos.z / cellSize )
+    return math.floor( pos.x / cellSize ) .. ":" .. math.floor( pos.y / cellSize )
+        .. ":" .. math.floor( pos.z / cellSize )
 
 end
 
@@ -85,7 +86,7 @@ end
 -- the alerter asks every listener for this, on the listener's own table, see RegisterListener in terminator_alerter
 local function saveSoundHint( listener, source, valuable, emitter )
     local wep = wearers[listener]
-    if not wep or not wep:GetListenOn() then return end
+    if not wep then return end
     if not source then return end
 
     -- the alerter wrote what it worked out for this sound on the emitter, just before this call
@@ -195,7 +196,7 @@ hook.Add( "EntityEmitSound", "glee_ahd20_ears", function( soundData )
     local key = cellKey( source )
 
     for ply, wep in pairs( wearers ) do
-        if wep:GetListenOn() and worthSending( ply, source, range ) then
+        if worthSending( ply, source, range ) then
             sendTo( ply, key, source, range )
 
         end

@@ -7,6 +7,7 @@ DEFINE_BASECLASS( "glee_nvg_base" )
 
     Each file is read top to bottom, in the order they're included:
     cl_listen.lua, every sound near the wearer, and the contacts they leave
+    cl_planes.lua, the floor patches the survey's marks have filled in, drawn as planes instead of dots
     cl_ground.lua, the ground survey, the map it builds, and keeping that map on the weapon
     cl_overlay.lua, drawing all of it inside the goggles' picture
 
@@ -17,6 +18,7 @@ DEFINE_BASECLASS( "glee_nvg_base" )
 SWEP.Haptic = {}
 
 include( "cl_listen.lua" )
+include( "cl_planes.lua" )
 include( "cl_ground.lua" )
 include( "cl_overlay.lua" )
 

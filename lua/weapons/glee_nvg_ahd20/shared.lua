@@ -4,7 +4,7 @@
 -- in units, and louder sounds carry farther. And it surveys the ground ahead of it, leaving a permanent mark on
 -- every surface flat enough to stand on, kept on the weapon for whoever wears them next. See cl_listen.lua and
 -- cl_ground.lua.
--- Its wheel adds the ears, the survey, the map they draw and wiping that map to the goggles' own.
+-- Its wheel adds the survey, the map they draw, that map alone from above, and wiping it, to the goggles' own.
 -- The rest is glee_nvg_base.
 
 SWEP.Base = "glee_nvg_base"
@@ -56,14 +56,14 @@ SWEP.GleeBrightnessMeter = true
 function SWEP:SetupDataTables()
     BaseClass.SetupDataTables( self )
 
-    self:NetworkVar( "Bool", "ListenOn" )
     self:NetworkVar( "Bool", "GroundOn" ) -- the ground survey, see cl_ground.lua
     self:NetworkVar( "Bool", "GroundBlips" ) -- drawing the marks it leaves
+    self:NetworkVar( "Bool", "TopDown" ) -- the whole map alone, seen from above, see cl_ground.lua
     self:NetworkVar( "Int", "GroundClear" ) -- stepped every time the map is wiped, see init.lua
 
 end
 
--- the goggles' own, then the ears', keys handled by OnGleeAction in init.lua
+-- the goggles' own keys, handled by OnGleeAction in init.lua
 function SWEP:GetGleeActions()
     local actions = BaseClass.GetGleeActions( self )
 
@@ -74,8 +74,8 @@ function SWEP:GetGleeActions()
     end
 
     table.Add( actions, {
-        setting( "listen", "Ears", self:GetListenOn() and "On" or "Off", self:GetListenOn() and "Off" or "On" ),
         setting( "ground", "Survey", self:GetGroundOn() and "On" or "Off", self:GetGroundOn() and "Off" or "On" ),
+        setting( "topdown", "Top Down", self:GetTopDown() and "On" or "Off", self:GetTopDown() and "Off" or "On" ),
         setting( "blips", "Map", self:GetGroundBlips() and "On" or "Off", self:GetGroundBlips() and "Off" or "On" ),
         { key = "clear", label = "Clear Map", hoveredLabel = "Wipes every\nmark it has found" },
     } )
@@ -86,11 +86,10 @@ end
 
 function SWEP:Initialize()
     BaseClass.Initialize( self )
-    -- on out of the box: hearing is the goggles' whole point, and a wearer who has never opened the
-    -- wheel should still see it. server only, since the value is networked and the client would be
-    -- writing over what the server is already sending it
+    -- on out of the box: a wearer who has never opened the wheel should still get the survey and its map.
+    -- server only, since the values are networked and the client would be writing over what the server is
+    -- already sending it
     if SERVER then
-        self:SetListenOn( true )
         self:SetGroundOn( true )
         self:SetGroundBlips( true )
 

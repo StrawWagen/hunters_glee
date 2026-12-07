@@ -22,7 +22,7 @@ local closest = 100 -- sounds this close are the wearer's own, or right on top o
 --     seen = the last time it was heard
 --     beepedAt = when it last beeped
 --     distance = the last sound's, in units
---     pos = where in the world it was heard, re-projected onto the lens every frame
+--     pos = where in the world it was heard; the display pass projects it onto the lens
 --     size = how big its square is drawn, from how loud the last sound was
 --     retireAt, fadeTime = when this sound leaves the lens
 --     and cl_overlay.lua keeps what it's drawn as on it
@@ -69,8 +69,8 @@ function haptic.lensOf( pos, outDir )
 end
 
 -- key is the patch of world the sound was in, so one box per cell and a moving thing leaves a trail of them
--- source is where the sound came from, in the world, kept and re-projected every frame, so the box stays on
--- the world point as the wearer walks and turns. range is how far it carries, in units
+-- source is where the sound came from, in the world; the display pass projects it onto the lens, so it
+-- holds its place as the wearer walks and turns. range is how far it carries, in units
 local function recordSound( key, source, range, size )
     if range < closest then return end
 
@@ -97,7 +97,6 @@ local function recordSound( key, source, range, size )
 
     contact.seen = now
     contact.pos = Vector( source )
-    contact.distance = math.floor( distance )
     contact.retireAt = now + holdTime
     contact.fadeTime = fadeTime
 
@@ -173,7 +172,7 @@ end
 -- Running it -----------------------------------------------------------------
 
 local function radarRunning( wep, wearerEnt )
-    return wep:GetListenOn() and wep:IsGleeSeeing( wearerEnt )
+    return wep:IsGleeSeeing( wearerEnt )
 
 end
 
@@ -189,8 +188,8 @@ local function radarThink( wep, wearerEnt )
 
     listening = radarRunning( wep, wearerEnt )
 
-    -- the ears' own axes, which every bearing is worked out against. kept every frame even with the ears
-    -- off, the ground map is projected through the same ones
+    -- the ears' own axes, which every bearing is worked out against. kept every frame whether or not the
+    -- wearer can see through them, the ground map is projected through the same ones
     local eyeAngles = wearerEnt:EyeAngles()
     eyePos:Set( wearerEnt:EyePos() )
     eyeForward:Set( eyeAngles:Forward() )
@@ -219,7 +218,6 @@ end
 
 haptic.retiredFade = retiredFade
 haptic.contacts = contacts
-haptic.radarRunning = radarRunning
 haptic.radarThink = radarThink
 haptic.clearRadar = clearRadar
 

@@ -196,7 +196,6 @@ local function drawBrightnessMeter( wep, offsetY )
     local share = wep.glee_Brightness or 0 -- lightShare already keeps it in 0..1, and Lerp between two of those
     local scale = meterStyle:ScaledExact( 1 )
     local color = meterStyle:Color( "text" )
-    local captionColor = meterStyle:Color( "disabled" )
     local capColor = meterStyle:Color( "chosen" )
     -- Measure wants the role and resolves it itself; draw.SimpleText wants the resolved name
     local fontRole, captionRole = "medium", "tiny"
@@ -243,10 +242,14 @@ local function drawBrightnessMeter( wep, offsetY )
 
         end
 
+        -- the caption is part of the lit column, so it takes the bar's own colour rather than the disabled
+        -- one, with the same shadow as the percentage under it to stay legible over a bright picture
         local caption = "LIGHT"
         local captionW, captionH = meterStyle:Measure( caption, captionRole )
-        draw.SimpleText( caption, captionFont, math.Round( x + barW * 0.5 - captionW * 0.5 ),
-            math.Round( top - 4 * scale - captionH ), captionColor )
+        local captionX = math.Round( x + barW * 0.5 - captionW * 0.5 )
+        local captionY = math.Round( top - 4 * scale - captionH )
+        draw.SimpleText( caption, captionFont, captionX + 1, captionY + 1, meterShadow )
+        draw.SimpleText( caption, captionFont, captionX, captionY, color )
 
         -- any light at all reads at least 1%: a dim corner is dim, not pitch black
         local percent = math.Round( share * 100 )
@@ -331,7 +334,11 @@ local function drawVision( wep, wearer )
     if vignette then drawVignette( vignette, wep:GleeFlipOffset() ) end
 
     -- after the vignette as well, so the reading isn't dimmed by the edge it sits on
-    if wep.GleeBrightnessMeter then drawBrightnessMeter( wep, wep:GleeFlipOffset() ) end
+    -- goggles drawing a picture of their own instead hide it, see the AHD-20's Top Down map
+    if wep.GleeBrightnessMeter and not ( wep.GetTopDown and wep:GetTopDown() ) then
+        drawBrightnessMeter( wep, wep:GleeFlipOffset() )
+
+    end
 
 end
 

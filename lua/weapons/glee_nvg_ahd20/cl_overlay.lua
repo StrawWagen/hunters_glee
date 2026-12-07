@@ -1,19 +1,12 @@
 -- The audio goggles' overlay, included by cl_init.lua.
 -- a screen stuck to the wearer's face: a square on every sound heard, a box round it, and how far off it was.
--- under all of that, the ground map the survey has built. the settings sit along the bottom.
+-- under all of that, the ground map the survey has built, and the wheel can trade the whole picture for that
+-- map alone, seen from above.
 -- drawn from DrawGleeVision in cl_init.lua, inside the goggles' own picture and before the vignette
 
 local haptic = SWEP.Haptic
 local contacts = haptic.contacts
 local retiredFade = haptic.retiredFade
-local radarRunning = haptic.radarRunning
-
-
--- How much of the way to close this frame, to follow something at perSecond whatever the framerate
-local function followShare( perSecond )
-    return 1 - math.exp( -perSecond * FrameTime() )
-
-end
 
 
 local style = terminator_Extras.glee_Style( "hl2" )
@@ -90,6 +83,31 @@ local function cellsToPx( cells )
 end
 
 
+-- The display pass ----------------------------------------------------------
+-- the lens is a display, not a window: what was gathered in the world is projected onto the screen on a
+-- slow pass, and the screen keeps those pixels until the next one. nothing follows the world in
+-- between, so turning the head steps the picture instead of sliding it under a fixed marker.
+
+local displayEvery = 0.1 -- seconds between passes
+local displayAt = 0
+local drawnDir = Vector() -- scratch, a contact's bearing
+
+local function refreshContacts()
+    for _, contact in pairs( contacts ) do
+        local distance = haptic.lensOf( contact.pos, drawnDir )
+        contact.displayDistance = distance
+
+        if distance then
+            contact.displayX, contact.displayY = faceToScreen( drawnDir )
+
+        else
+            contact.displayX = nil
+
+        end
+    end
+end
+
+
 -- The contacts ---------------------------------------------------------------
 -- a square exactly where the sound was heard, and a box round it. sound goes through walls, so the box is
 -- brackets, always: it got here through whatever was in the way. the square is the place itself.
@@ -98,10 +116,6 @@ local boxPad = 5 -- round the square, each side
 local boxLine = 2
 local bracketShare = 0.3 -- of the box's shorter side, how long each bracket's arm is
 local bracketMax = 14
--- per second, how quickly the box follows its square
--- high enough that a box stays on its world point while the wearer walks and turns, low enough that a
--- sound that lands a step away glides there instead of flickering
-local boxEase = 30
 local hitSize = 0.25 -- in grid cells, across the square
 
 -- newly caught, the box is knocked once and settles
@@ -138,55 +152,28 @@ local function catchKickOffset( contact, scale )
 
 end
 
--- scratch, the last contact's bearing, so it isn't made new for every one
-local drawnDir = Vector()
-
 local function drawContact( contact, scale )
-    local fade, live = retiredFade( contact )
+    local fade = retiredFade( contact )
     if fade <= 0 then return end
 
+    -- where the last pass put it; one the pass missed is not drawn
+    local x, y = contact.displayX, contact.displayY
+    if not x then return end
+
     local color = style:Color( deviceRole )
-
-    -- projected from where the sound was heard, every frame, so walking or turning carries the square
-    -- across the screen with the world instead of leaving it stuck where it first appeared
-    local distance = haptic.lensOf( contact.pos, drawnDir )
-    contact.drawnDistance = distance -- for its label, see drawDistances
-
-    local x, y
-    if live and distance then x, y = faceToScreen( drawnDir ) end
-
-    -- not drawn last frame, the ears were off or it was off screen, so it snaps rather than glides in from stale
-    local frame = FrameNumber()
-    local drawnLastFrame = contact.boxFrame == frame - 1
 
     local size = cellsToPx( hitSize * ( contact.size or 1 ) )
     local half = size * 0.5
 
-    if x then
-        surface.SetDrawColor( color.r, color.g, color.b, color.a * squareAlpha * fade )
-        surface.DrawRect( math.floor( x - half ), math.floor( y - half ), size, size )
+    surface.SetDrawColor( color.r, color.g, color.b, color.a * squareAlpha * fade )
+    surface.DrawRect( math.floor( x - half ), math.floor( y - half ), size, size )
 
-        if drawnLastFrame and contact.drawnX then
-            local share = followShare( boxEase )
-            contact.drawnX = Lerp( share, contact.drawnX, x )
-            contact.drawnY = Lerp( share, contact.drawnY, y )
-
-        else
-            contact.drawnX, contact.drawnY = x, y
-
-        end
-
-    elseif not contact.drawnX or not drawnLastFrame then
-        return
-
-    end
-
-    contact.boxFrame = frame
+    contact.shownFrame = FrameNumber()
 
     local kickX, kickY = catchKickOffset( contact, scale )
-    local midX, midY = contact.drawnX + kickX, contact.drawnY + kickY
+    local midX, midY = x + kickX, y + kickY
 
-    -- each edge rounded on its own, so a gliding box slides whole instead of its far edges twitching
+    -- each edge rounded on its own, so the box lands whole on its pixels instead of its far edges twitching
     local reach = half + boxPad * scale
     local x0 = math.Round( midX - reach )
     local y0 = math.Round( midY - reach )
@@ -213,93 +200,12 @@ local function drawContacts( scale )
 end
 
 
--- The text -------------------------------------------------------------------
--- the settings along the bottom, and how far off each sound was under its box
--- the settings and the distances, same colour, same faintness, no shadow
--- side by side, a line along the bottom
-
-local textFont = "small"
-local textGap = 12 -- off the screen's edge
-local textSeparator = "     "
-local textColor = Color( 0, 0, 0 ) -- scratch, the role's colour is copied in each time
-
--- the row's pieces, measured, kept and written over
-local pieceW, pieceH = {}, {}
-
--- pieces[1] to pieces[count], the whole row's width and height
-local function measureRow( pieces, count, stacked )
-    local totalW, totalH = 0, 0
-    for i = 1, count do
-        local w, h = style:Measure( pieces[i], textFont )
-        pieceW[i], pieceH[i] = w, h
-        if stacked then
-            totalW, totalH = math.max( totalW, w ), totalH + h
-
-        else
-            totalW, totalH = totalW + w, math.max( totalH, h )
-
-        end
-    end
-
-    if not stacked and count > 1 then
-        totalW = totalW + style:Measure( textSeparator, textFont ) * ( count - 1 )
-
-    end
-    return totalW, totalH
-
-end
-
--- the row measureRow just measured, centred on x, top at y
--- alphas[i] is each piece's share of the faintness, nil for all of it
--- each piece's left edge goes in startX[i], its bottom right corner in endX[i], endY[i]
-local startX, endX, endY = {}, {}, {}
-
-local function drawRow( pieces, count, stacked, totalW, x, y, alphas )
-    local color = style:Color( deviceRole )
-    local font = style:Font( textFont )
-    local gap = not stacked and style:Measure( textSeparator, textFont ) or 0
-    -- text only lands on whole pixels, so it's snapped here, before the ends are kept
-    -- left to draw.SimpleText, it rounds its own way, and the lines off the ends jiggle against it
-    local left = math.Round( x - totalW * 0.5 )
-    y = math.Round( y )
-
-    for i = 1, count do
-        local w, h = pieceW[i], pieceH[i]
-        local pieceX = stacked and math.Round( x - w * 0.5 ) or left
-
-        textColor:SetUnpacked( color.r, color.g, color.b, color.a * hudAlpha * ( alphas and alphas[i] or 1 ) )
-        draw.SimpleText( pieces[i], font, pieceX, y, textColor )
-        startX[i], endX[i], endY[i] = pieceX, pieceX + w, y + h
-
-        if stacked then
-            y = y + h
-
-        else
-            left = left + w + gap
-
-        end
-    end
-end
-
-
--- The settings ---------------------------------------------------------------
--- along the bottom, the wheel's settings with their names in full
-
-local earsOff = { "EARS: OFF" }
-
--- centred on x, along the bottom of the screen
-local function drawReadout( pieces, x, scale )
-    local totalW, totalH = measureRow( pieces, #pieces, false )
-    local y = ScrH() - totalH - textGap * scale
-    drawRow( pieces, #pieces, false, totalW, x, y )
-
-end
-
-
 -- The distances --------------------------------------------------------------
 -- under each box, how far off its sound was, in units. the loud sound that was heard from across the map
 -- reads its number, so the two together say where it was: this bearing, this far
 
+local textFont = "small"
+local textColor = Color( 0, 0, 0 ) -- scratch, the role's colour is copied in each time
 local distanceGap = 4 -- under the box, in 1080p pixels
 
 local function drawDistances( scale )
@@ -308,11 +214,11 @@ local function drawDistances( scale )
     local font = style:Font( textFont )
 
     for _, contact in pairs( contacts ) do
-        local distance = contact.drawnDistance or contact.distance
-        if contact.boxFrame == frame and distance then
+        local distance = contact.displayDistance
+        if contact.shownFrame == frame and distance then
             local label = math.floor( distance ) .. "u"
             local w = style:Measure( label, textFont )
-            -- text only lands on whole pixels, snapped the same way drawRow does it
+            -- text only lands on whole pixels, so it's snapped here rather than left to SimpleText's own
             local x = math.Round( contact.boxCenterX - w * 0.5 )
             local y = math.Round( contact.boxBottom + distanceGap * scale )
 
@@ -324,15 +230,166 @@ local function drawDistances( scale )
 end
 
 
+-- Top Down -------------------------------------------------------------------
+-- the wheel's switch: the survey's dots and nothing else, on black, seen from straight above and turned with
+-- the wearer. any key pressed while it's up puts it away, except the ones that move them, so the plan can be
+-- read while walking: the client asks the server to clear the switch, and stops drawing at once, so the way
+-- out doesn't wait on the round trip.
+
+local topArmTime = 0.3 -- seconds after it comes up before a key counts, so a press at the pick can't close it
+local topArmedAt = 0
+local topDismissed = false
+
+-- true while the map should be drawn. also where the arm and dismiss state move on
+local function topDownShowing( wep )
+    if not wep:GetTopDown() then
+        -- cleared by the wheel or by us, so the next time it comes up starts fresh
+        topDismissed = false
+        topArmedAt = 0
+        return false
+
+    end
+
+    if topDismissed then return false end
+
+    if topArmedAt == 0 then topArmedAt = CurTime() + topArmTime end
+    return true
+
+end
+
+-- the keys that move the wearer: walking while the plan is up leaves it up. KeyPress hands over the engine's
+-- IN_ buttons rather than key codes - this is how the gamemode reads its own movement keys - so those come
+-- first, the codes after them for anything that reports those instead, and the binds catch a remapped
+-- keyboard. a key coming back up counts as one of them too: letting go of w is still walking, and the engine
+-- sends that as -forward, not as a new press
+local movingBinds = {
+    [ "+forward" ] = true,
+    [ "+back" ] = true,
+    [ "+moveleft" ] = true,
+    [ "+moveright" ] = true,
+    [ "+speed" ] = true, -- shift
+    [ "+walk" ] = true, -- the same slow walk under its own name
+    [ "+duck" ] = true, -- crouch, ctrl or wherever else it was put
+    [ "+jump" ] = true, -- space: hopping in place while reading the plan is still standing on it
+}
+
+local movingKeys = {
+    [ IN_FORWARD ] = true,
+    [ IN_BACK ] = true,
+    [ IN_MOVELEFT ] = true,
+    [ IN_MOVERIGHT ] = true,
+    [ IN_JUMP ] = true, -- space: hopping in place while reading the plan is still standing on it
+    [ IN_DUCK ] = true, -- crouch, ctrl or wherever else it was put
+    [ IN_SPEED ] = true, -- shift
+    [ IN_WALK ] = true, -- the same slow walk under its own name
+
+    -- and the key codes themselves, for anything that hands those over instead
+    [ KEY_W ] = true,
+    [ KEY_A ] = true,
+    [ KEY_S ] = true,
+    [ KEY_D ] = true,
+    [ KEY_SPACE ] = true,
+    [ KEY_LSHIFT ] = true,
+    [ KEY_RSHIFT ] = true,
+    [ KEY_LCONTROL ] = true,
+    [ KEY_RCONTROL ] = true,
+    [ KEY_C ] = true, -- crouch, for players who put it there
+}
+
+-- the names those keys can also come back as, for a layout whose codes are not the ones above
+local movingNames = {
+    w = true, a = true, s = true, d = true,
+    space = true, shift = true, ctrl = true, control = true,
+    lshift = true, rshift = true, lctrl = true, rctrl = true,
+}
+
+-- a raw key is one of them if it's a code above, its name is, or whatever key one of the moving binds sits on
+local function movingKey( key )
+    if movingKeys[key] then return true end
+
+    local name = input.GetKeyName( key )
+    if not name then return false end
+    name = string.lower( name )
+    if movingNames[name] then return true end
+
+    for bind in pairs( movingBinds ) do
+        local bound = input.LookupBinding( bind, true )
+        if bound and string.lower( bound ) == name then return true end
+
+    end
+
+    return false
+
+end
+
+-- what the wearer is holding down this instant, whatever the key event claimed: while a move is down the plan
+-- stays up, so a key that slipped past the lists above still can't close it
+local function movementHeld( ply )
+    return ply:KeyDown( IN_FORWARD ) or ply:KeyDown( IN_BACK )
+        or ply:KeyDown( IN_MOVELEFT ) or ply:KeyDown( IN_MOVERIGHT )
+        or ply:KeyDown( IN_JUMP ) or ply:KeyDown( IN_DUCK ) or ply:KeyDown( IN_SPEED )
+
+end
+
+-- a key, any key but those: a bound one or a raw one, keyboard or mouse, both hooks end up here
+local function pressTopDownAway( ply, wep )
+    if topDismissed or not IsValid( wep ) or not wep.GetTopDown then return end
+    if not wep:GetTopDown() or not wep:IsGleeSeeing( ply ) then return end
+    if CurTime() < topArmedAt then return end
+    if movementHeld( ply ) then return end
+
+    topDismissed = true
+    net.Start( "glee_ahd20_topoff" )
+        net.WriteEntity( wep )
+    net.SendToServer()
+
+end
+
+hook.Add( "KeyPress", "glee_ahd20_topdown", function( ply, key )
+    if ply ~= LocalPlayer() then return end
+    if movingKey( key ) then return end
+
+    pressTopDownAway( ply, ply:GetActiveWeapon() )
+
+end )
+
+hook.Add( "PlayerBindPress", "glee_ahd20_topdown", function( ply, bind, pressed )
+    if not pressed or ply ~= LocalPlayer() then return end
+    -- a command starting with - is a key coming back up, not going down: movement sends both, and only the
+    -- press is a press
+    if string.sub( bind, 1, 1 ) == "-" then return end
+    if movingBinds[ bind ] then return end
+
+    pressTopDownAway( ply, ply:GetActiveWeapon() )
+
+end )
+
+
 -- Drawing it all -------------------------------------------------------------
 
--- every frame they're down. flipped down with the ears off, only says so, where the settings would be
+-- every frame they're down
 local function drawOverlay( wep, wearer )
     if not wep:IsGleeSeeing( wearer ) then return end
 
     setView()
 
+    -- the only place anything is read off the world: the lens and both maps hold their pixels
+    local now = CurTime()
+    if now >= displayAt then
+        displayAt = now + displayEvery
+        refreshContacts()
+        haptic.sampleScreen()
+
+    end
+
     local scale = style:ScaledExact( 1 )
+
+    -- the wheel's Top Down: the survey's dots alone, from above, on black, and none of the rest
+    if topDownShowing( wep ) then
+        haptic.drawGroundTop( scale, wep:GleeFlipOffset() )
+        return
+
+    end
 
     -- straight ahead: the reference every square's size is measured against
     local axisX, axisY = projectDirection( 1, 0, 0 )
@@ -340,12 +397,6 @@ local function drawOverlay( wep, wearer )
 
     -- the floor of the picture, so it goes under everything else
     if wep:GetGroundBlips() then haptic.drawGround( scale ) end
-
-    if not radarRunning( wep, wearer ) then
-        drawReadout( earsOff, axisX, scale )
-        return
-
-    end
 
     drawContacts( scale )
     drawDistances( scale )
