@@ -1,10 +1,10 @@
 include( "shared.lua" )
 
--- Anything alive nearby is added on top of the world, flat, through walls, before the T-7 makes its picture.
+-- Anything alive nearby is added on top of the world, flat, through walls, before the MVG-7 makes its picture.
 -- Walls never move, so they still cancel to black, only these moving shows. Held still, they vanish too.
--- The motion camera itself is glee_nvg_t7's cl_init.lua.
+-- The motion camera itself is glee_nvg_mvg7's cl_init.lua.
 
-local silhouetteMat = CreateMaterial( "glee_nvg_t7_deep_silhouette", "UnlitGeneric", {
+local silhouetteMat = CreateMaterial( "glee_nvg_mvg8_silhouette", "UnlitGeneric", {
     ["$basetexture"] = "vgui/white",
     ["$model"] = 1,
     ["$ignorez"] = 1,

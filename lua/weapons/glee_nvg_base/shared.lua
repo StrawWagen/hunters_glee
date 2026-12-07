@@ -36,12 +36,12 @@ SWEP.WornOnAttachment = {
 SWEP.GleeNVG = {}
 
 -- goggles with a picture of their own define SWEP:DrawGleeVision( wearer ), clientside
--- it's drawn over the picture after the tint, before the vignette. see glee_nvg_t7
+-- it's drawn over the picture after the tint, before the vignette. see glee_nvg_mvg7
 
 -- goggles that draw into the world itself define SWEP:DrawGleeWorld( wearer ), clientside
--- it's drawn after everything else in the world, so it's in the picture the vision starts from. see glee_nvg_t7_deep
+-- it's drawn after everything else in the world, so it's in the picture the vision starts from. see glee_nvg_mvg8
 
--- the vignette drawn this frame, goggles with a setting for it override this, see glee_nvg_t7
+-- the vignette drawn this frame, goggles with a setting for it override this, see glee_nvg_mvg7
 function SWEP:CurrentVignette()
     return self.GleeNVG.vignette
 
@@ -70,7 +70,7 @@ function SWEP:SetupDataTables()
 end
 
 -- flipping, first, then the wearable's, keys handled by OnGleeAction in init.lua
--- goggles with more add theirs to this, see glee_nvg_pvs14
+-- goggles with more add theirs to this, see glee_nvg_rhd20
 -- built as it's asked for, so the labels are current
 function SWEP:GetGleeActions()
     local actions = BaseClass.GetGleeActions( self )

@@ -12,15 +12,15 @@
 SWEP.Base = "glee_nvg_base"
 DEFINE_BASECLASS( "glee_nvg_base" )
 
-SWEP.PrintName = "PVS-14 Haptic Vision"
+SWEP.PrintName = "RHD-20 Haptic Vision"
 SWEP.Category = "Hunter's Glee"
 SWEP.SubCategory = "Vision Augments"
 SWEP.Author = "ye + Straw W Wagen"
 SWEP.Spawnable = true
-SWEP.WorldModel = "models/glee/nvg/nvg_t7.mdl" -- the T-7's model, on purpose
+SWEP.WorldModel = "models/glee/nvg/nvg_mvg7.mdl" -- the MVG-7's model, on purpose
 
 if CLIENT then
-    terminator_Extras.glee_CL_SetupSwep( SWEP, "glee_nvg_pvs14", "materials/vgui/hud/glee_nvg_pvs14.png" )
+    terminator_Extras.glee_CL_SetupSwep( SWEP, "glee_nvg_rhd20", "materials/vgui/hud/glee_nvg_rhd20.png" )
 
 end
 
@@ -33,6 +33,9 @@ SWEP.GleeNVG = {
     tint = Color( 230, 230, 255 ),
     vignette = { start = 0.5, finish = 0.95, aspect = "full", roundness = 4 }, -- one tube, a monocular
 }
+
+-- the light the player is standing in, down the right of the screen, see glee_nvg_base's cl_init.lua
+SWEP.GleeBrightnessMeter = true
 
 -- raysPerSecond = fired per second, spread over the frames, so the sweep runs the same speed at any framerate
 -- a full sweep takes the cone's points / raysPerSecond seconds, see SWEP.Resolutions

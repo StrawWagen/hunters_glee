@@ -165,6 +165,105 @@ local function drawVignette( vignette, offsetY )
 end
 
 
+-- The brightness readout -----------------------------------------------------
+-- the light the player stands in, read from the map's lighting rather than the picture, so the lamp, the gain
+-- and the tint never reach the number. down the right edge, a bar and the reading as a percentage, drawn over
+-- the vignette so it stays legible there. goggles opt in with SWEP.GleeBrightnessMeter
+
+local meterStyle = terminator_Extras.glee_Style( "hl2" )
+local meterColor = Color( 0, 0, 0 ) -- scratch, the role's colour is copied in each draw
+
+local meterBarWidth = 10 -- 1080p pixels, times the style's scale
+local meterBarHeight = 280
+local meterEdge = 100 -- the bar's right edge, off the screen's
+local meterGap = 12 -- between the bar and the number
+local meterBorderAlpha = 0.55
+local meterFillAlpha = 0.85
+local meterTrackAlpha = 0.14
+local meterEase = 8 -- per second, how quickly the reading follows the light
+local meterShadow = Color( 0, 0, 0, 160 )
+
+-- a position's light as a share of the bar, 0 pitch black and 1 fully lit. luminance, so green counts for
+-- most of what the eye reads as brightness, the same way the picture looks
+local function lightShare( pos )
+    local light = render.GetLightColor( pos )
+    local luminance = 0.2126 * light.x + 0.7152 * light.y + 0.0722 * light.z
+    return math.Clamp( luminance, 0, 1 )
+
+end
+
+local function drawBrightnessMeter( wep, offsetY )
+    local share = wep.glee_Brightness or 0 -- lightShare already keeps it in 0..1, and Lerp between two of those
+    local scale = meterStyle:ScaledExact( 1 )
+    local color = meterStyle:Color( "text" )
+    local captionColor = meterStyle:Color( "disabled" )
+    local capColor = meterStyle:Color( "chosen" )
+    -- Measure wants the role and resolves it itself; draw.SimpleText wants the resolved name
+    local fontRole, captionRole = "medium", "tiny"
+    local font = meterStyle:Font( fontRole )
+    local captionFont = meterStyle:Font( captionRole )
+
+    local barW = math.Round( meterBarWidth * scale )
+    local barH = math.Round( meterBarHeight * scale )
+    local x = math.Round( ScrW() - meterEdge * scale ) - barW
+    local top = math.Round( ScrH() * 0.5 - barH * 0.5 + offsetY )
+    local filled = math.Round( barH * share )
+
+    -- a role's colour at a share of its own alpha, on the scratch colour the draws share
+    local function useColor( roleColor, alpha )
+        meterColor:SetUnpacked( roleColor.r, roleColor.g, roleColor.b, roleColor.a * alpha )
+        surface.SetDrawColor( meterColor )
+
+    end
+
+    cam.Start2D()
+        cam.IgnoreZ( true ) -- the viewmodel's depth would cut into it, same as the vignette
+
+        -- one solid column, no backing panel: a faint track with the lit part drawn over it
+        useColor( color, meterTrackAlpha )
+        surface.DrawRect( x, top, barW, barH )
+
+        if filled > 0 then
+            useColor( color, meterFillAlpha )
+            surface.DrawRect( x, top + barH - filled, barW, filled )
+
+        end
+
+        -- the yellow outline: a hairline around the whole column
+        useColor( color, meterBorderAlpha )
+        surface.DrawRect( x - 1, top - 1, barW + 2, 1 )
+        surface.DrawRect( x - 1, top + barH, barW + 2, 1 )
+        surface.DrawRect( x - 1, top - 1, 1, barH + 2 )
+        surface.DrawRect( x + barW, top - 1, 1, barH + 2 )
+
+        -- a bright lid on the reading, so the exact level catches the eye
+        if filled > 0 then
+            useColor( capColor, 0.9 )
+            surface.DrawRect( x, top + barH - filled, barW, math.max( 1, math.Round( 2 * scale ) ) )
+
+        end
+
+        local caption = "LIGHT"
+        local captionW, captionH = meterStyle:Measure( caption, captionRole )
+        draw.SimpleText( caption, captionFont, math.Round( x + barW * 0.5 - captionW * 0.5 ),
+            math.Round( top - 4 * scale - captionH ), captionColor )
+
+        -- any light at all reads at least 1%: a dim corner is dim, not pitch black
+        local percent = math.Round( share * 100 )
+        if share > 0 then percent = math.max( 1, percent ) end
+
+        local label = percent .. "%"
+        local labelW = meterStyle:Measure( label, fontRole )
+        local labelX = math.Round( x + barW * 0.5 - labelW * 0.5 )
+        local labelY = math.Round( top + barH + meterGap * scale )
+        -- the shadow keeps it legible over a blown-out picture
+        draw.SimpleText( label, font, labelX + 1, labelY + 1, meterShadow )
+        draw.SimpleText( label, font, labelX, labelY, color )
+    cam.End2D()
+
+end
+
+
 -- The picture ----------------------------------------------------------------
 
 local colorMod = {
@@ -231,6 +330,9 @@ local function drawVision( wep, wearer )
     local vignette = wep:CurrentVignette()
     if vignette then drawVignette( vignette, wep:GleeFlipOffset() ) end
 
+    -- after the vignette as well, so the reading isn't dimmed by the edge it sits on
+    if wep.GleeBrightnessMeter then drawBrightnessMeter( wep, wep:GleeFlipOffset() ) end
+
 end
 
 -- a strip across the screen, fading from fromAlpha at the top to toAlpha at the bottom
@@ -284,6 +386,16 @@ function SWEP.SetupWear( wear )
 
     wear:Hook( "Think", function( wep )
         advanceFlip( wep, wearer )
+
+        -- the brightness readout: sampled here rather than in the draw hook, so the light is asked for outside
+        -- the render pass, and eased so stepping from one light cell to the next reads as a change, not a jump.
+        -- from the eyes, since the origin is the bottom of the collision box, inside the floor brush, and a
+        -- light sample taken from inside solid comes back black
+        if not wep.GleeBrightnessMeter then return end
+
+        local target = lightShare( wearer:EyePos() )
+        local share = 1 - math.exp( -meterEase * FrameTime() )
+        wep.glee_Brightness = Lerp( share, wep.glee_Brightness or target, target )
 
     end )
     -- the share only moves while they're worn, taken off they're flipped up, see OwnerChanged in init.lua

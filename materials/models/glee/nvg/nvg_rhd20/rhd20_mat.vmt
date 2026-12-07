@@ -1,8 +1,8 @@
 VertexLitGeneric
 {
-    $basetexture "models/glee/nvg/nvg_pvs14/pvs14_diffuse_2k"
+    $basetexture "models/glee/nvg/nvg_rhd20/rhd20_diffuse_2k"
 
-    $bumpmap "models/glee/nvg/nvg_pvs14/pvs14_normal_2k"
+    $bumpmap "models/glee/nvg/nvg_rhd20/rhd20_normal_2k"
     $basemapalphaphongmask "0"
     $phong 1
     $phongfresnelranges "[0 0.5 1]"
