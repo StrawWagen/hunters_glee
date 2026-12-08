@@ -507,9 +507,9 @@ local items = {
             -- the goggles themselves are lua/weapons/glee_nvg_base and its children
             local goggles = {
                 "glee_nvg_gpnvg",
-                "glee_nvg_t7",
-                "glee_nvg_t7_deep",
-                "glee_nvg_pvs14",
+                "glee_nvg_mvg7",
+                "glee_nvg_mvg8",
+                "glee_nvg_rhd20",
             }
             shopHelpers.purchaseWeapon( purchaser, {
                 class = goggles[math.random( #goggles )],

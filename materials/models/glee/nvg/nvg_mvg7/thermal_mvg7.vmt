@@ -1,8 +1,8 @@
 VertexLitGeneric
 {
-    $basetexture "models/glee/nvg/nvg_t7/thermal_spi_t7_diff"
+    $basetexture "models/glee/nvg/nvg_mvg7/thermal_mvg7_diff"
 
-    $bumpmap "models/glee/nvg/nvg_t7/thermal_spi_t7_nrm"
+    $bumpmap "models/glee/nvg/nvg_mvg7/thermal_mvg7_nrm"
     $basemapalphaphongmask "0"
     $phong 1
     $phongfresnelranges "[0 0.5 1]"

@@ -44,11 +44,10 @@ SWEP.GleeNVGOffSound = "hunters_glee/nvg/nvg_off_1.wav"
 SWEP.GleeNVG = {}
 
 -- goggles with a picture of their own define SWEP:DrawGleeVision( wearer ), clientside
--- it's drawn over the picture after the tint, before the vignette. see glee_nvg_t7
+-- it's drawn over the picture after the tint, before the vignette. see glee_nvg_mvg7
 
 -- goggles that draw into the world itself define SWEP:DrawGleeWorld( wearer ), clientside
--- it's drawn after everything else in the world, so it's in the picture the vision starts from. see glee_nvg_t7_deep
-
+-- it's drawn after everything else in the world, so it's in the picture the vision starts from. see glee_nvg_mvg8
 
 --[[---------------------------------------------------------
     SWEP:CurrentVignette

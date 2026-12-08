@@ -180,20 +180,24 @@ end
 
 
 -- Contacts -------------------------------------------------------------------
--- one per thing the rays found, holding where the rays landed on it, until the sweep comes back round
+-- one per thing the rays found, holding where the rays landed on it, for at least detectHold after it was last seen
 -- only the rays find things, so what traces pass through never shows
 -- the snakes and fungus are SOLID_NONE, and that's deliberate
 -- blipping them without a ray reaching them lit the fungus up on sight
 
 local detectLife = 10 -- a target counts as new again after this long without being hit
 local detectSound = "buttons/combine_button7.wav" -- combine terminal chirp, short and electronic
-local maxHits = 64 -- per contact. past it, the oldest hits are written over
+local maxHits = 64 -- per contact each sweep. past it, the oldest hits are written over
 
--- a hit lasts until the sweep comes back round to its point, hit there again or not, then fades out over this
+-- a hit lasts at least one sweep and at least detectHold after it was last seen, then fades out over this
 local retireFade = 0.3 -- seconds
+
+-- how long after the ray that caught it a hit stays up, however fast the sweep comes back round
+local detectHold = 3 -- seconds
 
 -- [ent] = {
 --     seen = the last hit
+--     sweep = the sweep that hit it last, see recordHit
 --     beepedAt = when it last beeped
 --     name = worked out once, on first contact
 --     hits, hitCount, hitTotal = see recordHit
@@ -258,7 +262,7 @@ end
 
 -- localDir is the bearing the ray went out on, local to the eyes, so its blip sits on the lens like the sweep's
 -- bare, nothing else was on the line, see pulse
--- retireRay is raysFired when the sweep next reaches this hit's point, the hit retires then
+-- retireRay is raysFired when this hit retires: one sweep away, or detectHold from now, whichever is later
 -- beeps once per target, until it's gone unhit for detectLife
 local function recordHit( ent, localDir, bare, retireRay )
     local now = CurTime()
@@ -272,6 +276,15 @@ local function recordHit( ent, localDir, bare, retireRay )
             hitTotal = 0,
         }
         contacts[ent] = contact
+
+    end
+
+    -- a sweep's first hit drops blips from earlier sweeps, so an entity doesn't trail its old positions;
+    -- when a sweep stops finding it, the last blips are all that is left, held by detectHold
+    if contact.sweep ~= sweepPass then
+        contact.sweep = sweepPass
+        contact.hitTotal = 0
+        contact.hitCount = 0
 
     end
 
@@ -346,6 +359,8 @@ local function pulse( me, wep )
 
     updateSlowed( wep )
     local rate = currentRate( wep )
+    -- the hold in rays: a sweep's worth, or detectHold at this rate, whichever is more
+    local holdRays = math.max( count, rate * detectHold )
     fadeRays = rate * retireFade
     raysOwed = raysOwed + rate * FrameTime()
     local perFrame = math.min( math.floor( raysOwed ), count )
@@ -366,8 +381,8 @@ local function pulse( me, wep )
             local sight = trace( eyePos, along( sightEnd, eyePos, worldDir, wavelength.length ), me )
             local bare = not sight.Hit or sight.Entity == hit
 
-            -- a whole sweep's worth of rays from now is this same point again
-            recordHit( hit, localDir, bare, raysFired + count )
+            -- this point comes round again in count rays, but the hit holds for holdRays
+            recordHit( hit, localDir, bare, raysFired + holdRays )
 
         end
     end

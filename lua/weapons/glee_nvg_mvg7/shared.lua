@@ -6,15 +6,15 @@
 SWEP.Base = "glee_nvg_base"
 DEFINE_BASECLASS( "glee_nvg_base" )
 
-SWEP.PrintName = "T-7 Motion Vision"
+SWEP.PrintName = "MVG-7 Motion Vision"
 SWEP.Category = "Hunter's Glee"
 SWEP.SubCategory = "Vision Augments"
 SWEP.Author = "ye + Straw W Wagen"
 SWEP.Spawnable = true
-SWEP.WorldModel = "models/glee/nvg/nvg_pvs14.mdl" -- the PVS-14's model, on purpose
+SWEP.WorldModel = "models/glee/nvg/nvg_rhd20.mdl" -- the RHD-20's model, on purpose
 
 if CLIENT then
-    terminator_Extras.glee_CL_SetupSwep( SWEP, "glee_nvg_t7", "materials/vgui/hud/glee_nvg_t7.png" )
+    terminator_Extras.glee_CL_SetupSwep( SWEP, "glee_nvg_mvg7", "materials/vgui/hud/glee_nvg_mvg7.png" )
 
 end
 

@@ -139,6 +139,97 @@ local function drawFlipWipe( wep, wearer )
 end
 
 
+-- The brightness readout -----------------------------------------------------
+-- the light the player stands in, read from the map's lighting rather than the picture, so the lamp, the gain
+-- and the tint never reach it. down the right edge, a bar under a caption, drawn over the vignette so it stays
+-- legible there. goggles opt in with SWEP.GleeBrightnessMeter
+
+local meterStyle = terminator_Extras.glee_Style( "hl2" )
+local meterColor = Color( 0, 0, 0 ) -- scratch, the role's colour is copied in each draw
+
+local meterBarWidth = 10 -- 1080p pixels, times the style's scale
+local meterBarHeight = 280
+local meterEdge = 100 -- the bar's right edge, off the screen's
+local meterFillAlpha = 0.85
+local meterTrackAlpha = 0.14
+local meterEase = 8 -- per second, how quickly the reading follows the light
+local meterShadow = Color( 0, 0, 0, 160 )
+
+-- the survey planes' own grain, so the readout reads as the same phosphor as the map. the tile is the source
+-- texture's size, one texel a screen pixel, the same density cl_ground.lua's planeTilePx draws its patches at
+local meterGrain = Material( "vgui/hud/ahd20_plane.png", "noclamp smooth" )
+if meterGrain:IsError() then meterGrain = Material( "vgui/white" ) end
+local meterGrainTile = 128
+
+-- a position's light as a share of the bar, 0 pitch black and 1 fully lit. luminance, so green counts for
+-- most of what the eye reads as brightness, the same way the picture looks
+local function lightShare( pos )
+    local light = render.GetLightColor( pos )
+    local luminance = 0.2126 * light.x + 0.7152 * light.y + 0.0722 * light.z
+    return math.Clamp( luminance, 0, 1 )
+
+end
+
+local function drawBrightnessMeter( wep, offsetY )
+    local share = wep.glee_Brightness or 0 -- lightShare already keeps it in 0..1, and Lerp between two of those
+    local scale = meterStyle:ScaledExact( 1 )
+    local color = meterStyle:Color( "text" )
+    local capColor = meterStyle:Color( "chosen" )
+    -- Measure wants the role and resolves it itself; draw.SimpleText wants the resolved name
+    local captionRole = "tiny"
+    local captionFont = meterStyle:Font( captionRole )
+
+    local barW = math.Round( meterBarWidth * scale )
+    local barH = math.Round( meterBarHeight * scale )
+    local x = math.Round( ScrW() - meterEdge * scale ) - barW
+    local top = math.Round( ScrH() * 0.5 - barH * 0.5 + offsetY )
+    local filled = math.Round( barH * share )
+
+    -- a role's colour at a share of its own alpha, on the scratch colour the draws share
+    local function useColor( roleColor, alpha )
+        meterColor:SetUnpacked( roleColor.r, roleColor.g, roleColor.b, roleColor.a * alpha )
+        surface.SetDrawColor( meterColor )
+
+    end
+
+    cam.Start2D()
+        cam.IgnoreZ( true ) -- the viewmodel's depth would cut into it, same as the vignette
+
+        -- one solid column, no backing panel: a faint track with the lit part drawn over it. the track carries
+        -- the survey planes' grain, so the readout and the map it belongs to share one surface
+        useColor( color, meterTrackAlpha )
+        surface.SetMaterial( meterGrain )
+        surface.DrawTexturedRectUV( x, top, barW, barH, x / meterGrainTile, top / meterGrainTile,
+            ( x + barW ) / meterGrainTile, ( top + barH ) / meterGrainTile )
+
+        if filled > 0 then
+            useColor( color, meterFillAlpha )
+            surface.DrawRect( x, top + barH - filled, barW, filled )
+
+        end
+
+        -- nothing outlines it: the column stands on its own, lit share over the grain and nothing else
+
+        -- a bright lid on the reading, so the exact level catches the eye
+        if filled > 0 then
+            useColor( capColor, 0.9 )
+            surface.DrawRect( x, top + barH - filled, barW, math.max( 1, math.Round( 2 * scale ) ) )
+
+        end
+
+        -- the caption is part of the lit column, so it takes the bar's own colour rather than the disabled
+        -- one, shadowed so it stays legible over a picture bright enough to swallow it
+        local caption = "LIGHT"
+        local captionW, captionH = meterStyle:Measure( caption, captionRole )
+        local captionX = math.Round( x + barW * 0.5 - captionW * 0.5 )
+        local captionY = math.Round( top - 4 * scale - captionH )
+        draw.SimpleText( caption, captionFont, captionX + 1, captionY + 1, meterShadow )
+        draw.SimpleText( caption, captionFont, captionX, captionY, color )
+    cam.End2D()
+
+end
+
+
 -- The picture ----------------------------------------------------------------
 
 local colorMod = {
@@ -191,6 +282,13 @@ local function drawVision( wep, wearer )
     local vignette = wep:CurrentVignette()
     if vignette then vignetteShared.draw( vignette, wep:GleeFlipOffset() ) end
 
+    -- after the vignette as well, so the reading isn't dimmed by the edge it sits on
+    -- goggles drawing a picture of their own instead hide it, see the AHD-20's Top Down map
+    if wep.GleeBrightnessMeter and not ( wep.GetTopDown and wep:GetTopDown() ) then
+        drawBrightnessMeter( wep, wep:GleeFlipOffset() )
+
+    end
+
 end
 
 
@@ -211,6 +309,26 @@ local function setupLamp( wear, wearer )
     end
     wear:OnRemove( removeLamp )
 
+    wear:Hook( "Think", function( wep )
+        advanceFlip( wep, wearer )
+
+        -- the brightness readout: sampled here rather than in the draw hook, so the light is asked for outside
+        -- the render pass, and eased so stepping from one light cell to the next reads as a change, not a jump.
+        -- from the eyes, since the origin is the bottom of the collision box, inside the floor brush, and a
+        -- light sample taken from inside solid comes back black
+        if not wep.GleeBrightnessMeter then return end
+
+        local target = lightShare( wearer:EyePos() )
+        local share = 1 - math.exp( -meterEase * FrameTime() )
+        wep.glee_Brightness = Lerp( share, wep.glee_Brightness or target, target )
+
+    end )
+    -- the share only moves while they're worn, taken off they're flipped up, see OwnerChanged in init.lua
+    wear:OnRemove( function()
+        local wep = wear.weapon
+        if IsValid( wep ) then wep.glee_FlipShare = 0 end
+
+    end )
     wear:Hook( "PreRender", function( wep )
         local vision = wep.GleeNVG
         local brightness = vision.lamp

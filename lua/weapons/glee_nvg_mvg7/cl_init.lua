@@ -39,7 +39,7 @@ end
 
 local function makeTarget( name, w, h )
     -- render targets live until disconnect under their name, one that changes how it's made needs a new name
-    local fullName = "glee_nvg_t7_" .. name .. "_" .. w .. "x" .. h
+    local fullName = "glee_nvg_mvg7_" .. name .. "_" .. w .. "x" .. h
     -- the screen's exact size. GetRenderTarget rounds to a power of 2, and a stretched copy reads as all changed
     local target = GetRenderTargetEx( fullName, w, h,
         RT_SIZE_FULL_FRAME_BUFFER,
@@ -90,7 +90,7 @@ local grainSize = 128
 local grainMat
 
 local function makeGrain()
-    local fullName = "glee_nvg_t7_grain_" .. grainSize
+    local fullName = "glee_nvg_mvg7_grain_" .. grainSize
     local target = GetRenderTargetEx( fullName, grainSize, grainSize,
         RT_SIZE_NO_CHANGE,
         MATERIAL_RT_DEPTH_NONE,
