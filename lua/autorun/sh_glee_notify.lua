@@ -31,7 +31,7 @@
     addNum keeps a running total in the {num}, the same message again adds to it.
 
     The same message again flashes the one already up and restarts its time.
-    Messages sharing a replaceKey replace each other, for a count that keeps changing.
+    One with a replaceKey replaces whatever has the same key instead, for a count that keeps changing.
     huntersGlee_CancelNotify takes one down early, by that key.
     The server sends to the players in the table, the client shows it to itself, plys nil or { LocalPlayer() }.
     Call it from one realm, shared code that runs on both shows it twice.
@@ -111,6 +111,9 @@ local function checkedState( data, state )
 
     end
 
+    local flashInterval = pick( data.flashInterval, state )
+    if flashInterval ~= nil and ( not isnumber( flashInterval ) or flashInterval <= 0 ) then error( "GLEE: notify flashInterval has to be above 0", 4 ) end
+
     local time = pick( data.time, state ) or defaultTime
     if not isnumber( time ) then error( "GLEE: notify time has to be a number", 4 ) end
 
@@ -127,7 +130,7 @@ local function checkedState( data, state )
         replaceKey = pick( data.replaceKey, state ),
         style = pick( data.style, state ),
         extraFlashes = extraFlashes,
-        flashInterval = pick( data.flashInterval, state ),
+        flashInterval = flashInterval,
         icon = icon,
         iconWeapon = iconWeapon,
         iconSize = iconSize,

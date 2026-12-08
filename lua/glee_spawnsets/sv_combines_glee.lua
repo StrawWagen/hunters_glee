@@ -53,7 +53,6 @@ local spawnSet = {
             spawnSameZ = true,
             difficultyCost = { 2, 4 },
             difficultyNeeded = { 100, 150 },
-            countClass = genericCombineCounter,
         },
         {
             hardRandomChance = { 0, 15 },
@@ -74,7 +73,6 @@ local spawnSet = {
             spawnSameZ = true,
             difficultyCost = { 4, 6 },
             difficultyNeeded = { 150, 200 },
-            countClass = genericCombineCounter,
         },
         {
             hardRandomChance = { 0, 5 },

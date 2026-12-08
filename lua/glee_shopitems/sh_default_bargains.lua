@@ -1398,6 +1398,7 @@ end
 -- linked to the baby it handed them, see glee_coughing_baby
 -- once that baby dies, its soul haunts them every life, crying on the schedule the baby's cries were on
 -- see glee_coughing_baby_soul
+-- if the baby escapes on someone's back, it never dies, and the bargain ends
 local babyClass = "glee_coughing_baby"
 local babyWeaponClass = "glee_backpackable_coughingbaby"
 
@@ -1447,6 +1448,19 @@ if SERVER then
                 end
 
                 huntersGlee_Announce( { owner }, 10, 8, "My Coughing Baby...\nIs dead...\nI have failed as a parent." )
+
+            end )
+
+            -- carried out on someone's back, it's safe, the bargain's over
+            self:Hook( "glee_carrying_escapedwith", function( escaper, ent )
+                if ent ~= self.baby then return end
+
+                if escaper == owner then
+                    huntersGlee_Announce( { owner }, 10, 8, "We made it out...\nMy Coughing Baby is safe." )
+
+                end
+
+                owner:RemoveStatusEffect( "coughing_baby_parent" )
 
             end )
 

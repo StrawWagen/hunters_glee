@@ -29,7 +29,7 @@
         held, HoldAim it while a key is down.
             the mouse aims, the view holds still.
             letting go picks whatever's aimed at, then closes.
-            HoldAim( bind ) lets go when that bind's key comes up, or call Release yourself.
+            HoldAim( IN_USE ) lets go when use comes up, or call Release yourself.
             for a quick pick off a key, glee_FlickPickWheel does all that, see the bottom.
 
     an item with hold isn't picked on the release, it fills from the middle out first.
@@ -106,7 +106,8 @@ PANEL.Init = function( self )
     self._chosenAt   = nil
 
     self._held = false
-    self._holdBind = nil
+    self._holdKey = nil -- an IN_ enum
+    self._holdKeyDown = false
     self._aimX, self._aimY = 0, 0
 
     -- the hold item filling, see Holding
@@ -440,21 +441,23 @@ PANEL.OnKeyCodePressed = function( self, keyCode )
 
 end
 
--- input, not KeyDown, the player's keys aren't known clientside in singleplayer
-local function isBindDown( bind )
-    local key = input.LookupBinding( bind )
-    if not key then return false end
-
-    return input.IsButtonDown( input.GetKeyCode( key ) )
-
-end
-
 -- the mouse aims from the centre, and the view holds still, until Release or Close
--- bind, optional, eg "+attack", Releases it once that bind's key is up
-PANEL.HoldAim = function( self, bind )
+-- inKey, optional, an IN_ enum eg IN_ATTACK, Releases it once that's up
+PANEL.HoldAim = function( self, inKey )
     self._held = true
-    self._holdBind = bind
+    self._holdKey = inKey
+    self._holdKeyDown = true -- it was just pressed to open this
     self._aimX, self._aimY = 0, 0
+
+    -- the usercmd, not input.LookupBinding, that only knows one key per bind
+    -- players with two keys on use would see it close on its first frame
+    -- and CreateMove, not KeyDown, the player's keys aren't known clientside in singleplayer
+    if inKey then
+        hook.Add( "CreateMove", self, function( wheel, cmd )
+            wheel._holdKeyDown = cmd:KeyDown( wheel._holdKey )
+
+        end )
+    end
 
     hook.Add( "InputMouseApply", self, function( wheel, _cmd, x, y )
         local aimX, aimY = wheel._aimX + x, wheel._aimY + y
@@ -496,6 +499,7 @@ PANEL.Close = function( self )
     self:SetMouseInputEnabled( false )
     self:SetKeyboardInputEnabled( false )
     hook.Remove( "InputMouseApply", self )
+    hook.Remove( "CreateMove", self )
 
     self:NewAnimation( self:Style():ExitDuration( slotsOnPage( self ) ), 0, -1, function( _, wheel )
         wheel:Remove()
@@ -534,7 +538,7 @@ PANEL.Think = function( self )
         thinkHold( self )
         if not IsValid( self ) or self._exitingAt then return end
 
-    elseif self._holdBind and not isBindDown( self._holdBind ) then
+    elseif self._holdKey and not self._holdKeyDown then
         self:Release()
         if not IsValid( self ) or self._exitingAt or self._holdSlot then return end
 
@@ -906,8 +910,8 @@ terminator_Extras = terminator_Extras or {}
 -- for simple interactions only, a pick that's wrong has to cost nothing, there's no confirming it
 -- sizes and centres it, and takes over from the last one, only one's ever up
 -- arg1, the wheel, with its items set
--- arg2, optional bind, eg "+use", letting go of its key picks. without one, call wheel:Release yourself
-function terminator_Extras.glee_FlickPickWheel( wheel, bind )
+-- arg2, optional IN_ enum, eg IN_USE, letting go of it picks. without one, call wheel:Release yourself
+function terminator_Extras.glee_FlickPickWheel( wheel, inKey )
     -- on terminator_Extras, so an autorefresh of this file still finds it, a held one holds the mouse
     local old = terminator_Extras.glee_FlickPickedWheel
     if IsValid( old ) then old:Remove() end
@@ -917,7 +921,7 @@ function terminator_Extras.glee_FlickPickWheel( wheel, bind )
     wheel:SetSize( outer * 2, outer * 2 )
     wheel:Center()
 
-    wheel:HoldAim( bind )
+    wheel:HoldAim( inKey )
     LocalPlayer():EmitSound( "physics/wood/wood_crate_impact_soft3.wav", 50, 200, 0.45 )
 
 end

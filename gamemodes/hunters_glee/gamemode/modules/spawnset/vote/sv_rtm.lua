@@ -22,7 +22,7 @@ RTM.ChatCommands = {
 
 local config = {
     RTMPercentPlayersRequired = 0.45,
-    PlyRTMCooldownSeconds = 20,
+    PlyRTMCooldownSeconds = 5,
 
 }
 
@@ -75,6 +75,12 @@ local function currentMiseryUnsuited()
 
 end
 
+-- players left, and the misery needs more than are here. nobody has to vote it out, see RTM.ShouldChange
+local function currentMiseryLacksPlayers()
+    return not GAMEMODE:DoesSpawnsetSuitPlayerCount( GAMEMODE:GetSpawnSetName() )
+
+end
+
 function RTM.GetThreshold()
     if currentMiseryUnsuited() then return 1 end
 
@@ -94,6 +100,7 @@ function RTM.ShouldChange()
     local totalPlayers = RTM.GetPlayerCount()
 
     if totalPlayers == 0 then return end
+    if currentMiseryLacksPlayers() then return true end
 
     return totalVotes >= RTM.GetThreshold()
 
@@ -112,6 +119,10 @@ function RTM.Start()
     if currentMiseryUnsuited() then
         local prettyName = GAMEMODE:GetPrettyNameOfSpawnSet( GAMEMODE:GetSpawnSetName() )
         PrintMessage( HUD_PRINTTALK, "GLEE: " .. prettyName .. " doesn't fit this Map...\nThis vote came already rocked." )
+
+    elseif currentMiseryLacksPlayers() then
+        local prettyName = GAMEMODE:GetPrettyNameOfSpawnSet( GAMEMODE:GetSpawnSetName() )
+        PrintMessage( HUD_PRINTTALK, "GLEE: " .. prettyName .. " needs more players...\nThis vote came already rocked." )
 
     else
         PrintMessage( HUD_PRINTTALK, "The vote has been rocked, Misery vote imminent." )

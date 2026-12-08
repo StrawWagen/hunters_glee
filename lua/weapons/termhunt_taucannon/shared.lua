@@ -263,13 +263,18 @@ function SWEP:DumpCharge()
     self:FireBullets( bullet )
 
     if beamEnd then
-        local beamData = EffectData()
-        beamData:SetStart( beamStart )
-        beamData:SetOrigin( beamEnd )
-        beamData:SetEntity( self )
-        beamData:SetAttachment( 1 )
-        beamData:SetScale( chargeLevel )
-        util.Effect( "eff_huntersglee_taubeam", beamData )
+        -- the shooter predicts their own beam, and the server's util.Effect skips them while they do
+        -- prediction reruns the same shot, so only its first run draws
+        if SERVER or IsFirstTimePredicted() then
+            local beamData = EffectData()
+            beamData:SetStart( beamStart )
+            beamData:SetOrigin( beamEnd )
+            beamData:SetEntity( self )
+            beamData:SetAttachment( 1 )
+            beamData:SetScale( chargeLevel )
+            util.Effect( "eff_huntersglee_taubeam", beamData )
+
+        end
 
         if SERVER then
             beamFlyby( owner, beamStart, beamEnd, chargeLevel )

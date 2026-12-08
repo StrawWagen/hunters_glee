@@ -7,16 +7,19 @@
     Each fades out once its time is up, and is removed once it's gone. A client notice's think can change that, see noticeMeta.
     Each keeps its alive and dead fields, and switches over when the player dies or spawns.
     The stack sits above the ammo counter, and sinks into its place once there hasn't been one for a while.
+    The voice feed's rows are the bottom of the stack, the notices sit on them, see cl_voicefeed.lua.
 
-    Return true from glee_hideNotices to hide the feed, like glee_blockGenericAnnouncements hides
-    the announcing text. Notices keep counting down while hidden.
+    It's "noticeFeed" to glee_cl_hudshoulddraw. Notices keep counting down while it's hidden.
+
+    Start at GM:AddNotice, every message goes through it.
+    The HUDPaint hook under Layout runs them from there, until they're gone.
 --]]-------------------------------------
 
 local GAMEMODE = GAMEMODE or GM
 
 local paddingFromEdge = terminator_Extras.defaultHudPaddingFromEdge
-local gapAboveAmmo = paddingFromEdge + glee_sizeScaled( 96, nil ) -- level with the bottom of the heartbeat icon, keep in step with cl_bpm.lua
-local gapWithoutAmmo = terminator_Extras.defaultHudPaddingFromBottom * 2 -- as far off the bottom as the top left lane is off the top, keep in step with cl_topleftinfo.lua
+local gapAboveAmmo = terminator_Extras.defaultHudPaddingAboveHealth -- level with the bottom of the heartbeat icon
+local gapWithoutAmmo = terminator_Extras.defaultHudPaddingFromTop -- as far off the bottom as the top left lane is off the top
 local maxTextWidth = glee_sizeScaled( nil, 600 )
 
 local FONT = "notice"
@@ -34,6 +37,11 @@ local printNotices = CreateClientConVar( "cl_huntersglee_printnotices", "1", tru
 local uncappedIcons = CreateClientConVar( "cl_huntersglee_noticeicons_uncapped", "0", true, false, "Let notice icons grow past their cap, with the gui scale?", 0, 1 )
 local iconScale = CreateClientConVar( "glee_notify_iconscale", "1", true, false, "Scales every notice's icon.", 0.1, 2 )
 
+
+-- ---------------------------------------------------------------------------
+-- The notices that are up
+-- ---------------------------------------------------------------------------
+
 -- an autorefresh would orphan the old boxes
 for _, notice in ipairs( terminator_Extras.gleeHud_Notices or {} ) do
     if IsValid( notice.box ) then notice.box:Remove() end
@@ -44,23 +52,16 @@ terminator_Extras.gleeHud_Notices = {}
 local notices = terminator_Extras.gleeHud_Notices -- oldest first
 
 local function findByKey( replaceKey )
-    if not replaceKey then return end
-
     for _, notice in ipairs( notices ) do
         if notice.replaceKey == replaceKey then return notice end
 
     end
 end
 
--- What makes two messages the same one. From the text before its {num} is filled, so a running total finds itself
-local function identityOf( text, description, fields )
-    return table.concat( { text or "", description or "", fields.icon or "", fields.iconWeapon or "" }, "\0" )
-
-end
-
+-- not ones with a replaceKey, taking one over would leave its sender unable to cancel it
 local function findSame( identity )
     for _, notice in ipairs( notices ) do
-        if notice.identity == identity then return notice end
+        if not notice.replaceKey and notice.identity == identity then return notice end
 
     end
 end
@@ -85,48 +86,16 @@ function noticeMeta:Cancel()
 
 end
 
-local function newNotice()
-    local box = vgui.Create( "glee_noticebox", GetAutoHidingHUDPanel() )
-    box:SetFont( FONT )
-    box:SetMaxTextWidth( maxTextWidth )
-    box:SetTextAlign( TEXT_ALIGN_RIGHT )
-    box:SetFlashDuration( FLASH_DURATION )
-    box:SetFadeSpeed( FADE_SPEED )
-    box:SetDoFadeDelays( false )
 
-    local notice = setmetatable( { box = box }, noticeMeta )
-    notices[#notices + 1] = notice
-
-    return notice
-
-end
-
-local function setText( notice, text, description )
-    notice.text = text
-    notice.description = description
-    notice.box:SetText( text )
-    notice.box:SetDescription( description )
-
-end
-
-local function setKind( notice, kind )
-    local role = huntersGlee_NotifyKinds[kind].role
-    notice.box:SetContentColor( role )
-    notice.box:SetFlashContentColor( role ) -- the flash's own role is red, every kind would flash like an alert
-
-end
+-- ---------------------------------------------------------------------------
+-- What a notice shows
+-- ---------------------------------------------------------------------------
 
 local function stateNow()
     local ply = LocalPlayer()
     if not IsValid( ply ) then return "dead" end
 
     return huntersGlee_NotifyStateOf( ply )
-
-end
-
--- the same fields in both states, for notices from outside huntersGlee_Notify
-local function inBothStates( fields )
-    return { alive = fields, dead = fields }
 
 end
 
@@ -146,9 +115,22 @@ local function withTotal( text, total )
 
 end
 
+-- What makes two messages the same one. From the text before its {num} is filled, so a running total finds itself
+local function identityOf( text, description, fields )
+    return table.concat( { text or "", description or "", fields.icon or "", fields.iconWeapon or "" }, "\0" )
+
+end
+
 -- true if glee_blockNotices blocks it. text is nil for an icon alone
 local function blocked( text, description, fields )
     return hook.Run( "glee_blockNotices", text, description, fields.kind ) == true
+
+end
+
+local function setKind( notice, kind )
+    local role = huntersGlee_NotifyKinds[kind].role
+    notice.box:SetContentColor( role )
+    notice.box:SetFlashContentColor( role ) -- the flash's own role is red, every kind would flash like an alert
 
 end
 
@@ -158,29 +140,12 @@ local function iconOf( fields )
 
 end
 
--- in the box's style, so after the style's set. Every frame, the style can change
-local function unscaledIconHeight( box, iconSize )
-    if iconSize then return ScrH() * iconSize end
-
-    local style = box:Style()
-    local height = style:Scaled( ICON_SIZE )
-    if uncappedIcons:GetBool() then return height end
-
-    return math.min( height, style:Settings().iconMaxSize, ScrH() * ICON_MAX_SCREEN )
-
-end
-
--- the player's scale goes on last, past the cap
-local function iconHeight( box, iconSize )
-    return unscaledIconHeight( box, iconSize ) * iconScale:GetFloat()
-
-end
-
 -- what a state looks like, its time and flashes are set on arrival alone
 local function showFields( notice, fields, text, description )
     notice.replaceKey = fields.replaceKey
     terminator_Extras.glee_SetPanelStyle( notice.box, fields.style ) -- nil goes back to the hud's own
-    setText( notice, text, description )
+    notice.box:SetText( text )
+    notice.box:SetDescription( description )
     setKind( notice, fields.kind )
 
     notice.icon = iconOf( fields )
@@ -189,25 +154,24 @@ local function showFields( notice, fields, text, description )
 
 end
 
--- After a death or spawn, false if the notice has nothing for the new state
-local function switchState( notice, state )
-    local fields = notice.states[state]
-    if not fields then return false end
 
-    local text, description = filledText( fields )
-    text = withTotal( text, notice.total )
-    if blocked( text, description, fields ) then return false end
+-- ---------------------------------------------------------------------------
+-- Adding and cancelling
+-- ---------------------------------------------------------------------------
 
-    notice.state = state
-    showFields( notice, fields, text, description )
+local function newNotice()
+    local box = vgui.Create( "glee_noticebox", GetAutoHidingHUDPanel() )
+    box:SetFont( FONT )
+    box:SetMaxTextWidth( maxTextWidth )
+    box:SetTextAlign( TEXT_ALIGN_RIGHT )
+    box:SetFlashDuration( FLASH_DURATION )
+    box:SetFadeSpeed( FADE_SPEED )
+    box:SetDoFadeDelays( false )
 
-    local box = notice.box
-    if notice.expiresAt > CurTime() then
-        box:SetState( box.STATE_FLASH )
+    local notice = setmetatable( { box = box }, noticeMeta )
+    notices[#notices + 1] = notice
 
-    end
-
-    return true
+    return notice
 
 end
 
@@ -218,7 +182,6 @@ end
     huntersGlee_Notify calls this, call that instead.
     @param states: { alive = fields, dead = fields }, either nil for nothing in that state.
         fields are huntersGlee_Notify's, plain values. kind and time are always filled in, text or an icon is there.
-        A flashInterval of 0 is the default too, it's what the net sends for none.
         {+bind}s and {num} are filled in here.
     @return: None
 --]]---------------------------------------------------------
@@ -229,7 +192,15 @@ function GM:AddNotice( states )
 
     local text, description = filledText( fields )
     local identity = identityOf( text, description, fields )
-    local existing = findByKey( fields.replaceKey ) or findSame( identity )
+
+    local existing
+    if fields.replaceKey then
+        existing = findByKey( fields.replaceKey )
+
+    else
+        existing = findSame( identity )
+
+    end
 
     local total = fields.addNum
     if total and existing and existing.total then
@@ -266,11 +237,7 @@ function GM:AddNotice( states )
     -- the same message again without flashes doesn't cut the first one's short
     local extraFlashes = fields.extraFlashes or 0
     if extraFlashes > 0 then
-        local flashInterval = fields.flashInterval
-        if not flashInterval or flashInterval <= 0 then
-            flashInterval = DEFAULT_FLASH_INTERVAL
-
-        end
+        local flashInterval = fields.flashInterval or DEFAULT_FLASH_INTERVAL
         notice.flashesLeft = extraFlashes
         notice.flashInterval = flashInterval
         notice.nextFlashAt = CurTime() + flashInterval
@@ -278,10 +245,14 @@ function GM:AddNotice( states )
     end
 
     local sound = huntersGlee_NotifyKinds[fields.kind].sound
-    if sound and not hook.Run( "glee_hideNotices" ) then
+    if sound and hook.Run( "glee_cl_hudshoulddraw", "noticeFeed" ) ~= false then
         box:Style():PlaySound( sound, 100, CHAN_STATIC, 0.5 )
 
     end
+
+    -- existing ones land here too, a countdown runs this every second
+    hook.Run( "glee_cl_noticeadded", notice, fields, existing ~= nil )
+
 end
 
 --[[---------------------------------------------------------
@@ -308,6 +279,10 @@ function GM:CancelNotice( replaceKey, data )
 
 end
 
+
+-- ---------------------------------------------------------------------------
+-- Messages from the server
+-- ---------------------------------------------------------------------------
 
 -- written in the same order by sh_glee_notify.lua
 local function readState()
@@ -336,6 +311,7 @@ local function readState()
     if fields.description == "" then fields.description = nil end
     if fields.replaceKey == "" then fields.replaceKey = nil end
     if fields.style == "" then fields.style = nil end
+    if fields.flashInterval <= 0 then fields.flashInterval = nil end
     if fields.icon == "" then fields.icon = nil end
     if fields.iconWeapon == "" then fields.iconWeapon = nil end
     if fields.iconSize <= 0 then fields.iconSize = nil end
@@ -363,6 +339,10 @@ net.Receive( "glee_notify_cancel", function()
 end )
 
 
+-- ---------------------------------------------------------------------------
+-- Staying above the ammo counter
+-- ---------------------------------------------------------------------------
+
 -- The engine won't say if it's drawing the ammo counter, so this asks what it asks.
 -- When unsure say true, the stack staying up is fine but dropping onto a counter isn't
 local function ammoCounterShowing( ply )
@@ -385,6 +365,7 @@ local gapRiseSpeed = ( gapAboveAmmo - gapWithoutAmmo ) / GAP_RISE_TIME
 local gapDropSpeed = ( gapAboveAmmo - gapWithoutAmmo ) / GAP_DROP_TIME
 local ammoLastSeen = 0
 local currentGap = gapAboveAmmo
+local voiceHeight = 0 -- last frame's, the voice feed lays out after the gap's decided
 
 -- Runs while the feed is empty too, a notice arriving mid weapon swap has to start at the right height
 local function updateGap()
@@ -399,7 +380,7 @@ local function updateGap()
     local stayUp = now - ammoLastSeen < GAP_DROP_DELAY
     local targetGap = stayUp and gapAboveAmmo or gapWithoutAmmo
 
-    if #notices <= 0 then
+    if #notices <= 0 and voiceHeight <= 0 then
         currentGap = targetGap
         return
 
@@ -407,6 +388,53 @@ local function updateGap()
 
     local speed = stayUp and gapRiseSpeed or gapDropSpeed
     currentGap = math.Approach( currentGap, targetGap, speed * RealFrameTime() )
+
+end
+
+
+-- ---------------------------------------------------------------------------
+-- Layout
+-- ---------------------------------------------------------------------------
+
+-- in the box's style, so after the style's set. Every frame, the style can change
+local function unscaledIconHeight( box, iconSize )
+    if iconSize then return ScrH() * iconSize end
+
+    local style = box:Style()
+    local height = style:Scaled( ICON_SIZE )
+    if uncappedIcons:GetBool() then return height end
+
+    return math.min( height, style:Settings().iconMaxSize, ScrH() * ICON_MAX_SCREEN )
+
+end
+
+-- the player's scale goes on last, past the cap
+local function iconHeight( box, iconSize )
+    return unscaledIconHeight( box, iconSize ) * iconScale:GetFloat()
+
+end
+
+-- After a death or spawn, false if the notice has nothing for the new state
+local function switchState( notice, state )
+    local fields = notice.states[state]
+    if not fields then return false end
+
+    local text, description = filledText( fields )
+    local identity = identityOf( text, description, fields )
+    text = withTotal( text, notice.total )
+    if blocked( text, description, fields ) then return false end
+
+    notice.state = state
+    notice.identity = identity
+    showFields( notice, fields, text, description )
+
+    local box = notice.box
+    if notice.expiresAt > CurTime() then
+        box:SetState( box.STATE_FLASH )
+
+    end
+
+    return true
 
 end
 
@@ -431,9 +459,12 @@ hook.Add( "HUDPaint", "glee_noticefeed_layout", function()
     local cur = CurTime()
     local right = ScrW() - paddingFromEdge * 1.5
     local stackBottom = ScrH() - currentGap
-    local y = stackBottom
+
+    voiceHeight = GAMEMODE:LayoutVoiceFeed( right, stackBottom )
+    local noticesBottom = stackBottom - voiceHeight
+    local y = noticesBottom
     local widest = 0
-    local hidden = hook.Run( "glee_hideNotices" )
+    local hidden = hook.Run( "glee_cl_hudshoulddraw", "noticeFeed" ) == false
 
     -- newest first, from the bottom up
     for index = #notices, 1, -1 do
@@ -507,12 +538,17 @@ hook.Add( "HUDPaint", "glee_noticefeed_layout", function()
 
     if widest <= 0 then return end
 
-    GAMEMODE:ImUsingHudSpace( "noticeFeed", right - widest, y, widest, stackBottom - y )
+    GAMEMODE:ImUsingHudSpace( "noticeFeed", right - widest, y, widest, noticesBottom - y )
+
+    -- the boxes paint after this, so whatever draws here ends up behind them
+    hook.Run( "glee_cl_noticefeedlaidout", right - widest, y, widest, noticesBottom - y )
 
 end )
 
 
+-- ---------------------------------------------------------------------------
 -- gmod's notification library, for sandbox's notices and every addon's
+-- ---------------------------------------------------------------------------
 
 local kindOfNotifyType = {
     [NOTIFY_GENERIC] = "info",
@@ -521,6 +557,12 @@ local kindOfNotifyType = {
     [NOTIFY_HINT]    = "info",
     [NOTIFY_CLEANUP] = "info",
 }
+
+-- the same fields in both states, for notices from outside huntersGlee_Notify
+local function inBothStates( fields )
+    return { alive = fields, dead = fields }
+
+end
 
 function notification.AddLegacy( text, notifyType, time )
     if not text or text == "" then return end -- nothing to show, it'd be an empty box
@@ -541,10 +583,11 @@ function notification.AddProgress( id, text, frac )
 
     end
 
+    -- a killed one is still fading, AddNotice brings it back
     local notice = findByKey( id )
-    if notice then
+    if notice and notice.expiresAt > CurTime() then
         notice.states[notice.state].text = text -- one table in both states, see inBothStates
-        setText( notice, text )
+        notice.box:SetText( text )
         return
 
     end

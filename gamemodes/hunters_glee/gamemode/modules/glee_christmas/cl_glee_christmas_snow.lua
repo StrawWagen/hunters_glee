@@ -2,6 +2,7 @@
 
 local snowEnabled = CreateClientConVar( "cl_glee_christmas_snow", "1", true, false, "Falling snow and wind gusts, during Gleemas.", 0, 1 )
 local emitter = ParticleEmitter( Vector( 0, 0, 0 ), false )
+local glee_IsInWall = terminator_Extras.glee_IsInWall
 
 local function isSnowing()
     return GetGlobal2Bool( "glee_christmas_snow", false )
@@ -81,6 +82,57 @@ end
 if ground.snowed then unsnowTheGround() end
 
 
+-- Sky
+-- how much of it is open overhead, for the wind, and how high it is, for the flakes
+
+-- straight up, and tilted out to each side, a window or doorway catches one or two, not all
+local skyDirs = {
+    Vector( 0, 0, 1 ),
+    Vector( 0.5, 0, 0.87 ),
+    Vector( -0.5, 0, 0.87 ),
+    Vector( 0, 0.5, 0.87 ),
+    Vector( 0, -0.5, 0.87 ),
+}
+local skyTraceLength = 10000
+local skyTrace = { mask = MASK_SOLID_BRUSHONLY }
+
+local skyFraction = 0
+local skyZ = math.huge -- remembered indoors, snow's still visible out the window
+local nextSkyCheck = 0
+
+local function updateSky( eyePos )
+    if nextSkyCheck > CurTime() then return end
+    nextSkyCheck = CurTime() + 0.5
+
+    local hits = 0
+    local highestZ
+    skyTrace.start = eyePos
+    for _, dir in ipairs( skyDirs ) do
+        skyTrace.endpos = eyePos + dir * skyTraceLength
+        local result = util.TraceLine( skyTrace )
+        if result.HitSky then
+            hits = hits + 1
+
+            -- the skybox has walls too, only its ceiling says how high it is
+            if result.HitNormal.z < -0.5 then
+                highestZ = math.max( highestZ or result.HitPos.z, result.HitPos.z )
+
+            end
+        end
+    end
+
+    skyFraction = hits / #skyDirs
+
+    if highestZ then
+        skyZ = highestZ
+
+    elseif skyZ < eyePos.z then -- climbed above the sky we remember
+        skyZ = math.huge
+
+    end
+end
+
+
 -- Wind
 -- quiet, spaced out gusts, louder the more open sky is overhead, so they fade out walking indoors
 
@@ -96,43 +148,10 @@ local windVolume = 0.3 -- at full open sky, it's background, not an event
 local windGapMin = 8
 local windGapMax = 20
 
--- straight up, and tilted out to each side, a window or doorway catches one or two, not all
-local skyDirs = {
-    Vector( 0, 0, 1 ),
-    Vector( 0.5, 0, 0.87 ),
-    Vector( -0.5, 0, 0.87 ),
-    Vector( 0, 0.5, 0.87 ),
-    Vector( 0, -0.5, 0.87 ),
-}
-local skyTraceLength = 10000
-local skyTrace = { mask = MASK_SOLID_BRUSHONLY }
-
-local skyFraction = 0
-local nextSkyCheck = 0
 local nextWind = 0
 local lastWind
 
-local function updateSkyFraction( eyePos )
-    if nextSkyCheck > CurTime() then return end
-    nextSkyCheck = CurTime() + 0.5
-
-    local hits = 0
-    skyTrace.start = eyePos
-    for _, dir in ipairs( skyDirs ) do
-        skyTrace.endpos = eyePos + dir * skyTraceLength
-        if util.TraceLine( skyTrace ).HitSky then
-            hits = hits + 1
-
-        end
-    end
-
-    skyFraction = hits / #skyDirs
-
-end
-
 local function doWind( eyePos )
-    updateSkyFraction( eyePos )
-
     if nextWind > CurTime() then return end
     nextWind = CurTime() + math.Rand( windGapMin, windGapMax )
 
@@ -158,6 +177,7 @@ local flakesPerFrame = 10
 local flakeRange = 3000 -- to each side of the eye
 local flakeMinHeight = 1000 -- above the eye
 local flakeMaxHeight = 2000
+local flakeSkyGap = 10 -- kept under the skybox's ceiling, when it's lower than that
 local floorSearchDepth = 1000 -- below the eye
 
 local floorSpacing = 500 -- units between grid points, wider is fewer traces, but more snow clipping through the edges of roofs
@@ -169,20 +189,19 @@ local floorTraceResult = {}
 local floorTrace = { output = floorTraceResult }
 
 local function traceFloor( x, y, eyeZ )
-    floorTrace.start = Vector( x, y, eyeZ + flakeMaxHeight )
+    floorTrace.start = Vector( x, y, math.min( eyeZ + flakeMaxHeight, skyZ - flakeSkyGap ) )
     floorTrace.endpos = Vector( x, y, eyeZ - floorSearchDepth )
-    util.TraceLine( floorTrace )
 
-    -- under a low skybox the top's outside the map, try again from the lowest flake
-    if floorTraceResult.StartSolid then
-        floorTrace.start.z = eyeZ + flakeMinHeight
-        util.TraceLine( floorTrace )
+    -- the sky can be lower here than it is over the eye, try again from the lowest flake
+    if glee_IsInWall( floorTrace.start ) then
+        floorTrace.start.z = math.min( floorTrace.start.z, eyeZ + flakeMinHeight )
+
+        -- still solid, flakes here die about as soon as they appear
+        if glee_IsInWall( floorTrace.start ) then return floorTrace.start.z end
 
     end
 
-    -- still solid, flakes here die about as soon as they appear
-    if floorTraceResult.StartSolid then return floorTrace.start.z end
-
+    util.TraceLine( floorTrace )
     return floorTraceResult.HitPos.z
 
 end
@@ -224,6 +243,9 @@ local function doFlakes( eyePos )
 
     for _ = 1, flakesPerFrame do
         local startPos = eyePos + Vector( math.Rand( -flakeRange, flakeRange ), math.Rand( -flakeRange, flakeRange ), math.Rand( flakeMinHeight, flakeMaxHeight ) )
+        startPos.z = math.min( startPos.z, skyZ - flakeSkyGap )
+        if glee_IsInWall( startPos ) then continue end
+
         local particle = emitter:Add( "particle/snow", startPos )
 
         if particle then
@@ -260,6 +282,7 @@ hook.Add( "Think", "glee_christmas_snow", function()
     if not snowEnabled:GetBool() then return end
 
     local eyePos = EyePos()
+    updateSky( eyePos )
     doWind( eyePos )
     doFlakes( eyePos )
 

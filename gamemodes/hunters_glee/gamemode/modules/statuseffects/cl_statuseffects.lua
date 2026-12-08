@@ -4,6 +4,16 @@ local developerVar = GetConVar( "developer" )
 local entMeta = FindMetaTable( "Entity" )
 local nw2NamePrefix = "glee_hasstatuseffect_"
 
+-- setups can lean on LocalPlayer(), which isn't valid while we're still loading in
+-- so nothing is applied until InitPostEntity. already loaded means an autorefresh
+local loadedIn = IsValid( LocalPlayer() )
+
+-- LocalPlayer() can still be NULL at InitPostEntity, so check it too
+local function isReady()
+    return loadedIn and IsValid( LocalPlayer() )
+
+end
+
 -- data.extraModels, MyExtraModels entries stuck on the owner while the effect's on
 -- not made in setup, so this can potentially work with autorefresh down the line
 -- different from statusEffect:AddExtraModel, that can add extra models live
@@ -34,10 +44,14 @@ function GM:RegisterStatusEffect( name, setup, teardown, data )
 
     }
 
-    -- registered again, an autorefresh. effects already running get the new extras
     for _, ent in ipairs( ents.GetAll() ) do
+        -- registered again, an autorefresh. effects already running get the new extras
         if ent:GetStatusEffect( name ) then
             attachDataExtras( ent, name, data )
+
+        -- the server gave it before we had this registration, eg shop items arrive after we've loaded in
+        elseif ent:HasStatusEffect( name ) and isReady() then
+            ent:StatusEffectApplyCL( name )
 
         end
     end
@@ -121,16 +135,8 @@ do
         end
     end
 
-    -- setups can lean on LocalPlayer(), which isn't valid while we're still loading in
-    -- so changes wait here until InitPostEntity. already loaded means an autorefresh
-    local loadedIn = IsValid( LocalPlayer() )
+    -- changes that came in before isReady(), applied once it is
     local waitingChanges = {}
-
-    -- LocalPlayer() can still be NULL at InitPostEntity, so check it too
-    local function isReady()
-        return loadedIn and IsValid( LocalPlayer() )
-
-    end
 
     local function applyWaiting()
         for ent, effectNames in pairs( waitingChanges ) do

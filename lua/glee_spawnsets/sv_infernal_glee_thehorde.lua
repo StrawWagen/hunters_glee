@@ -6,7 +6,7 @@ local set = {
     waveInterval = "default*0.35",
     diffBumpWhenWaveKilled = "default*4",
     startingBudget = "default",
-    spawnCountPerDifficulty = "default",
+    spawnCountPerDifficulty = "default*2",
     startingSpawnCount = { 25 },
     maxSpawnCount = { 40 },
     maxSpawnDist = "default*0.5", -- spawn close, these cant pathfind
@@ -14,6 +14,7 @@ local set = {
     roundStartSound = "default",
     chanceToBeVotable = 15,
     chanceToBeVotableWhenHard = 50, -- stick around when this is still a challenge
+    hordeSpawn = true,
     spawns = {
         {
             name = "infernal_ambler",

@@ -137,27 +137,10 @@ function GM:GetCorrectShuffledSoundsForModel( ply, category )
 
 end
 
-local hardcodedFemale = {
-    ["models/player/p2_chell.mdl"] = true,
-    ["models/player/mossman.mdl"] = true,
-
-}
-
-function GM:IsModelFemale( ply )
-    local plyModel = GetModel( ply )
-    if hardcodedFemale[plyModel] or string_find( string_lower( plyModel ), "fem" ) then
-        return true
-
-    end
-    return false
-
-end
-
 function GM:GenderizeSound( ply, snd ) -- genderize
     if not string_find( snd, "male" ) then return snd, false end
 
-    local plyModel = GetModel( ply )
-    if hardcodedFemale[plyModel] or string_find( string_lower( plyModel ), "fem" ) then
+    if self:IsFemale( ply ) then
         return string_replace( snd, "male", "female" ), true
 
     end

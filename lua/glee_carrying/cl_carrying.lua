@@ -263,7 +263,7 @@ local function useOn( ent )
 
     end
 
-    glee_Actions.OpenWheel( "use", ent, "+use" )
+    glee_Actions.OpenWheel( "use", ent, IN_USE )
 
     -- the press already went through as a +use, which may have lifted it
     net.Start( "glee_carrying_wheelopened" )

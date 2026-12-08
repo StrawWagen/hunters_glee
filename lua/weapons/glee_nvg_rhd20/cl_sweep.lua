@@ -401,56 +401,6 @@ local function pulse( me, wep )
 end
 
 
--- The hum --------------------------------------------------------------------
--- from the Alien: Isolation - Motion Tracker addon
--- a loop on its own channel, so it runs under the sweep instead of pinging over it
--- the file loads in the background, so it's asked for once, and dropped if the radar stopped meanwhile
-
-local radarLoopSound = "sound/hunters_glee/nvg/motiontracker_noise_loop.wav"
-local radarLoopVolume = 0.35
-local radarLoop = nil -- the playing IGModAudioChannel
-local radarLoopLoading = false
-local radarLoopWanted = false
-local radarLoopFailed = false -- it won't load, stop asking
-
-local function stopRadarLoop()
-    radarLoopWanted = false
-    if radarLoop then radarLoop:Stop() end
-    radarLoop = nil
-
-end
-
-local function startRadarLoop()
-    radarLoopWanted = true
-    if radarLoopLoading or radarLoopFailed then return end
-
-    -- the file ran out before the radar did: start it again rather than going quiet
-    if radarLoop and radarLoop:GetState() == GMOD_CHANNEL_STOPPED then radarLoop = nil end
-    if radarLoop then return end
-
-    radarLoopLoading = true
-    sound.PlayFile( radarLoopSound, "noblock", function( channel, errID, errStr )
-        radarLoopLoading = false
-        if not channel then
-            radarLoopFailed = true
-            MsgN( "[glee] nvg radar loop failed: ", errID, " ", errStr )
-            return
-
-        end
-        -- turned off, or taken off, while it loaded
-        if not radarLoopWanted then
-            channel:Stop()
-            return
-
-        end
-        radarLoop = channel
-        channel:SetVolume( radarLoopVolume )
-        channel:Play()
-
-    end )
-end
-
-
 -- Running it -----------------------------------------------------------------
 
 local function radarRunning( wep, wearer )
@@ -468,20 +418,14 @@ local function radarThink( wep, wearer )
 
     end
 
-    if not radarRunning( wep, wearer ) then
-        stopRadarLoop()
-        return
+    if not radarRunning( wep, wearer ) then return end
 
-    end
-
-    startRadarLoop()
     pulse( wearer, wep )
 
 end
 
 -- taken off
 local function clearRadar()
-    stopRadarLoop()
     table.Empty( contacts )
     raysOwed = 0
     for _, slice in ipairs( slices ) do

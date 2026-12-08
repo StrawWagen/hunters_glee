@@ -93,7 +93,9 @@ include( "modules/orbitcamera/cl_orbitcamera.lua" )
 include( "modules/clhud/cl_plynames.lua" )
 include( "modules/clhud/cl_whowespectating.lua" )
 include( "modules/clhud/cl_bosshealthbar.lua" )
+include( "modules/voice/cl_voicefeed.lua" ) -- the bottom of the notice feed's stack
 include( "modules/clhud/cl_noticefeed.lua" )
+include( "modules/voice/cl_voicedebug.lua" )
 include( "modules/pickupnotices/cl_pickupnotices.lua" )
 
 include( "modules/glee_christmas/cl_glee_christmas_snow.lua" )
@@ -246,7 +248,8 @@ local function beatThink( ply, cur )
     volume = math.Clamp( volume * volScale, 0, 1 )
     nextBeat = cur + beatTime
 
-    if ply:Health() > 0 then
+    -- return true if you played your own
+    if ply:Health() > 0 and not hook.Run( "glee_cl_playheartbeat", ply, pitch, volume ) then
         ply:EmitSound( "hunters_glee/418788_name_heartbeat_single.wav", 100, pitch, volume )
 
     end
@@ -258,6 +261,7 @@ end
 
 -- THE BIG ONE!
 -- Calls everything else above
+-- Hiding a part of the hud? See "HUD Hooks" in README.md, a new part needs adding there too
 
 local lastDisplayWinners = false
 

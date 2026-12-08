@@ -337,7 +337,7 @@ local function notifyNaughty( opener, pos )
         time = 8,
     } )
     huntersGlee_Notify( ghosts, {
-        text = opener:Nick() .. " was naughty...",
+        text = opener:Nick() .. "'s naughty deeds,\nhave gotten them a fitting gift...",
         style = "soulthought",
     } )
 

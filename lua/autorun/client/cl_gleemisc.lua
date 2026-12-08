@@ -6,6 +6,14 @@ local input_IsMouseDown = input.IsMouseDown
 
 list.Set( "ContentCategoryIcons", "Hunter's Glee", "icon24/glee_icon24.png" )
 
+local flashingLightsVar = CreateClientConVar( "cl_huntersglee_flashinglights", "1", true, false, "Allow flashing lights?", 0, 1 )
+
+-- check it before drawing anything that flashes or strobes
+function terminator_Extras.glee_FlashingLightsOn()
+    return flashingLightsVar:GetBool()
+
+end
+
 local justTabbedIn = false
 
 local function ShutDownPanel( pnl )
@@ -168,7 +176,15 @@ local function loadFreshMaterial( texture, flags )
     local mat = Material( texture, flags )
     if mat:IsError() then return mat end
 
-    mat:GetTexture( "$basetexture" ):Download()
+    -- a vmt with no $basetexture loads fine and draws as nothing, so it's loud, but the weapon still loads
+    local baseTexture = mat:GetTexture( "$basetexture" )
+    if not baseTexture then
+        ErrorNoHaltWithStack( "GLEE: icon '" .. texture .. "' has no $basetexture, its an ERRRROROOOR\n" )
+        return mat
+
+    end
+
+    baseTexture:Download()
     return mat
 
 end

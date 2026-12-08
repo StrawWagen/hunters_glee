@@ -268,10 +268,6 @@ function SWEP:PrimaryAttack( firstMul )
 
         end
         owner:SetVelocity( finalVel )
-        timer.Simple( 0, function()
-            print( owner:GetVelocity() )
-
-        end )
 
     else
         NoHit = true

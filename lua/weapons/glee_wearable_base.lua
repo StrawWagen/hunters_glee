@@ -142,7 +142,7 @@ function SWEP:PrimaryAttack()
     end
 
     if not IsFirstTimePredicted() then return end
-    terminator_Extras.glee_Actions.OpenWheel( "held", self, "+attack" )
+    terminator_Extras.glee_Actions.OpenWheel( "held", self, IN_ATTACK )
 
 end
 

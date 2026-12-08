@@ -40,6 +40,9 @@ function GM:IsValidSpawnSet( spawnSet )
     if not isstring( spawnSet.description ) then yapErr( spawnSet, "has invalid .description" ) return end
     if spawnSet.author ~= nil and not isstring( spawnSet.author ) then yapErr( spawnSet, "has invalid .author" ) return end
 
+    local minPlayers = spawnSet.minPlayers -- sent as a byte, see sv_spawnsetloader
+    if minPlayers ~= nil and not ( isnumber( minPlayers ) and minPlayers >= 0 and minPlayers <= 255 ) then yapErr( spawnSet, "has invalid .minPlayers" ) return end
+
     -- validate more complex variables
     for name, kind in pairs( defaultedFieldKinds ) do
         local value = spawnSet[name]
@@ -112,13 +115,18 @@ function GM:IsValidSpawnSet( spawnSet )
             return
 
         end
+
+        -- these hints only nag the misery that wrote the entry, not every misery importing it
+        local isOwnEntry = spawn.importedEntryOriginalSource == nil
+        local giveHints = isOwnEntry and developerVar:GetBool()
+
         -- only .minCount and .maxCount read it
         local hasMinMax = spawn.maxCount ~= -1 or spawn.minCount ~= -1 -- -1 is the baker's default, see spawnDefaults
-        if countClass and not hasMinMax and developerVar:GetBool() then
+        if countClass and not hasMinMax and giveHints then
             permaPrint( "GLEE: spawnSet " .. spawnSet.name .. " .spawns entry " .. name .. " has a .countClass but no .minCount or .maxCount" )
 
         end
-        if countClass == spawn.class and developerVar:GetBool() then
+        if countClass == spawn.class and giveHints then
             permaPrint( "GLEE: spawnSet " .. spawnSet.name .. " .spawns entry " .. name .. " has a .countClass that's the same as its .class, it can be left out" )
 
         end

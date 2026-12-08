@@ -6,9 +6,9 @@ local CurTime  = CurTime
 local neverShowInfo = CreateClientConVar( "cl_huntersglee_nevershowtoplefthud", 0, true, false, "Never show round info, score, and skull count?", 0, 1 )
 local alwaysShowInfo = CreateClientConVar( "cl_huntersglee_alwaysshowtoplefthud", 1, true, false, "Always show round info, score, and skull count?", 0, 1 )
 
-local paddingFromEdge   = terminator_Extras.defaultHudPaddingFromEdge
-local paddingFromBottom = terminator_Extras.defaultHudPaddingFromBottom
-local laneSpacing      = terminator_Extras.glee_Style( "hl2" ):Metric( "laneSpacing" )
+local paddingFromEdge = terminator_Extras.defaultHudPaddingFromEdge
+local paddingFromTop  = terminator_Extras.defaultHudPaddingFromTop
+local laneSpacing     = terminator_Extras.glee_Style( "hl2" ):Metric( "laneSpacing" )
 
 local hour = 60 * 60
 
@@ -439,7 +439,9 @@ local function genericHints()
             end
         end
 
-        if not blockShop and not GAMMODE:HasLearnedLesson( "BoughtSignalFlare" ) and not GAMMODE:HasLearnedLesson( "SuccessfullyCalledHeli" ) and GAMMODE:canShowInShop( me, "signalflare" ) then
+        local hasFlaregun = me:HasWeapon( "termhunt_aeromatix_signalflare_gun" )
+
+        if not blockShop and not hasFlaregun and not GAMMODE:HasLearnedLesson( "BoughtSignalFlare" ) and not GAMMODE:HasLearnedLesson( "SuccessfullyCalledHeli" ) and GAMMODE:canShowInShop( me, "signalflare" ) then
             local skulls = me:GetSkulls()
             if skulls >= GAMMODE:shopItemSkullCost( "signalflare", me ) then
                 return true, "EXTRACTION POSSIBLE\nBuy an Escape Flaregun from the shop.\nSPEND YOUR SKULLS", urgentHint
@@ -791,7 +793,7 @@ hook.Add( "glee_cl_topleftinfo", "glee_topleftinfo_draw", function( ply, cur )
 
     local almostFadeStart = 25
     local x = paddingFromEdge + paddingFromEdge / 2
-    local laneY = paddingFromBottom * 2 -- 2x paddingFromBottom away from the top of the screen
+    local laneY = paddingFromTop
 
     -- the lane grows downward as boxes are laid out, so its extent is only known at the end
     local laneTop = laneY
@@ -804,6 +806,12 @@ hook.Add( "glee_cl_topleftinfo", "glee_topleftinfo_draw", function( ply, cur )
     for _, entry in ipairs( hudEntries ) do
         local box = terminator_Extras["gleeHud_TL_" .. entry.key]
         if not IsValid( box ) then continue end
+
+        if hook.Run( "glee_cl_hudshoulddraw", entry.key ) == false then
+            box:SetState( box.STATE_HIDDEN )
+            continue
+
+        end
 
         local forceThisKey = alwaysShow
 

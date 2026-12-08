@@ -178,7 +178,7 @@ ENT.MyClassTask = {
 
     end,
     BehaveUpdateMotion = function( self, data )
-        local evenLeaps = self:Health() <= self:GetMaxHealth() * 0.5
+        local evenLeaps = self:Health() <= self:GetMaxHealth() * 0.5 and not self:IsOnSimplePath( self:GetTable() ) -- the sentinel walks around pits, leaping would be pointless then
         if not evenLeaps then
             self.Term_Leaps = false
             return

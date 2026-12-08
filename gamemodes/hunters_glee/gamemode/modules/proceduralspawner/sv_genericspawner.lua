@@ -371,7 +371,7 @@ GAMEMODE:RandomlySpawnEntTbl( "sent_ball", {
     -- expireOnRoundEnd = true,
 
     -- optional
-    -- only spawn in navareas with these custom flags, full list in sv_navmeshcategorizer.lua
+    -- only spawn in navareas with any of these custom flags, full list in navmesh/sv_navmeshcategorizer.lua
     -- extraFlagsWhitelist/extraFlagsBlacklist
 
     -- optional

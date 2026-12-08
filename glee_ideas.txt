@@ -698,3 +698,27 @@ i have drank my cup of dust
 HIM is a strong case of apocryphal design
 
 -- goop that reinforces func breakable surf windows
+
+
+-- UNENDING HOMICIDE, a misery
+-- "Guilt cannot be gained, the consequences of past actions still however, weigh heavy."
+-- pvp = true, minPlayers = 2, NO hunters. just pvp with the glee shop and the ghost mechanics, no extra weapons
+-- hard part is the no hunters logic, hunter spawner/boss detection/sv_spawnsetmapcheck (skips miseries with no .spawns, hides it from votes) all assume hunters
+-- and a win condition, nothing ends the round when theres no hunter to kill. last one standing? timer?
+-- guiltless_glee already does the pvp + minPlayers part
+
+-- TODO deduplicate map suitability and player counts, don't have duplicate suitability checks for every case, just check it in one function
+
+-- npcs can get infections too? prob not todo
+-- maybe a per-infection flag, super covid will be hard to do since metallic npcs wont get infected, but some kind of more abstract virus would be cool on npcs 
+-- TODO: uplift coughing into face infection behaviour
+
+-- clippy on slop hud
+-- LOOT DETECTED for item crates
+-- running skeleton
+-- spiderman swinging across screen
+-- CLANKER DETECTED FOR TURRETS
+-- dog clicker + clicker noises
+
+-- TODO: nuclear bomb
+-- use m9k_monorepo davy crockett effects and logic

@@ -130,6 +130,12 @@ local function envoysExtraLine( isEnvoy, ent )
 end
 
 local function whileDeadPaintOtherPlys( localPlayer, cur )
+    if hook.Run( "glee_cl_hudshoulddraw", "playerNames" ) == false then
+        cleanupPanels()
+        return
+
+    end
+
     if GAMEMODE:IsSpectateWatching() and not drawPlayerNamesWhileWatching:GetBool() then
         cleanupPanels()
         return
@@ -263,6 +269,12 @@ end
 local hideNamesFor = 0
 
 local function whileAlivePaintOtherEnts( localPlayer, cur )
+    if hook.Run( "glee_cl_hudshoulddraw", "playerNames" ) == false then
+        cleanupPanels()
+        return
+
+    end
+
     -- much smaller distance if we have 0 armor (HUD needs power!)
     local armor = localPlayer:Armor()
     local noPower = armor <= 0
@@ -344,6 +356,13 @@ local function whileAlivePaintOtherEnts( localPlayer, cur )
         paintData.extraLine = envoysExtraLine( isEnvoy, ent )
         paintData.ignoreDist = ignoreDist
         paintData.isLookedAt = isLookedAt
+
+        -- return true to draw this one yourself, eg the slop hud bargain
+        if hook.Run( "glee_cl_nametag_paintoverride", ent, panel, paintData ) then
+            panel:SetVisible( false )
+            continue
+
+        end
 
         panel:UpdateForPlayer( ent, cur, paintData )
 

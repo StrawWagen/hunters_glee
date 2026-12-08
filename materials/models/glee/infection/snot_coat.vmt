@@ -1,0 +1,23 @@
+// a patchy film of snot, over the skulls of the super covid dead, see sh_superspreader.lua
+// wet looking, so it catches the light, rimlight and the cubemap shine even where there's only ambient light
+"VertexLitGeneric"
+{
+	"$basetexture" "models/spitball/spitball"
+	"$bumpmap" "models/spitball/spitball_normal"
+	"$translucent" 1
+	"$decal" 1 // stops it flickering against the model it's coating
+	"$model" 1
+
+	"$phong" 1
+	"$phongexponent" 30
+	"$phongboost" 5
+	"$phongfresnelranges" "[0.3 0.6 1]"
+
+	"$rimlight" 1 // needs $phong
+	"$rimlightexponent" 4
+	"$rimlightboost" 2
+
+	"$envmap" "env_cubemap"
+	"$envmaptint" "[0.15 0.17 0.1]"
+	"$envmapfresnel" 1
+}

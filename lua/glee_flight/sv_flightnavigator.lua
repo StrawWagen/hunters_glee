@@ -68,7 +68,7 @@ local hardUnstuckHeight = Vector( 0, 0, 250 )
 -- above a big area under the sky, preferably the nearest busy one we can see
 -- skipLos, for when nothing's visible from myPos, like from the void
 local function findHardUnstuckPos( myPos, skipLos )
-    local areas, areasFoundAt = GAMEMODE:GetAreasInOccupiedGroupWithEFlag( GAMEMODE.NavEFlags.UNDER_SKY )
+    local areas, areasFoundAt = GAMEMODE:GetAreasInOccupiedGroupWithAnyEFlags( GAMEMODE.NavEFlags.UNDER_SKY )
     local fastAreaIsValid = terminator_Extras.fastAreaIsValid
 
     local anArea

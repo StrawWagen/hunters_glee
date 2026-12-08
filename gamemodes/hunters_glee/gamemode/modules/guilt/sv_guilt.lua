@@ -580,7 +580,7 @@ function GM:IncrementPersistentGuilt( ply, add, msg )
     local inDaysOld = getGuiltInDays( oldPersistentGuilt )
     local inDays = getGuiltInDays( newPersistentGuilt )
 
-    ply:SetNWFloat( "glee_persistentguilt_days", inDays )
+    ply:SetNW2Float( "glee_persistentguilt_days", inDays )
 
     if developerVar:GetBool() then
         permaPrint( ply, "now has " .. inDays .. " days of guilt..." )
@@ -681,7 +681,7 @@ hook.Add( "PlayerInitialSpawn", "glee_checkpersistentguilt", function( ply )
     local guiltInDays = GAMEMODE:GetStoredPersistentGuilt( ply )
     if guiltInDays <= 0 then return end
 
-    ply:SetNWFloat( "glee_persistentguilt_days", guiltInDays )
+    ply:SetNW2Float( "glee_persistentguilt_days", guiltInDays )
 
 end )
 
@@ -710,6 +710,15 @@ local function guiltyKillDays( killer, died )
 
 end
 
+-- killing whoever wronged you first this round
+local retaliationGuiltMul = 0.1
+local retaliationSlight = 10 -- any kill of them, a few shoves don't count
+
+local function isRetaliation( killer, died )
+    return GAMEMODE:HasSlighted( died, killer ) >= retaliationSlight
+
+end
+
 hook.Add( "glee_onguiltykill", "glee_incrementpersistentguilt", function( attacker, died, persistGuiltMul )
     if not GAMEMODE:PersistentGuiltIsEnabled() then return end
 
@@ -723,10 +732,18 @@ hook.Add( "glee_onguiltykill", "glee_incrementpersistentguilt", function( attack
     end
 
     persistGuiltMul = persistGuiltMul or 1
+
+    if isRetaliation( attacker, died ) then
+        persistGuiltMul = persistGuiltMul * retaliationGuiltMul
+        msg = "They wronged you first...\nYour guilt grows, just a little."
+
+    end
+
     daysToAdd = daysToAdd * persistGuiltMul
     GAMEMODE:IncrementPersistentGuilt( attacker, daysToAdd, msg )
 
-    -- scaled kills come from divine lightning, a deliberate smite, never an accident
+    -- forgiving refunds the full days, so a scaled kill would refund more than it cost
+    -- divine lightning smites, and retaliation, stay unforgivable
     if persistGuiltMul == 1 then
         GAMEMODE.roundExtraData.reviveForgivableKillers[died] = attacker
 
@@ -818,7 +835,7 @@ concommand.Add( "glee_test_guilt_reset", function( caller, _, _args, argStr )
     util.SetPData( steamId, "glee_persistentguilt", 0 )
 
     if IsValid( ply ) then
-        ply:SetNWFloat( "glee_persistentguilt_days", 0 )
+        ply:SetNW2Float( "glee_persistentguilt_days", 0 )
         permaPrint( "GLEE: Reset guilt for " .. ply:Nick() .. " (" .. steamId .. ")" )
 
     else
