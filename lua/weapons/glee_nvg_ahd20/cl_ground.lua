@@ -365,7 +365,7 @@ local lensPts = {} -- per plane, eight numbers: its corners' pixels on the lens,
 local lensPtsN = {} -- per plane, how many corners survived the near clip
 
 -- the plan from above keeps its own pixels, sampled on the same pass
-local mapDotX, mapDotY = {}, {}
+local mapDotX, mapDotY, mapDotZ = {}, {}, {}
 local mapPts = {} -- per plane, eight numbers: its corners' pixels on the plan
 local mapShown = {} -- per plane, whether any part of it landed on the screen
 
@@ -373,6 +373,9 @@ local mapRange = 6000 -- how far out the screen's shorter half reaches, in units
 local mapDotPixels = 3 -- 1080p pixels, times the style's scale
 local mapAlpha = 0.9
 local mapPlaneFillAlpha = 0.38 -- a plane's fill, as a share of the mark's own alpha
+local mapFadeMin = 0.05 -- a dot or patch a full mapFadeRange above or below the wearer keeps this share of its
+-- alpha, so the plan darkens away from their own height and the floor they stand on reads brightest
+local mapFadeRange = 256 -- how far up or down, in units, until a mark is as dark as the plan gets: two storeys
 local mapBackdrop = 204 -- the black's alpha: 20% see-through, so the room reads faintly under the plan
 local mapMargin = 64 -- the black runs past the screen's edge, so the flip's slide can't open a gap
 
@@ -468,10 +471,11 @@ local function sampleScreen()
     local perUnit = math.min( screenW, screenH ) * 0.5 / mapRange
 
     for i = 1, count do
-        local mx, my = marks[i]:Unpack()
+        local mx, my, mz = marks[i]:Unpack()
         local ox, oy = mx - ex, my - ey
         mapDotX[i] = midX + ( ox * rx + oy * ry ) * perUnit
         mapDotY[i] = midY - ( ox * mfx + oy * mfy ) * perUnit
+        mapDotZ[i] = mz
 
     end
 
@@ -594,6 +598,19 @@ local function drawGroundTop( scale, shiftY )
     local count = markCount
     if count == 0 then return end
 
+    local screenW, screenH = ScrW(), ScrH()
+
+    -- the plan darkens away from the wearer's own height: the further up or down a patch or a dot sits from
+    -- the floor they stand on, the fainter it is, so their own storey reads brightest and the ones above and
+    -- below fall back
+    local feetZ = LocalPlayer():GetPos().z
+    local function fadeOf( z )
+        local share = math.abs( z - feetZ ) / mapFadeRange
+        if share > 1 then share = 1 end
+        return 1 - ( 1 - mapFadeMin ) * share
+
+    end
+
     -- the filled patches, where the dots would fall, then the dots left outside them: both from the last pass
     local planeCount = planes.count
     if planeCount > 0 then
@@ -610,30 +627,25 @@ local function drawGroundTop( scale, shiftY )
                 planePoly[5].x, planePoly[5].y = planePoly[4].x, planePoly[4].y
                 tilePoly( planePoly )
 
-                useMarkColor( planes.planes[p].sky, mapPlaneFillAlpha )
+                -- the patch's own height, its four corners' average over the fitted slope
+                local plane = planes.planes[p]
+                local fade = fadeOf( ( plane.zA + plane.zB + plane.zC + plane.zD ) * 0.25 )
+                useMarkColor( plane.sky, mapPlaneFillAlpha * fade )
                 surface.DrawPoly( planePoly )
 
             end
         end
     end
 
-    local screenW, screenH = ScrW(), ScrH()
-
     local size = math.max( 1, math.Round( mapDotPixels * scale ) )
     local half = size * 0.5
     local edgeX, edgeY = screenW + size, screenH + size
-    local drewSky = -1
 
     for i = 1, count do
         -- a mark found since the last pass has no pixel yet: it appears on the next one
         local x, y = mapDotX[i], mapDotY[i]
         if x and x > -size and x < edgeX and y > -size and y < edgeY and not planes.covered[i] then
-            local sky = markSky[i]
-            if sky ~= drewSky then
-                drewSky = sky
-                useMarkColor( sky, mapAlpha )
-
-            end
+            useMarkColor( markSky[i], mapAlpha * fadeOf( mapDotZ[i] ) )
             surface.DrawRect( math.floor( x - half ), math.floor( y - half ), size, size )
 
         end

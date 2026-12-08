@@ -150,11 +150,16 @@ local meterColor = Color( 0, 0, 0 ) -- scratch, the role's colour is copied in e
 local meterBarWidth = 10 -- 1080p pixels, times the style's scale
 local meterBarHeight = 280
 local meterEdge = 100 -- the bar's right edge, off the screen's
-local meterBorderAlpha = 0.55
 local meterFillAlpha = 0.85
 local meterTrackAlpha = 0.14
 local meterEase = 8 -- per second, how quickly the reading follows the light
 local meterShadow = Color( 0, 0, 0, 160 )
+
+-- the survey planes' own grain, so the readout reads as the same phosphor as the map. the tile is the source
+-- texture's size, one texel a screen pixel, the same density cl_ground.lua's planeTilePx draws its patches at
+local meterGrain = Material( "vgui/hud/ahd20_plane.png", "noclamp smooth" )
+if meterGrain:IsError() then meterGrain = Material( "vgui/white" ) end
+local meterGrainTile = 128
 
 -- a position's light as a share of the bar, 0 pitch black and 1 fully lit. luminance, so green counts for
 -- most of what the eye reads as brightness, the same way the picture looks
@@ -190,9 +195,12 @@ local function drawBrightnessMeter( wep, offsetY )
     cam.Start2D()
         cam.IgnoreZ( true ) -- the viewmodel's depth would cut into it, same as the vignette
 
-        -- one solid column, no backing panel: a faint track with the lit part drawn over it
+        -- one solid column, no backing panel: a faint track with the lit part drawn over it. the track carries
+        -- the survey planes' grain, so the readout and the map it belongs to share one surface
         useColor( color, meterTrackAlpha )
-        surface.DrawRect( x, top, barW, barH )
+        surface.SetMaterial( meterGrain )
+        surface.DrawTexturedRectUV( x, top, barW, barH, x / meterGrainTile, top / meterGrainTile,
+            ( x + barW ) / meterGrainTile, ( top + barH ) / meterGrainTile )
 
         if filled > 0 then
             useColor( color, meterFillAlpha )
@@ -200,12 +208,7 @@ local function drawBrightnessMeter( wep, offsetY )
 
         end
 
-        -- the yellow outline: a hairline around the whole column
-        useColor( color, meterBorderAlpha )
-        surface.DrawRect( x - 1, top - 1, barW + 2, 1 )
-        surface.DrawRect( x - 1, top + barH, barW + 2, 1 )
-        surface.DrawRect( x - 1, top - 1, 1, barH + 2 )
-        surface.DrawRect( x + barW, top - 1, 1, barH + 2 )
+        -- nothing outlines it: the column stands on its own, lit share over the grain and nothing else
 
         -- a bright lid on the reading, so the exact level catches the eye
         if filled > 0 then
@@ -285,38 +288,6 @@ local function drawVision( wep, wearer )
         drawBrightnessMeter( wep, wep:GleeFlipOffset() )
 
     end
-
-end
-
--- a strip across the screen, fading from fromAlpha at the top to toAlpha at the bottom
-local function wipeStrip( w, top, bottom, fromAlpha, toAlpha )
-    vignetteVertex( 0, top, fromAlpha )
-    vignetteVertex( w, top, fromAlpha )
-    vignetteVertex( w, bottom, toAlpha )
-    vignetteVertex( 0, bottom, toAlpha )
-
-end
-
-local function drawFlipWipe( wep, wearer )
-    local share = wep.glee_FlipShare or 0
-    if share <= 0 or share >= 1 or not wearer:Alive() then return end
-
-    resetRenderState()
-
-    local w = ScrW()
-    local top, fade = flipWipeTop( share )
-    local bottom = top + ScrH()
-
-    cam.Start2D()
-        cam.IgnoreZ( true ) -- same as the vignette, the viewmodel's depth would cut through it
-        render.SetColorMaterial()
-        mesh.Begin( MATERIAL_QUADS, 3 )
-            wipeStrip( w, top - fade, top, 0, 1 )
-            wipeStrip( w, top, bottom, 1, 1 )
-            wipeStrip( w, bottom, bottom + fade, 1, 0 )
-        mesh.End()
-        cam.IgnoreZ( false )
-    cam.End2D()
 
 end
 

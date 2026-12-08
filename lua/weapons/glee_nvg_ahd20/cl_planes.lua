@@ -4,8 +4,9 @@
 -- dropped: enough points together to describe a floor.
 -- a plane is only ever built out of whole marked cells, so it never covers floor that hasn't been found and
 -- never bridges two surfaces that aren't touching. every rectangle is fitted to the marks under it, so a floor
--- that slopes is one tilted plane rather than a run of dots, and marks that don't fit a plane - a step, a
--- ledge - leave it as dots. the sky over them splits them too, so a plane is either blue or yellow and never
+-- that slopes is one tilted plane rather than a run of dots. a cell whose marks don't fit that plane - a
+-- tabletop, a step - is let go and the plane fitted again without it, so its marks keep their dots instead of
+-- costing the floor its plane. the sky over them splits them too, so a plane is either blue or yellow and never
 -- mixes the two. a cell holding two floors at once - a hallway with the storey above it found too - is split
 -- into one floor for each height, and each is fitted and drawn on its own.
 -- building walks every mark, so it runs as a coroutine a slice at a time, started by cl_ground once enough new
@@ -17,10 +18,11 @@ local cellSize = 48 -- the grid marks snap to, see SWEP.MarkCell
 local minCells = 6 -- a plane needs at least this many marked cells under it
 local minSpan = 3 -- and at least this many cells along one of its sides, so a short row of dots stays dots
 local maxStep = 64 -- how far the floor may climb from one row of cells to the next and still be one plane
-local maxResidual = 18 -- how far a mark may sit off the plane fitted through its rectangle
+local maxResidual = 10 -- how far a mark may sit off the plane fitted through its rectangle
+local maxCellOffset = 18 -- how far a whole cell's marks may sit off that plane and still be part of the floor
 local maxSlope = 1.1 -- a floor steeper than this isn't walkable, so it isn't drawn as one
-local clusterGap = 112 -- how far apart two marks in one cell can be and still be the same floor: taller than a
--- slope can lift a cell, shorter than a storey
+local clusterGap = 32 -- how far apart two marks in one cell can be and still be the same floor: a tabletop is a
+-- floor of its own, while a slope's rise across a cell stays together
 
 GleePlanes.planes = {}
 GleePlanes.covered = {}
@@ -138,6 +140,30 @@ local function fitPlane( sums )
     return a, b, c
 end
 
+-- the sums a plane through a rectangle is fitted from, cleared and then filled a cell at a time: every cell
+-- in the rectangle first, then only the ones that stayed after a cell off the plane was let go
+local function clearSums( sums )
+    sums.n, sums.sz, sums.szz = 0, 0, 0
+    sums.sx, sums.sy = 0, 0
+    sums.sxx, sums.sxy, sums.syy = 0, 0, 0
+    sums.sxz, sums.syz = 0, 0
+
+end
+
+local function addCell( sums, cell )
+    sums.n = sums.n + cell.n
+    sums.sz = sums.sz + cell.sz
+    sums.szz = sums.szz + cell.szz
+    sums.sx = sums.sx + cell.sx
+    sums.sy = sums.sy + cell.sy
+    sums.sxx = sums.sxx + cell.sxx
+    sums.sxy = sums.sxy + cell.sxy
+    sums.syy = sums.syy + cell.syy
+    sums.sxz = sums.sxz + cell.sxz
+    sums.syz = sums.syz + cell.syz
+
+end
+
 -- the walk below reads every mark, and at a map's worth of marks that is more than one frame can spare. it
 -- runs as a coroutine: every so many cells it yields, and each frame hands it a short slice of its time, so
 -- a rebuild rolls across a few frames instead of hitching one. the planes already drawn stay up until the
@@ -202,25 +228,12 @@ function runBuild( marks, skies, markTotal )
         if rect.x1 - rect.x0 + 1 < minSpan and rect.height < minSpan then return false end
 
         local sums = sumsTable
-        sums.n, sums.sz, sums.szz = 0, 0, 0
-        sums.sx, sums.sy = 0, 0
-        sums.sxx, sums.sxy, sums.syy = 0, 0, 0
-        sums.sxz, sums.syz = 0, 0
+        clearSums( sums )
 
         for cy = rect.y0, rect.y1 do
             local row = rows[cy]
             for cx = rect.x0, rect.x1 do
-                local cell = row[cx]
-                sums.n = sums.n + cell.n
-                sums.sz = sums.sz + cell.sz
-                sums.szz = sums.szz + cell.szz
-                sums.sx = sums.sx + cell.sx
-                sums.sy = sums.sy + cell.sy
-                sums.sxx = sums.sxx + cell.sxx
-                sums.sxy = sums.sxy + cell.sxy
-                sums.syy = sums.syy + cell.syy
-                sums.sxz = sums.sxz + cell.sxz
-                sums.syz = sums.syz + cell.syz
+                addCell( sums, row[cx] )
                 breathe()
 
             end
@@ -228,9 +241,51 @@ function runBuild( marks, skies, markTotal )
 
         local a, b, c = fitPlane( sums )
         if not a then return false end
+
+        -- a cell whose own marks sit well off that plane is another surface inside the rectangle, a tabletop
+        -- over the floor. it is let go and the plane is fitted again over the cells that stayed, so a table
+        -- costs its own cell's dots rather than the whole floor's plane
+        local kept = 0
+        for cy = rect.y0, rect.y1 do
+            local row = rows[cy]
+            for cx = rect.x0, rect.x1 do
+                local cell = row[cx]
+                local off = ( cell.sz - ( a * cell.sx + b * cell.sy + c * cell.n ) ) / cell.n
+                if math.abs( off ) > maxCellOffset then
+                    cell.outlier = true
+
+                else
+                    cell.outlier = nil
+                    kept = kept + 1
+
+                end
+                breathe()
+
+            end
+        end
+        if kept < minCells then return false end
+
+        if kept < rect.cells then
+            clearSums( sums )
+
+            for cy = rect.y0, rect.y1 do
+                local row = rows[cy]
+                for cx = rect.x0, rect.x1 do
+                    local cell = row[cx]
+                    if not cell.outlier then addCell( sums, cell ) end
+                    breathe()
+
+                end
+            end
+
+            a, b, c = fitPlane( sums )
+            if not a then return false end
+
+        end
+
         if math.abs( a ) > maxSlope or math.abs( b ) > maxSlope then return false end
 
-        -- how far the marks sit off that plane: a step or a ledge shares cells with the floor but not a plane
+        -- how far the marks that stayed sit off that plane: a step or a ledge is off by more than this
         local rss = sums.szz - ( a * sums.sxz + b * sums.syz + c * sums.sz )
         if rss < 0 then rss = 0 end
         if math.sqrt( rss / sums.n ) > maxResidual then return false end
@@ -253,8 +308,11 @@ function runBuild( marks, skies, markTotal )
             local row = rows[cy]
             for cx = rect.x0, rect.x1 do
                 local cell = row[cx]
-                cell.rect = rect
-                cell.used = true
+                if not cell.outlier then
+                    cell.rect = rect
+                    cell.used = true
+
+                end
                 breathe()
 
             end
@@ -361,7 +419,7 @@ function runBuild( marks, skies, markTotal )
                     cell.sx, cell.sy = 0, 0
                     cell.sxx, cell.sxy, cell.syy = 0, 0, 0
                     cell.sxz, cell.syz = 0, 0
-                    cell.rect, cell.used = nil, nil
+                    cell.rect, cell.used, cell.outlier = nil, nil, nil
                     row[cx] = cell
 
                 end
