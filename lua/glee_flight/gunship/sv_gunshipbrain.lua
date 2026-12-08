@@ -174,6 +174,10 @@ function gunship.Think( self )
 
     end
 
+    -- a sighting's one life's, respawned they'd get shelled where they died
+    local lastSighting = state.sighting
+    if lastSighting and ( not IsValid( lastSighting.target ) or lastSighting.target:Health() <= 0 ) then state.sighting = nil end
+
     -- a rocket as its enemy doesn't blind it to whoever fired it
     local fighting = rageTarget or target or rememberedTarget
     local canSeeTarget = false

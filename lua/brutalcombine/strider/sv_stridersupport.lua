@@ -22,6 +22,7 @@ terminator_Extras.glee_StriderSupport = support
 
 local footholds = terminator_Extras.glee_StriderFootholds
 local legs = terminator_Extras.glee_StriderLegs
+local timing = terminator_Extras.glee_StriderTiming
 local cfg = terminator_Extras.glee_StriderCfg
 local surfaceCfg = cfg.Surface
 local bodyCfg = cfg.Body
@@ -30,20 +31,13 @@ local footholdCfg = cfg.Foothold
 support.Debugging = CreateConVar( "huntersglee_debug_stridersupport", "0", { FCVAR_NONE }, "Draw the strider's support scores, on the spots it considers?" )
 
 -- footholds this far from the body count, closer and the legs are folded up, further and the shortest can't reach
--- measured from the body, not each hip, the hips are ~50 off it
+-- measured from the body, not each hip, the hips are ~50 off it, its own planted feet are from their hips, see footReaches
 support.MinReach = footholdCfg.tooFolded
 support.MaxReach = math.huge
 for _, def in ipairs( legs.Defs ) do
     support.MaxReach = math.min( support.MaxReach, def.reach * footholdCfg.tooStretched )
 
 end
-
--- how far past its lowest a spot can hold it is score * gripStrength / how hard gravity levers it off
--- on a flat floor gravity pushes it into its grip, there's no lever, and only the legs limit it
--- tuned so a wall holds it ~270 off, a ceiling ~210, and a 20 degree slope about full height
--- ceilingPullScale is gravity pulling straight off a ceiling, against sideways off a wall, bigger and a ceiling makes it cling closer
--- leastHold decides if it holds at all, a ceiling only hang scores ceilingHold
--- how much a foothold holds is one curve over how its surface faces, so floor to wall to ceiling is seamless
 
 -- clearance for the body itself, at the node
 local bodyHull = Vector( 60, 60, 45 )
@@ -93,6 +87,7 @@ function support.SnapToLattice( pos )
 
 end
 
+-- how much a foothold holds is one curve over how its surface faces, so floor to wall to ceiling is seamless
 --[[---
     support.FootholdWeight
     @desc How much a foothold facing this way can hold, 1 for a floor, down to surfaceCfg.ceilingHold for a ceiling.
@@ -126,6 +121,11 @@ end
 
 local footholdPrice = support.FootholdPrice
 
+-- how far past its lowest a spot can hold it is score * gripStrength / how hard gravity levers it off
+-- on a flat floor gravity pushes it into its grip, there's no lever, and only the legs limit it
+-- tuned so a wall holds it ~270 off, a ceiling ~210, and a 20 degree slope about full height
+-- ceilingPullScale is gravity pulling straight off a ceiling, against sideways off a wall, bigger and a ceiling makes it cling closer
+-- leastHold decides if it holds at all, a ceiling only hang scores ceilingHold
 --[[---
     support.HeightLimit
     @desc How high off its support a grip this strong, facing up this way, can hold the body.
@@ -180,7 +180,7 @@ local function legCanReach( pos, i )
     reachEnd:SetUnpacked( gathered[k + 1] + gathered[k + 4] * 4, gathered[k + 2] + gathered[k + 5] * 4, gathered[k + 3] + gathered[k + 6] * 4 )
     trData.start = pos
     trData.endpos = reachEnd
-    util.TraceLine( trData )
+    footholds.LegTrace( trData )
     return not trResult.Hit
 
 end
@@ -224,7 +224,7 @@ local heightRange = bodyCfg.highestHeight + 100
 local function traceUnder( pos, up )
     trData.start = pos
     trData.endpos = pos - up * heightRange
-    util.TraceLine( trData )
+    footholds.LegTrace( trData )
     if trResult.Hit then return pos:DistToSqr( trResult.HitPos ), true end
     return heightRange * heightRange, false
 
@@ -279,6 +279,7 @@ function support.MeasureHeight( pos, up )
     return math_sqrt( nearestSqr )
 
 end
+support.MeasureHeight = timing.Wrap( "support.MeasureHeight", support.MeasureHeight )
 
 --[[------------------------------------
     Over its feet
@@ -364,6 +365,7 @@ local function evaluate( pos )
     end
 
     local count = footholds.Gather( pos, support.MinReach, support.MaxReach, gathered )
+    if timing.On then timing.Work( "evaluate", count ) end
     if count < 3 then return node end
 
     -- up, the way the footholds push, heavier ones push harder, so a floor outvotes a ceiling
@@ -482,6 +484,7 @@ local function evaluate( pos )
     return node
 
 end
+evaluate = timing.Wrap( "evaluate", evaluate )
 
 --[[------------------------------------
     Asking
@@ -522,6 +525,15 @@ end
 local heldBins = {}
 local heldSpots = {}
 
+-- whether foot reaches from its own hip, with the body at pos, and how far that is
+-- the world's footholds reach from the body's middle, a foot from its hip, the way body.Held counts it
+-- from the middle, feet holding the body read out of range, and its support swung as they crossed the line
+local function footReaches( foot, pos )
+    local dist = foot.pos:Distance( pos + foot.hipOffset )
+    return dist >= support.MinReach and dist <= legs.Defs[foot.leg].reach * footholdCfg.tooStretched, dist
+
+end
+
 -- fills out with node's bins, and outSpots with their footholds, its feet laid over them, fromFeet[b] true where a foot filled one
 -- returns whether any foot added anything
 local function holdBins( node, feet, out, outSpots, fromFeet )
@@ -530,13 +542,11 @@ local function holdBins( node, feet, out, outSpots, fromFeet )
     for n = 1, binCount * 3 do outSpots[n] = spots[n] end
 
     local pos = node.pos
-    local minSqr, maxSqr = support.MinReach * support.MinReach, support.MaxReach * support.MaxReach
     local added = false
     for _, foot in ipairs( feet ) do
-        local rel = foot.pos - pos
-        local distSqr = rel:LengthSqr()
-        if distSqr < minSqr or distSqr > maxSqr then continue end
+        if not footReaches( foot, pos ) then continue end
 
+        local rel = foot.pos - pos
         local b = binOf( rel:Dot( node.basisU ), rel:Dot( node.basisV ) )
         if not b then continue end
 
@@ -581,6 +591,7 @@ function support.Assess( node, feet )
         over = overFeet( node.pos, heldBins, heldSpots ),
     }
 end
+support.Assess = timing.Wrap( "support.Assess", support.Assess )
 
 -- for the debug labels
 local function surfaceKind( normalZ )
@@ -656,12 +667,10 @@ function support.DrawHold( node, feet, duration )
 
     end
 
-    local minSqr, maxSqr = support.MinReach * support.MinReach, support.MaxReach * support.MaxReach
     for _, foot in ipairs( feet or {} ) do
-        local distSqr = pos:DistToSqr( foot.pos )
-        local counts = distSqr >= minSqr and distSqr <= maxSqr
+        local counts, dist = footReaches( foot, pos )
         debugoverlay.Line( pos, foot.pos, duration, counts and footColor or outOfRangeColor, true )
-        debugoverlay.Text( foot.pos, string.format( "%s %d from hold", counts and "counts" or "out of range", math_sqrt( distSqr ) ), duration, false )
+        debugoverlay.Text( foot.pos, string.format( "%s %d from its hip", counts and "counts" or "out of range", dist ), duration, false )
 
     end
 end

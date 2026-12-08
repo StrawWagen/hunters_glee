@@ -7,16 +7,17 @@ terminator_Extras = terminator_Extras or {}
 -- the server's firing and fighting are in sv_striderguns.lua
 local guns = terminator_Extras.glee_StriderGuns or {}
 terminator_Extras.glee_StriderGuns = guns
+local ballGunCfg = terminator_Extras.glee_StriderCfg.BallGun
 
 --[[---
     guns.SetupDataTables
-    @desc What the client needs to aim the head, call from the entity's SetupDataTables.
+    @desc What the client needs to aim the ball gun, call from the entity's SetupDataTables.
     @param ent Entity
 ---]]
 function guns.SetupDataTables( ent )
-    -- where the ball gun's aimed, the head turns toward it while GunAiming's set, and back to rest when it isn't
-    ent:NetworkVar( "Vector", "GunAim" )
-    ent:NetworkVar( "Bool", "GunAiming" )
+    -- where the ball gun's aimed, the head turns toward it while BallGunAiming's set, and back to rest when it isn't
+    ent:NetworkVar( "Vector", "BallGunAim" )
+    ent:NetworkVar( "Bool", "BallGunAiming" )
 
 end
 
@@ -26,21 +27,21 @@ end
     at rest it points 47 degrees down, and it barely reaches past level, it's made for shooting down at things
 --------------------------------------]]
 
--- the head's pivot, body local, as the model rests
-guns.HeadPos = Vector( 60, -1, -53 )
+-- the ball gun's pivot, the head bone's, body local, as the model rests
+guns.BallGunPivot = Vector( 60, -1, -53 )
 -- the muzzle's this far out from the pivot, along the barrel
 guns.BarrelLength = 36
 
 -- the head's own axes at rest, body local
 -- the barrel runs along its z, it yaws about its y, and pitches about its x
-local barrel = Vector( 0.68, 0, -0.73 )
-local headUp = Vector( 0.73, 0, 0.68 )
-local headLeft = Vector( 0, 1, 0 )
+local restBarrel = Vector( 0.68, 0, -0.73 )
+local restUp = Vector( 0.73, 0, 0.68 )
+local restLeft = Vector( 0, 1, 0 )
 
 -- how far its aim poses turn it from rest, degrees
-guns.HeadYawLimit = 90
-guns.HeadPitchUp = 49.5
-guns.HeadPitchDown = 56
+guns.BallGunYawLimit = 90
+guns.BallGunPitchUp = 49.5
+guns.BallGunPitchDown = 56
 
 --[[---
     guns.AimAngles
@@ -58,14 +59,16 @@ function guns.AimAngles( left, up, along )
 end
 
 --[[---
-    guns.HeadReaches
-    @desc Whether the ball gun can point along dir, with the head as it rests, the server doesn't know the idle's pose.
+    guns.BallGunReaches
+    @desc Whether the ball gun can shoot along dir, with the head as it rests, the server doesn't know the idle's pose.
+        It reaches ballGunCfg.aimConeBreakCheat times further round than the head turns, the client's head still stops where the poses stop.
     @param dir Vector, body local
     @return bool
 ---]]
-function guns.HeadReaches( dir )
-    local yaw, pitch = guns.AimAngles( dir:Dot( headLeft ), dir:Dot( headUp ), dir:Dot( barrel ) )
-    return math.abs( yaw ) <= guns.HeadYawLimit and pitch >= -guns.HeadPitchUp and pitch <= guns.HeadPitchDown
+function guns.BallGunReaches( dir )
+    local cheat = ballGunCfg.aimConeBreakCheat
+    local yaw, pitch = guns.AimAngles( dir:Dot( restLeft ), dir:Dot( restUp ), dir:Dot( restBarrel ) )
+    return math.abs( yaw ) <= guns.BallGunYawLimit * cheat and pitch >= -guns.BallGunPitchUp * cheat and pitch <= guns.BallGunPitchDown * cheat
 
 end
 

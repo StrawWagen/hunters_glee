@@ -61,6 +61,47 @@ function legs.Across( v, up )
 end
 
 --[[---
+    legs.ClosestPoints
+    @desc Where two segments, p0 to p1, and q0 to q1, come closest.
+    @param p0 Vector
+    @param p1 Vector
+    @param q0 Vector
+    @param q1 Vector
+    @return Vector on p, Vector on q, new ones
+---]]
+function legs.ClosestPoints( p0, p1, q0, q1 )
+    local d1, d2, r = p1 - p0, q1 - q0, p0 - q0
+    local a, e, f = d1:Dot( d1 ), d2:Dot( d2 ), d2:Dot( r )
+    local s, t
+    if a < 0.0001 and e < 0.0001 then return Vector( p0 ), Vector( q0 ) end
+
+    if a < 0.0001 then
+        s, t = 0, math.Clamp( f / e, 0, 1 )
+
+    else
+        local c = d1:Dot( r )
+        if e < 0.0001 then
+            s, t = math.Clamp( -c / a, 0, 1 ), 0
+
+        else
+            local b = d1:Dot( d2 )
+            local denom = a * e - b * b
+            s = denom > 0.0001 and math.Clamp( ( b * f - c * e ) / denom, 0, 1 ) or 0
+            t = ( b * s + f ) / e
+            if t < 0 then
+                s, t = math.Clamp( -c / a, 0, 1 ), 0
+
+            elseif t > 1 then
+                s, t = math.Clamp( ( b - c ) / a, 0, 1 ), 1
+
+            end
+        end
+    end
+    return p0 + d1 * s, q0 + d2 * t
+
+end
+
+--[[---
     legs.HipPos
     @desc Where this leg's hip is now. Both sides swing a foot about it, see legs.SwingPoint.
     @param ent Entity
@@ -213,6 +254,23 @@ function legs.SpikeAxis( hip, foot, pole, def )
 
 end
 
+--[[---
+    legs.LegNow
+    @desc Where leg i's joints are now, both sides agree. Dangling, the server has its foot where it rests standing tall, the client as the anim has it, near enough.
+    @param ent Entity
+    @param i number
+    @param now number
+    @return Vector hip, Vector knee, Vector foot, the foot it can actually reach
+---]]
+function legs.LegNow( ent, i, now )
+    local def = legs.Defs[i]
+    local hip = legs.HipPos( ent, def )
+    local foot = legs.FootPos( ent, i, now ) or ent:LocalToWorld( def.rest )
+    local knee, reached = legs.SolveKnee( hip, foot, legs.KneePole( ent, hip ), def.thigh, def.shin )
+    return hip, knee, reached
+
+end
+
 --[[------------------------------------
     Where a foot is
     worked out from its last step, on both sides, at any time
@@ -289,6 +347,18 @@ end
 ---]]
 function legs.StepTarget( ent, i )
     return ent[getTo[i]]( ent ), ent[getStab[i]]( ent )
+
+end
+
+--[[---
+    legs.StepFrom
+    @desc Where foot i's last step lifted from.
+    @param ent Entity
+    @param i number
+    @return Vector
+---]]
+function legs.StepFrom( ent, i )
+    return ent[getFrom[i]]( ent )
 
 end
 

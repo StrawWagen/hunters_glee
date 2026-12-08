@@ -74,16 +74,22 @@ That's all that matters about them. A sound that tells them nothing is only nois
 Every step once took 0.45s. Step spacing, an extra foot up when one overstretched, swings re-planned on every move, all were only right for short steps, and all broke at once when steps took their time.
 Cut them, don't add rules on top. Ask what they stood in for, and measure that.
 
+### Name a part by what it moves
+
+"The head" meant the body's look to one of us, and the ball gun to the other. Three changes went to the wrong one, a band on the ball gun, its pitch taken away, then put back.
+The body looks, the ball gun aims, the cannon points where the body does. Name things for what they move, and when a request could mean either, ask which.
+
 ### Look before guessing
 
 Every stuck state so far was something a guess missed and a debug view showed in one screenshot.
-`huntersglee_debug_strider`, `_striderlegs`, `_stridersupport`, `_striderfootholds`, `_striderbones` on the client, `_strider_seed` to repeat a fan.
+`huntersglee_debug_strider`, `_striderlegs`, `_stridersupport`, `_striderfootholds`, `_striderskewer`, `_striderbones` on the client, `_strider_seed` to repeat a fan, `_stridertiming` for where the time goes.
 - Find what makes it fail, not what makes it look bad. "Unconfident" was the body outrunning its feet.
 - The wall climb looked like the greedy picker needing A*. It was a height to an imaginary plane, a band thinner than a hop, and a body faster than its feet.
 - A label's numbers say which plan made it. A swing reading 1.30s was a calm ground step, not a landing's.
 - When labels can't tell two causes apart, add the label that does, before fixing either.
 - A story built from a screenshot is still a guess. Ask what's on screen when it's ambiguous.
 - Labels stack at one point, drawn for one think and a hair, or every label ghosts a step behind.
+- An error about a field the code doesn't have is old code still running. Deleted and moved files stay loaded until a restart, the old `lua/glee_strider/` threw `looks` nil and `ComfortHeight` a number long after it was gone. Restart before chasing it. A new file, include or entity class needs one too.
 
 ---
 
@@ -103,10 +109,27 @@ Not seen in game yet: feet as spikes, our knees everywhere, pull out swing stab,
 - **Every number to tune it, how it moves and how it fights, lives in `sh_stridercfg.lua`,** grouped by what it changes, the way the gunship's cfgs sit in `sv_gunship.lua`. Named for what they are, with units, never words coined while building it. Saving it reaches every file, it refills the same tables.
 - **Every sound and effect is one `strider.*FX` function,** the cfg's last block. A sound script played on an entity ignores the level, pitch and channel it's given, so its files are played raw. Only its showpieces and unmissable cues go to every targetable player, the alert, the hunt call, committing to the cannon, its death. Everything else is the engine's earshot of where it plays, everything everywhere is noise. An effect's origin is who it's sent to, so every one sets it.
 - **A footstep is as loud and deep as the foot hit,** one sound sliding with the hit, not tiers.
+- **Its legs don't stop for walls, they tear through them,** `cl_striderscrape.lua`. Not fixed, made heavy. Where each drawn shin goes into a surface and comes out is traced every frame, not the thighs, they clip through telephone poles and carving them only pointed it out, as that moves it's cutting, showers of debris, dust, a shake, a tearing sound, bigger the faster.
+  Gouges are bullet holes scaled up with `util.DecalEx`, the boomer's, a plain one read as a stitch. Spaced further apart than the showers, decals are capped map wide, one every shower wiped every other decal in seconds. Its tearing sits under its own sounds, at full volume it drowned them out. Breaking into one punches through. Where a step lifts or lands is the footstep's, a foot on a flat floor isn't a wall. Every landing still leaves a gouge, bigger for an impale, the client spots the landing from the networked step, the server can't scale a decal. DecalEx's normal is which way the decal's width runs, not the surface's, given the surface normal every gouge came out turned the same way. Sand's the exception, never turned, its normal map is a divot lit from one side. Wallpaper and plaster can be dirt, so a dirt wall that isn't a displacement gets concrete stacked on a bigger sand, a building's walls are concrete under the paint, a cliff stays sand.
+- **Solid like npc_strider, from its pieces.** A `glee_strider_part` physics shadow for the body, each thigh and each shin, `sv_stridersolid.lua`. Solid to players and everything, it's an unstoppable force. The server's bones are never posed, so they follow the legs as both sides work them out, not bones.
+  The server's hitboxes sit on those unposed bones, that's why bullets went straight through it. `CreateBoneFollowers` follows them too.
+- **A piece is owned by the strider.** A trace that filters the strider skips them, its guns shoot past its own legs. What hurts a piece hurts the strider, but a blast only throws it, its damage comes through the strider itself, once. Sight sees through them, as it does the strider, an npc's sight would stop at a leg and think it hidden.
+  npc_strider's followers report the strider as what a trace hit, lua can't, so masks without `CONTENTS_MONSTER` pass through them instead. `ENT:TestCollision` only runs on anim entities, the strider is ai, the pieces carry it.
+  Owned, a blast reaches the strider through them, `RadiusDamage` skips a blocker its target owns. Unowned, a piece that heavy soaks up the whole blast.
+- **A shadow slides into players, it doesn't shove them.** Anyone a piece overlaps is shoved out sideways, never into the floor. Shoving was all a leg did to someone, carebear, now it's only what's left of whoever survives the hit.
+- **A leg is always a weapon,** not an attack mode. Whatever a piece meets, moving through it fast enough, it hits, prop_sharpness's damage, speed past the least times sharpness. Near a shin's tip, going along it within prop_sharpness's 0.75 cone, it stabs, anywhere else, the body included, it clubs. A stray swing kills.
+  - prop_sharpness is the lessons, never a dependency. Most of it is working backwards from a rigid prop's collisions, the strider knows its legs exactly, every point's speed is last think's joints against this one's.
+  - Two shadows meeting report nothing, players and npcs are shadows. Contact is the pieces' box query, capsule against hull, the same one that shoves.
+  - No sweep, a leg fast enough passes between thinks. Not worth a perfect fix.
+  - It spares nobody, allies included. Calm, its feet step round them, enraged it warns them off with danger hints, under its body and where each step lands.
+- **The skewered are pinned to a leg and how far up its shin,** `sh_striderskewer.lua`, not welded, a strider isn't rigid. A stab stamps the living, dying soon after, whatever ragdoll they become is pinned, client or server, prop_sharpness's handoff. Each frame from the legs both sides agree on.
+  The leg changing speed along the shin harder than it grips slides them, off the foot they fall off. The ground pushes them up the shin. Every one already on a leg weakens the next, client ragdolls pile far higher, a new server one shakes the rest loose. Lag wears pins out.
+- **A foot lands through anyone,** onto what's under them. The landing trace had `CONTENTS_MONSTER`, a foot aimed under someone would have stood on their head.
+- **Its pieces go before it ragdolls,** npc_strider's lesson, a ragdoll spawned inside them is flung.
 
 ### Hunting
 
-- **The gunship's brain, walked.** `sv_striderhunt.lua` only ever calls SetCarrot, SetAim, SetLook, SetUrgency, SetPace and SetWary.
+- **The gunship's brain, walked.** `sv_striderhunt.lua` only ever calls SetCarrot, SetCrouchToSee, SetLook, SetUrgency, SetPace, SetWary, SetUnderfoot and SetStabTarget.
   Memory, sightings, spite, rage, health per player, a damage cap and floor.
   Its own cannon blast reaches past its closest shot, so it ignores its own damage. Bullets do nothing to it, not even make it angry.
 - **Who it fights is the combine's.** `SetNPCClass( CLASS_COMBINE )`, and `Disposition`: players, rebels, zombies, whatever the combine hate. Anything else that hurts it, and other teams on sight.
@@ -120,8 +143,16 @@ Not seen in game yet: feet as spikes, our knees everywhere, pull out swing stab,
 - **The gunship's orbit is for what it can't stand over.** Vehicles, anything big, three or more together.
   A carrot ahead at an angle off the line to them, flipping round when it'd lose sight, the radius shrinking where it keeps losing them.
   A wall isn't in the orbit's way, it climbs it. Only the edge of the world flips it. Lost, it circles where it last saw them, tight.
-- **No band.** Keeping a threat within 45 degrees of its front let it stand at an angle to someone out in the open, it looked lost. It looks straight at them, heavy.
-- **Prey gets walked over.** Tall, at ease, a line through as many as it can, held until it's past them, then back over whoever's still up. Skewering is the legs', later.
+- **No band in yaw.** Keeping a threat within 45 degrees of its front let it stand at an angle to someone out in the open, it looked lost. It looks straight at them, heavy.
+- **A band in pitch.** Its anims are made for looking level, pitched straight at someone below it stared down at its feet. It looks at them 45 down to 75 up, past that toward them from the edge. Hurt, the band opens up into a stare.
+  The cannon has no band, it only points where the body does.
+- **Calm, it turns like a turret.** Round level on its feet, then tips. Pulled straight there, the quickest way to someone behind and below was a somersault through underneath. Angry, it whips straight at them, banked spite blends between.
+  Straight behind, either way round is as near, it keeps turning the way it already is.
+- **Prey gets walked over.** Tall, at ease, a line through as many as it can, held until it's past them, then back over whoever's still up.
+- **Its feet go for prey.** The enemy finder hands the brain who it'd stab and who it'd spare, a foothold inside one of them costs less, or more, and a step onto prey impales. It only stabs as it walks, a foot steps when it's far from home. It spares only as much as it stands steady, thrown, landing, or enraged it steps where it must.
+- **Skewering is on a clock.** For a few seconds it stabs at who it's after with the foot nearest them, then lets them be a while, angrier it's sooner and longer. Impale, miss, the nearest foot, often the one that missed, wrenches out and goes again.
+  It steers onto them until the stab starts, the top of the arc, then it's committed, players move. A low arc from right beside them sweeps through them, that's fine, a club kills too.
+  Only with the other two feet down and holding, one at a time, never thrown or landing. The one that stabs goes from wherever it is, planted, mid step, or dangling.
 - **The cannon is owed, never on a cooldown.** The duel clock owes a shot, 45 seconds healthy down to 20 nearly dead. Spite, losing a third of its health, a crowd, or its gun gone quiet owe one sooner, never within seconds of the last.
   A lost third that came too soon after a shot is kept until it can owe one. Noted as it happened, it was swallowed.
   Up close is for stomping. Inside 600 it only shells someone nearly dead or spiteful, and the cannon doesn't lean for a shot it won't take.
@@ -132,22 +163,40 @@ Not seen in game yet: feet as spikes, our knees everywhere, pull out swing stab,
   A shot it loses is still owed, it looks again on the E2's 3 second tick.
 - **The ball gun stitches, brutally.** npc_strider walks a burst in from beside and under them and only the last few land. Not brutal. Ours walks in over the first half, the second half's on them.
   Each burst goes to someone else it can see, nearest first. Someone who just ducked gets their cover shot up, over their head and to the side.
+  It sees for the gun from the muzzle, props and all, a burst never starts into a crate. Mid burst, someone ducking just behind cover gets where it last saw them shot up, the cover takes it. Deep behind it, they're lost, the burst ends. It used to follow them through the wall, every tracer showed where they hid. Shots into cover don't count as fighting, hiding brings the cannon sooner.
   The head turns at npc_strider's 360 a second yaw, 180 pitch, it follows the stitch.
-- **The ball gun is the head.** The model's aim poses only turn the head bone about its own axes, so the client turns it there, stopping where the poses stop. It rests 47 degrees down and barely reaches past level.
+- **The ball gun turns the head bone.** The model's aim poses only turn the head bone about its own axes, so the client turns it there, stopping where the poses stop. It rests 47 degrees down and barely reaches past level.
+  It always aims fully at them, only the body's look has a band.
+  It cheats, `aimConeBreakCheat`, it shoots 1.25 times further round than the head turns. At the poses' reach alone, anyone who jumped was out of it.
+- **Anger stands it taller.** Half angry it stands at comfort height, where its legs still bend, calmer lower, angrier it looms, legs working stretched. Hurt is anger, through urgency. Low on health it used to slump.
+- **Spite builds faster than it's hurt.** Each point of damage banks 1.5, in its bottom third 2.5, so the cannon comes more often. The core's `combine.GainSpite` is the gunship's too, the strider scales what it hands it.
+- **Nearly dead, the ball gun never stops.** The e2's `EnableAggressiveBehavior`, bursts back to back, each still walking in and picking who's next. They're free, spending spite on each drained it before the cannon ever came. Lining up the cannon, it fires a tier up, never full auto.
+- **Vehicles.** Someone in one is owed the cannon, the e2's. How high they sit decides the rest, the driver or the vehicle, whichever's higher off the world: low, a car, it towers over them and walks straight onto them, high, a mech, its feet can't reach, it circles and doesn't skewer. Measured every second and a half, not every decide.
+- **A committed shot is its own.** The e2's bullseye, it lives for the commit. It's for whoever earned it, it follows them while it sees them and holds on where they were when it doesn't. The hunt switching to someone else, or the sighting going stale, doesn't call it off. Staleness only gates starting one. Rechecked every decide, it ran out mid squaring and impaling, it never shelled anyone it had lost.
+- **Spiteful, it blasts where they were, once.** Every sighting earns one blast at its spot. Out of sight and spiteful, it takes it, then that spot's blasted, they're not there, it never shells it again. Seen again, a new one's earned.
+- **Lost a while, it backs off.** Under 10 seconds since it saw them, or had them underfoot, it keeps poking where they were, windows and all. Past it, it circles wide for another way to look at them, past the cannon's closest. It searches for 90 seconds before homing in.
+- **A kill, then a taunt.** Its legs kill someone, three seconds later it calls out over them, the e2's.
+- **A hit stings.** `hunt.Hurt`, for a while after a hit it acts a third of its health more hurt, a tier, longer the more hurt it is. Urgency, pace and the ball gun's bursts all read it. One tier, not furious, fury is earned with spite.
 - **Height as a weapon.** It caps the height it wants at the tallest its gun sees them from. Peeking under, never over.
   It holds a crouch 5 seconds, npc_strider's. Crouched it saw them, so the next look dropped the cap, and it bobbed twice a second.
-- **The terminator's three speeds.** Walk, move, run. Healthy it walks and moves, by half health, raging, or chasing someone it can't see, it moves and runs. Momentum picks within the pair.
-- **Cues.** Under a third of its health it sparks and groans. Losing a threat, it calls the hunt a second later.
+  Apart from where it walks, the spots it picks aren't priced by sight, that's a trace for each of ~100 a pick. It only crouches over where it stands.
+- **The terminator's three speeds.** Walk, move, run. Healthy it walks and moves, by half health, or raging, it moves and runs. Momentum picks within the pair.
+  Chasing someone it can't see adds 0.3 pace. The terminator's straight to run made it 2.7 times as fast the moment they broke sight, calm.
+- **Cues.** Under a third of its health it groans, and its hips spark as its feet lift and land. Sparks off a random spot on the body matched no jerk and no failing part, so they're the client's, at the hip of the moving leg, the server only networks how likely. Losing a threat, it calls the hunt a second later.
+- **Weakened.** `weakenedWithinHits` of its hardest hits from death, `hunt.Weakened`, the floor keeps it off till minLife's up. Urgency and pace drop to 0, whatever it's feeling, weakened's first in both if chains, ahead of rage. `strider.SetWeak` softens the springs that are already there, the lifted-foot sag, landing bump and kick brace, so it rocks on every step, no wobble of its own. Every shot goes into the cannon, owed every decide, no soonest-after-shot wait, and where it last saw them too.
 - **The warp cannon is shared,** `glee_warpcannon`, the gunship's belly hands it one too. It asks its owner's gun where it fires from, where a shot lands, how it recoils.
   Recoil throws it back and rears it up, a kick at the muzzle. A shove into velocity alone eased out in a quarter second, a nudge.
+- **Only a blast at its body hurts it,** npc_strider's gate, stronger than 50, within 200 of its body. Its legs are never targets, a rocket there doesn't even make it angry.
+- **Every blast throws it,** `strider.ApplyKick`, kicked at the nearest part it reached, the cannon's recoil is one too. Only the hardest each think lands, a blast reaches its body and every piece at once. After a kick it braces, as for a shove half the kick's, easing off, for as long as the kick says, a blast's longer than its own recoil's. Still taking it, any foot it impales goes one at a time, at a gallop it lifted every foot at once, the opposite of bracing. The cannon's three at once comes before its kick.
 
 ### Footholds and support
 
 - **Footholds are a lattice.** Every 35 units, traced along all three axes both ways, every front face hit. Brush only, built lazily around striders, kept. They're candidates, a live trace lands the real foot, props count.
+- **Legs go straight through glass.** No footholds on it, and every trace that checks where a leg can go sees past it, `footholds.LegTrace`. Glass is the one world surface that breaks, and footholds are kept for the map, one on a window outlived the window. A leg through a window shatters it. The body's own traces still stop at glass. Not seen in game yet.
 - **A* nodes are body positions,** footholds only score them. On the 3D lattice, height is which spot it picks.
 - **One support test, everything reads it.** Reachable footholds flattened across up, into 12 angle bins. It holds if some turn puts a foothold under each leg, 120 degrees apart. A pole fills one bin and fails for free.
   Bins rank by the feet's own price, `support.FootholdPrice`. Ranked on weight, a degree flatter grass far off won every bin, and the open grass under its feet read weak.
-  Reach is from the body's centre, the legs' from the hips ~30 below. Exact per-leg reach waits until something needs it.
+  The world's footholds reach from the body's centre, the legs' from the hips ~30 below. Its own planted feet reach from their hips at the spot.
 - **Overhangs hold less, they aren't refused.** One weight curve, floor 1 to ceiling 0.25. A sector's value is its best foothold, not a sum.
 - **How high support holds it is a lever,** score times grip over how hard gravity levers it off. A floor has none.
 - **Over its feet is a nudge, not part of holding.** Gravity through the body inside its footholds, a small cost when it isn't. A wall always pays it, so it only tips close calls.
@@ -182,7 +231,7 @@ Not seen in game yet: feet as spikes, our knees everywhere, pull out swing stab,
   A straight line bowed out between the ends lifted feet off the surface, not the hip, and an impale rose 220 straight up.
   The landing kick is how fast the foot hit, `legs.LandSpeed`, the stab's or the swing's.
 - **A swing is planned once, as the step starts.** Its shape weighed, how far it folds in and out to either side, against the body, its own hip, the other legs and the world, all where they'll be by then. Nothing refused. Checked along every stretch, not points, a long swing passed between two, through the body.
-- **A step closes in on where it lands,** less as it goes, keeping the shape and stab it set out with, until it stabs, or the last of the step with no stab. Re-planned per move, the legs looked low frame rate. Moved mid stab, it'd swipe sideways.
+- **A step closes in on where it lands,** less as it goes, keeping the shape and stab it set out with, until it stabs, or the last of the step with no stab. Re-planned per move, the legs looked low frame rate. Moved mid stab, it'd swipe sideways. One foot looks a think, the one due longest, every stepping foot looking in the same think stacked their searches into ~30ms spikes.
 - **Taking off mid step, a foot reaches for the landing,** once a flight, timed to the body. A calm swing kept for ground the body left folded the leg.
 - **An impale is the long hard end of a step.** It folds in high, and stabs from 180 back, a third of the step, cubed so it's fastest as it hits. Under a ceiling it stabs from as far back as there's room.
   It never closes in, it's set on where it was wanted.
@@ -224,9 +273,18 @@ Not seen in game yet: feet as spikes, our knees everywhere, pull out swing stab,
   It only bounds as much as gravity presses it into its support, a bound off a wall is a fall.
 - **A shove it sees coming, it digs in for.** `strider.ExpectForce`, by name, anything can slot one in. Its cannon does from squaring up until it's recovered.
   A foot the shove presses into its surface holds by itself, every other comes down to impale, and it waits for them like any spot that needs them.
+  Only for a shove harder than the springs take, a landing's `softLandingSpeed`, softer it only crouches and spreads. Any shove at all dug every foot in, a kick's brace easing off kept it re-impaling for its whole length, rooted.
+  Waiting on its feet it still crouches toward the height it wants, never rises, a foot going in could be left overstretched. Held completely still, a rocket's hit couldn't even make it duck.
   The cannon asks for every foot impaled, and charges once two are all the way in. Stabs, then the charge with the last still coming down, that's the telegraph.
   It doesn't wait for all three.
   It crouches to its running height and spreads its feet, as much as a landing that hard would.
+- **Hurt, it bobs and weaves.** The e2's. Fighting a threat, acting under 3/4 health, the hunt flips `strider.SetWeave` between crouched as low as it runs and as tall as it stands, quicker the more hurt, 6 seconds down to half of one. Each flip picks again at once, then it gets there at its own eased pace. The players time their shot to it.
+  It replaced dodging each rocket's path, through the pick, the height that missed the path most and a cost near it. It never read in practice. Before that, a dodge on its own pulled it there at full stiffness and it flew off its feet, and crouching to brace for one put its body in the way.
+- **With nobody to shoot, it shoots the rocket down.** Every ball gun round is airboat damage, `GLEE_STRIDER_BALLGUN`, what rockets take. Someone it can see comes first, the gunship's distracted by rockets, the strider only when the enemy's far off or out of sight. Nearly dead, the next rocket could finish it, so it comes before anyone, it breaks off a burst for one.
+- **Its height eases.** A spot straight up or down had all its height at once, the springs flung it. Its height moves only as fast as it moves across, plus a little. Kept as a point, a height along up is a dot with the world position, its up wobbling a degree moved it tens of units, and it sank.
+  - It learns rockets from blasts it takes. The inflictor won't say, it's the rocket, or the launcher in someone's hands. What was at the blast, moving, and gone the tick after, was the rocket. `rpg_missile` hurts first, then removes itself, so it's checked a tick later.
+  - A rocket is its class and its model. One explosive barrel would have taught it `prop_physics`.
+  - No scans, a server can have 8000 props. `FindByClass` walks every entity, `FindInSphere` builds a table of thousands. `OnEntityCreated` costs per spawn, not per prop, and it's only hooked while a strider's out and something's learned, the terminator's `oneterm_exists`/`noterms_exist`.
 
 ### The body points any way, from wants and legs
 
@@ -239,6 +297,7 @@ Small angles clamped to 8 degrees under an upright heading couldn't look up at s
   - Heavy: looking straight at a threat, the cannon's own axis square to them once it's committed.
   - Light: looking at prey, the cannon toward a threat while it's owed a shot, facing where it's going, facing the wall it's on, upright (half on a wall, none under a ceiling, nothing else held its roll), upside down from feet above it.
   - Head first, body for the rest. Anything above level, the body has to look up at.
+  - Upright and a look settle between them. Duelling someone above, it got ~80% of the way up, and the ball gun barely reaches past level. Looking up, upright only keeps its roll.
   - No band, room where nothing pulls. Squaring up once they left one was hysteresis, a mode. The light look brings it the rest of the way.
 - **When it isn't a good idea, the legs say so, not a rule.**
   - Turning about any axis drags: the hips swinging off planted feet, a foot falling ~60 degrees behind round it.
@@ -262,9 +321,10 @@ Small angles clamped to 8 degrees under an upright heading couldn't look up at s
 - **Momentum that's momentum.** At speed it sweeps past spots and crabs back. The 0 to 1 is intent and has no direction. Feet with limited grip would give a turning circle, speed squared over grip, and the picker would know it. Rename the intent then.
 - **How much it wants to move, apart from momentum.** Momentum's low wherever the ground holds it back, so it can't stand in for "going nowhere". The urgency cap is most of it, it lacks whether there's a carrot. Standing taller idle means feet in under it, homes first, never a taller number, no special case.
 - **A* for long distances.** A lazy navmesh walker, and a full wall sticking pathfinder for when the enemy gets clever. It hands the hunt a carrot. The greedy picker is trapped by deep dead ends, and with no goal there's no revisit cost to wander out of shallow ones either.
-- **Skewering.** The impale step, aimed at prey it walks over instead of where it stands.
+- **Carrying what it stabs.** A medium prop stuck to the leg, carried, shaken or pushed off. A weld to a piece works on the server, the piece is recreated sometimes, and a weld to 50000 mass never breaks.
+- **Digging through doors.** Lost behind a door, it walks over, finds no way on, and stabs round there, the terminator's helpers knock the door off its hinges. Doors and frozen props report no physics contact, they need the stab.
+- **A braced hit throwing it less.** Bracing for a rocket only changes its stance, a new rule.
 - **Holding steady mid stride while it turns.** `legs.PlannedHip` jumps to where it means to face, only the drag holds it.
-- **Footsteps, dust, bone followers on the legs.**
 - **A charge for a shot that never comes.** Owed forever it just keeps coming, the gunship bombs instead. A charge through them is the natural punctuation.
 - **A passive tier carried by the walk anim.** Idle striders on the authored walk, paced by distance, the same lattice at stride resolution. The navmesh only says where to wander. Waking hands the feet over, or scrambles.
 
@@ -281,7 +341,7 @@ Small angles clamped to 8 degrees under an upright heading couldn't look up at s
 - **Goals measured only across their surface.** Anywhere under a ceiling goal counted. Carrots measure across and keep the reach.
 - **Goals, reached and forgotten.** See A carrot, not a goal.
 - **A cannon cooldown.** See Quiet, owed, telegraph, punctuation.
-- **The engine strider's source as a reference for how it moves or fights.** Few lessons apply, the E2 and the gunship hold them. Its sounds and effects are still worth reading.
+- **The engine strider's source as a reference for how it moves or fights.** Few lessons apply, the E2 and the gunship hold them. Its sounds, effects and physics are still worth reading.
 - **Leaning the body to the footholds' up.** On a wall it stared up the wall.
 - **Noclip bodies.** Straight through players.
 
@@ -325,7 +385,7 @@ Fair before brutal, take its timings, not its mercy. Its grace periods, missing 
 
 - **Height as a weapon,** `GetWeaponLosZ`, crouch until the gun sees.
 - **Lowering on slopes,** one stride ahead.
-- **Bone followers on the legs,** props bounce off them.
+- **Bone followers,** props bounce off them, every hit passed to the strider, sight through them.
 - **Footsteps from the feet,** sound and dust on landing.
 - **The cannon's wind up,** aim, hold, beam, then the blast a beat later.
 
@@ -364,6 +424,7 @@ Its firing logic inspired the gunship's cannon. Its sounds and warm up are groun
 - **Pacing.** A 3 second tick, a cannon shot due every 15 ticks, 8 once badly hurt. Events jump the queue. It only takes a shot it already has, and keeps walking meanwhile.
 - **Committing is the only stop, and it's loud.** `metal_stress1` at pitch 60, `NPC_Strider.Alert` swept from 120 to 100 over a second.
 - **An alert on a new target,** or one more than 1000 from the last.
+- **The ball gun was the engine's minigun,** pointed with `SetMinigunTarget`, 4 seconds of it at players, 2 at npcs, every 4 ticks healthy, 2 under 3/4 health, every tick under half. Damage x3, x2.2 under half.
 
 ### The glee helicopter
 

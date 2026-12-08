@@ -5,6 +5,7 @@
 -- it lands on a foothold, the same ones support was scored from, then a live trace lands it on props too
 -- how it steps, short and careful or long and striding, is the plan's gait, from the brain's momentum
 -- the brain asks for feet anchored, see Anchoring, and the foot holding a turn back steps first, see Pinning a turn
+-- the hunt asks for someone skewered, the nearest foot stabs down on them, see Skewering
 -- what the legs do to the body, holding, dragging, throwing it, is in sv_striderbody.lua
 --
 -- legs.Setup( ent ) once, legs.Think( ent, plan ) every think
@@ -13,8 +14,10 @@ local legs = terminator_Extras.glee_StriderLegs
 
 local footholds = terminator_Extras.glee_StriderFootholds
 local support = terminator_Extras.glee_StriderSupport
+local timing = terminator_Extras.glee_StriderTiming
 local cfg = terminator_Extras.glee_StriderCfg
 local footholdCfg = cfg.Foothold
+local stabCfg = cfg.Stab
 
 legs.Debugging = CreateConVar( "huntersglee_debug_striderlegs", "0", { FCVAR_NONE }, "Draw the strider's legs, where they want to be, why they did or didn't step, and where they looked?" )
 
@@ -35,12 +38,93 @@ local gathered = {}
 local searchLog
 
 -- only the cheapest footholdsChecked are traced to, a window's frames can block a lot of a wall, the floor below has to stay in reach
+-- landing, it goes through anyone there, onto what's under them, on their head it'd stand on them, see Contact in sv_stridersolid.lua
+local landMask = bit.band( MASK_SOLID, bit.bnot( CONTENTS_MONSTER ) )
 local trResult = {}
 local trData = {
     start = Vector( 0, 0, 0 ),
     endpos = Vector( 0, 0, 0 ),
     output = trResult,
 }
+
+-- what footholdCost weighs a spot against, one leg, with the body at the plan and as it is now, set by pricingFor
+-- one table, refilled every search, it's priced for every foothold in reach
+-- as plain numbers, a Vector's fields and methods each cost an engine call, and footholdCost runs for every foothold in reach
+local math_sqrt = math.sqrt
+local math_max = math.max
+
+local pricing = {
+    thenBody = {}, -- the body at the plan, see bodyFrom
+    nowBody = {}, -- the body as it is now
+    boxes = {}, -- the plan's underfoot, mins x y z, maxs x y z, cost, prey, each
+}
+
+-- body filled with which way is out for this leg, as numbers, out nil when there's no out, see legs.Outward
+local function bodyFrom( body, center, hip, up )
+    local outward, clear = legs.Outward( center, hip, up )
+    body.clear = clear
+    if not outward then
+        body.outX = nil
+        return
+
+    end
+    body.outX, body.outY, body.outZ = outward:Unpack()
+    body.center = center:Dot( outward )
+
+end
+
+local function pricingFor( ent, def, plan, home, hipThen )
+    pricing.def, pricing.hipThen = def, hipThen
+    pricing.homeX, pricing.homeY, pricing.homeZ = home:Unpack()
+    pricing.hipX, pricing.hipY, pricing.hipZ = hipThen:Unpack()
+    pricing.reach = def.reach
+    pricing.aboveHipCost = footholdCfg.aboveHipCost[def.name] or 0
+
+    bodyFrom( pricing.thenBody, plan.pos, hipThen, plan.up )
+    -- reaching for a landing, the body now is mid air, nowhere near where it'll stand on them
+    if plan.landing then
+        pricing.nowBody.outX = nil
+
+    else
+        bodyFrom( pricing.nowBody, ent:GetPos(), hipPos( ent, def ), plan.up )
+
+    end
+
+    local boxes = pricing.boxes
+    local n = 0
+    for _, box in ipairs( plan.underfoot or {} ) do
+        local minX, minY, minZ = box.mins:Unpack()
+        local maxX, maxY, maxZ = box.maxs:Unpack()
+        boxes[n + 1], boxes[n + 2], boxes[n + 3] = minX, minY, minZ
+        boxes[n + 4], boxes[n + 5], boxes[n + 6] = maxX, maxY, maxZ
+        boxes[n + 7], boxes[n + 8] = box.cost, box.prey or false
+        n = n + 8
+
+    end
+    pricing.boxNumbers = n
+    return pricing
+
+end
+
+-- 0 clear of the body, 1 under its middle, 2 fully across, from one body, see legs.Outward
+local function crossed( body, x, y, z )
+    local outX = body.outX
+    if not outX then return 0 end
+    local along = x * outX + y * body.outY + z * body.outZ
+    return math.Clamp( 1 - ( along - body.center ) / body.clear, 0, 2 )
+
+end
+
+-- the first box of the plan's underfoot x, y, z is in, its start in price.boxes, nil if none, see legs.Think
+local function boxAt( price, x, y, z )
+    local boxes = price.boxes
+    for b = 1, price.boxNumbers, 8 do
+        if x >= boxes[b] and y >= boxes[b + 1] and z >= boxes[b + 2] and x <= boxes[b + 3] and y <= boxes[b + 4] and z <= boxes[b + 5] then
+            return b
+
+        end
+    end
+end
 
 -- what a foot costs on top of its distance from home, each only a nudge, it'll still go there when nothing else will do
 -- above its hip, per its reach up, the hind hurts to put there
@@ -49,46 +133,17 @@ local trData = {
 -- across the body from its own hip, underBodyCost under the body's middle, twice it fully across, see legs.Outward
 --   weighed from the body at the plan alone, the hind stepped past where the body was, toward where it was headed, and its leg ran through the body until it caught up
 
--- what footholdCost weighs a spot against, one leg, with the body at the plan and as it is now, set by pricingFor
--- one table, refilled every search, it's priced for every foothold in reach
-local pricing = {}
-
-local function pricingFor( ent, def, plan, home, hipThen )
-    pricing.def, pricing.home, pricing.hipThen = def, home, hipThen
-
-    local outward, clear = legs.Outward( plan.pos, hipThen, plan.up )
-    pricing.thenOut, pricing.thenClear = outward, clear
-    pricing.thenCenter = outward and plan.pos:Dot( outward )
-
-    -- reaching for a landing, the body now is mid air, nowhere near where it'll stand on them
-    outward, clear = nil, 1
-    if not plan.landing then
-        local center = ent:GetPos()
-        outward, clear = legs.Outward( center, hipPos( ent, def ), plan.up )
-        pricing.nowCenter = outward and center:Dot( outward )
-
-    end
-    pricing.nowOut, pricing.nowClear = outward, clear
-    return pricing
-
-end
-
--- 0 clear of the body, 1 under its middle, 2 fully across, from one body, see legs.Outward
-local function crossed( outward, center, clear, spot )
-    if not outward then return 0 end
-    return math.Clamp( 1 - ( spot:Dot( outward ) - center ) / clear, 0, 2 )
-
-end
-
 -- what a foot costs on spot, for the leg price is for, see pricingFor
 -- every choice between two spots goes through this, a planted foot is priced the same as where it'd step
 -- weighed on distance alone, a painless spot a bit further from home lost, and closing in pulled the hind back up
-local function footholdCost( price, spot, normal )
-    local def, hipThen = price.def, price.hipThen
-    local cost = support.FootholdPrice( spot:Distance( price.home ), normal.z )
-    cost = cost + math.max( spot.z - hipThen.z, 0 ) / def.reach * ( footholdCfg.aboveHipCost[def.name] or 0 )
+local function footholdCost( price, x, y, z, normalZ )
+    local reach = price.reach
+    local dx, dy, dz = x - price.homeX, y - price.homeY, z - price.homeZ
+    local cost = support.FootholdPrice( math_sqrt( dx * dx + dy * dy + dz * dz ), normalZ )
+    cost = cost + math_max( z - price.hipZ, 0 ) / reach * price.aboveHipCost
 
-    local stretch = spot:Distance( hipThen ) / def.reach
+    dx, dy, dz = x - price.hipX, y - price.hipY, z - price.hipZ
+    local stretch = math_sqrt( dx * dx + dy * dy + dz * dz ) / reach
     if stretch > footholdCfg.comfortableStretch then
         local past = ( stretch - footholdCfg.comfortableStretch ) / ( footholdCfg.tooStretched - footholdCfg.comfortableStretch )
         cost = cost + past * past * footholdCfg.overstretchCost
@@ -96,24 +151,31 @@ local function footholdCost( price, spot, normal )
     end
 
     -- as the body is now, and where it's headed, whichever has it more across
-    local across = math.max(
-        crossed( price.thenOut, price.thenCenter, price.thenClear, spot ),
-        crossed( price.nowOut, price.nowCenter, price.nowClear, spot )
-    )
-    return cost + across * footholdCfg.underBodyCost
+    local across = math_max( crossed( price.thenBody, x, y, z ), crossed( price.nowBody, x, y, z ) )
+    cost = cost + across * footholdCfg.underBodyCost
+
+    -- on someone it wants to stab, cheaper, on someone it'd spare, dearer
+    local box = boxAt( price, x, y, z )
+    if box then return cost + price.boxes[box + 6] end
+    return cost
 
 end
 
--- the best foothold for the leg price is for, near home, with nothing between it and the hip
--- it has to be in reach from hipNow, and from where the hip's about to be
--- returns the spot, its surface normal, and its cost
--- every foothold in reach is priced, only the cheapest footholdsChecked are kept, cheapest first, and only those become Vectors
+-- footholdCost of a Vector spot, outside the search
+local function spotCost( price, spot, normal )
+    local x, y, z = spot:Unpack()
+    return footholdCost( price, x, y, z, normal.z )
+
+end
+
 -- kept as numbers, the foothold's start in gathered, and its cost
 local cheapestAt = {}
 local cheapestCost = {}
-local spotScratch = Vector( 0, 0, 0 )
-local normalScratch = Vector( 0, 0, 0 )
 
+-- the best foothold for the leg price is for, near home, with nothing between it and the hip, now or about to be
+-- it has to be in reach from hipNow, and from where the hip's about to be
+-- returns the spot, its surface normal, and its cost
+-- every foothold in reach is priced, only the cheapest footholdsChecked are kept, cheapest first, and only those become Vectors
 local function findFoothold( ent, price, hipNow )
     local def, hipThen = price.def, price.hipThen
     local reach = def.reach * footholdCfg.tooStretched
@@ -123,15 +185,15 @@ local function findFoothold( ent, price, hipNow )
 
     local hx, hy, hz = hipNow.x, hipNow.y, hipNow.z
     local kept = 0
+    local priced = 0
     for i = 0, count - 1 do
         local k = i * 6
         local x, y, z = gathered[k + 1], gathered[k + 2], gathered[k + 3]
         local dx, dy, dz = x - hx, y - hy, z - hz
         if dx * dx + dy * dy + dz * dz > reachSqr then continue end
+        priced = priced + 1
 
-        spotScratch:SetUnpacked( x, y, z )
-        normalScratch:SetUnpacked( gathered[k + 4], gathered[k + 5], gathered[k + 6] )
-        local cost = footholdCost( price, spotScratch, normalScratch )
+        local cost = footholdCost( price, x, y, z, gathered[k + 6] )
         if kept == footholdCfg.footholdsChecked and cost >= cheapestCost[kept] then continue end
 
         -- full up, it takes the dearest's slot, then slides up past every dearer one
@@ -145,6 +207,7 @@ local function findFoothold( ent, price, hipNow )
         cheapestAt[slot], cheapestCost[slot] = k, cost
 
     end
+    if timing.On then timing.Work( "findFoothold", priced ) end
 
     for i = 1, kept do
         local k = cheapestAt[i]
@@ -153,11 +216,18 @@ local function findFoothold( ent, price, hipNow )
             normal = Vector( gathered[k + 4], gathered[k + 5], gathered[k + 6] ),
             cost = cheapestCost[i],
         }
+        -- clear from the hip now, or from where it's about to be, the swing routes round what's between
+        -- from now alone, at a roof's edge no hip below the lip could reach over it, and it hung there
         trData.start = hipNow
         trData.endpos = candidate.spot + candidate.normal * 4
         trData.mask = MASK_SOLID_BRUSHONLY
         trData.filter = nil
-        util.TraceLine( trData )
+        footholds.LegTrace( trData )
+        if trResult.Hit and hipThen ~= hipNow then
+            trData.start = hipThen
+            footholds.LegTrace( trData )
+
+        end
         if trResult.Hit then
             if searchLog then searchLog[#searchLog + 1] = { spot = candidate.spot, blockedAt = trResult.HitPos } end
             continue
@@ -167,9 +237,9 @@ local function findFoothold( ent, price, hipNow )
         -- the footholds are brush only, land on whatever's really there, props included
         trData.start = candidate.spot + candidate.normal * 24
         trData.endpos = candidate.spot - candidate.normal * 24
-        trData.mask = MASK_SOLID
+        trData.mask = landMask
         trData.filter = ent
-        util.TraceLine( trData )
+        footholds.LegTrace( trData )
         local spot, normal = candidate.spot, candidate.normal
         if trResult.Hit and not trResult.StartSolid then
             spot, normal = trResult.HitPos, trResult.HitNormal
@@ -180,6 +250,7 @@ local function findFoothold( ent, price, hipNow )
 
     end
 end
+findFoothold = timing.Wrap( "findFoothold", findFoothold, function( _, price ) return price.def.name end )
 
 -- the hip a foot reaches from, for findFoothold's hipNow
 -- reaching for a landing, it's where the hip will be when it's caught, mid air nothing's in reach of it now
@@ -195,8 +266,8 @@ end
     how far it can still change its mind shrinks to nothing as the step goes on
     once it stabs it's committed, moved mid stab it'd swipe sideways
     a running step has no stab, it commits for the last of its step anyway, or it'd swipe sideways as it lands
+    one foot a think looks, see closerThisThink
 --------------------------------------]]
-
 
 -- 0 at the start of foot i's step, 1 once it's committed
 local function closingProgress( ent, i, now )
@@ -207,10 +278,9 @@ local function closingProgress( ent, i, now )
 
 end
 
+-- foot i, picked by closerThisThink, so it isn't committed yet
 local function closeIn( ent, i, def, plan, home, now )
     local progress = closingProgress( ent, i, now )
-    if progress >= 1 then return end
-
     local hipThen = plannedHip( def, plan )
     local price = pricingFor( ent, def, plan, home, hipThen )
     local spot, normal, cost = findFoothold( ent, price, reachingFrom( ent, def, plan, hipThen ) )
@@ -226,7 +296,7 @@ local function closeIn( ent, i, def, plan, home, now )
         return
 
     end
-    if cost > footholdCost( price, to, legs.FootNormal( ent, i ) ) - footholdCfg.changeLandingSavings then return end
+    if cost > spotCost( price, to, legs.FootNormal( ent, i ) ) - footholdCfg.changeLandingSavings then return end
 
     if seen then
         seen[i].why = "closed in"
@@ -234,6 +304,115 @@ local function closeIn( ent, i, def, plan, home, now )
 
     end
     legs.Retarget( ent, i, spot, normal )
+
+end
+
+-- which stepping foot closes in this think, nil when none's due
+-- an impale is set on where it was wanted, a better spot nearby isn't what it's for
+-- a committed foot can't move its landing, picked it'd take the think from one that can
+-- one a think, the one due longest, each again changeLandingSeconds after its last
+-- every stepping foot at once, their searches stacked into one think, a 30ms spike
+local function closerThisThink( ent, now )
+    local closeInAt = ent.glee_StriderCloseInAt
+    local closer
+    for i = 1, #legs.Defs do
+        local due = closeInAt[i]
+        if now < due or closer and due >= closeInAt[closer] then continue end
+        if legs.IsStepping( ent, i, now ) and not legs.IsDangling( ent, i ) and not legs.IsImpaleStep( ent, i ) and closingProgress( ent, i, now ) < 1 then closer = i end
+
+    end
+    if closer then closeInAt[closer] = now + footholdCfg.changeLandingSeconds end
+    return closer
+
+end
+
+--[[------------------------------------
+    Skewering
+    the hunt says who, on its clock, see strider.SetStabTarget, the foot nearest them stabs down onto them
+    it steers onto them until the stab starts, the top of the arc, then it's committed, they can dodge it
+    missed, the nearest foot goes again, it's often the one that missed, wrenching out of where it went in
+    only with the other two feet down and holding, the one that stabs goes from wherever it is, planted, mid step, or dangling
+    one at a time, never thrown or landing
+    what the stab does to them is the contact pass's, see Contact in sv_stridersolid.lua
+--------------------------------------]]
+
+-- the ground under where target will be as the foot lands, at, through them, nil over nothing
+local function skewerSpot( ent, target, landsIn )
+    local lead = legs.Across( target:GetVelocity(), Vector( 0, 0, 1 ) ) * math.min( landsIn, stabCfg.skewerLeadSeconds )
+    local from = target:WorldSpaceCenter() + lead
+    trData.start = from
+    trData.endpos = from - Vector( 0, 0, stabCfg.skewerGroundBelow )
+    trData.mask = landMask
+    trData.filter = { ent, target }
+    footholds.LegTrace( trData )
+    if not trResult.Hit or trResult.StartSolid then return end
+    return trResult.HitPos, trResult.HitNormal
+
+end
+
+-- the stepping skewer re-aimed, until its stab starts, false once it's landed
+local function steerSkewer( ent, plan, skewering, now )
+    local i = skewering.leg
+    if not legs.IsStepping( ent, i, now ) then return false end
+    local target = plan.stabTarget
+    if target ~= skewering.target or closingProgress( ent, i, now ) >= 1 then return true end
+
+    local landsIn = legs.StepStart( ent, i ) + legs.StepDurationOf( ent, i ) - now
+    local spot, normal = skewerSpot( ent, target, landsIn )
+    if spot then legs.Retarget( ent, i, spot, normal ) end
+    return true
+
+end
+
+local function othersHolding( ent, leg, now )
+    -- looked up here, the body's file loads after this one
+    local holding = terminator_Extras.glee_StriderBody.Holding
+    for i = 1, #legs.Defs do
+        if i ~= leg and not holding( ent, i, now ) then return false end
+
+    end
+    return true
+
+end
+
+-- starts a skewer if it's after someone and can, true if it did
+-- the other two feet hold it up, the one that stabs can be planted, mid step, or dangling, it goes from wherever it is
+local function startSkewer( ent, plan, now )
+    local target = plan.stabTarget
+    if not target or plan.landing or plan.kicked or now < ent.glee_StriderNextSkewer then return false end
+
+    local spot, normal = skewerSpot( ent, target, 0 )
+    if not spot then return false end
+    -- the foot nearest them that reaches, not the one holding a turn back
+    local best, bestDist
+    for i, def in ipairs( legs.Defs ) do
+        if plan.pinned and plan.pinned.leg == i then continue end
+        local hip = hipPos( ent, def )
+        if hip:Distance( spot ) > def.reach * footholdCfg.tooStretched or not othersHolding( ent, i, now ) then continue end
+        local dist = ( legs.FootPos( ent, i, now ) or hip ):Distance( spot )
+        if not bestDist or dist < bestDist then best, bestDist = i, dist end
+
+    end
+    if not best then return false end
+
+    local from = legs.FootPos( ent, best, now )
+    local planted = from ~= nil and not legs.IsStepping( ent, best, now )
+    ent.glee_StriderStepLead[best] = false
+    local step = {
+        from = from,
+        planted = planted,
+        fromAnchor = planted and legs.AnchorOf( ent, best, now ) or 0,
+        spot = spot,
+        normal = normal,
+        plan = plan,
+        now = now,
+        anchor = legs.Impale,
+    }
+    legs.PlanSwing( ent, best, step )
+    legs.SetStep( ent, best, step )
+    ent.glee_StriderSkewering = { leg = best, target = target }
+    if seen then seen[best].why = "skewering" end
+    return true
 
 end
 
@@ -275,8 +454,6 @@ end
     only ever strategic, gripping every foot that pushed off anchored it mid sprint, a pushing foot holds by pressing in
 --------------------------------------]]
 
--- it only grips once it's been landed gripAfterLandedSeconds, so a foot that's about to step on doesn't grip for nothing
-
 --[[---
     legs.WantAnchors
     @desc Which feet the body needs anchored, and how hard, for where it's heading and what it's bracing for.
@@ -314,19 +491,22 @@ end
     @desc The feet holding the body up right now, for support.Assess, planted ones only.
     @param ent Entity
     @param now number
-    @return table, { leg, pos, normal, entry, anchor } each, a new one
+    @return table, { leg, pos, normal, entry, anchor, hipOffset } each, a new one
         entry, its spike axis dot into its surface, 1 straight in, see legs.AnchorHolds
         anchor, from legs.AnchorOf
+        hipOffset, its hip from the body's middle, as the body's turned now, so support can reach from the hip at a spot
+        the brain swaps in where the hips will be at the spots it weighs, it's still turning there
 ---]]
 function legs.Holds( ent, now )
     local feet = {}
+    local center = ent:GetPos()
     for i, def in ipairs( legs.Defs ) do
         local foot = legs.PlantedFoot( ent, i, now )
         if not foot then continue end
         local normal = legs.FootNormal( ent, i )
         local hip = hipPos( ent, def )
         local entry = -legs.SpikeAxis( hip, foot, legs.KneePole( ent, hip ), def ):Dot( normal )
-        feet[#feet + 1] = { leg = i, pos = foot, normal = normal, entry = entry, anchor = legs.AnchorOf( ent, i, now ) }
+        feet[#feet + 1] = { leg = i, pos = foot, normal = normal, entry = entry, anchor = legs.AnchorOf( ent, i, now ), hipOffset = hip - center }
 
     end
     return feet
@@ -436,9 +616,11 @@ function legs.Setup( ent )
 
     end
     ent.glee_StriderNextTry = ent.glee_StriderNextTry or { 0, 0, 0 }
+    ent.glee_StriderCloseInAt = ent.glee_StriderCloseInAt or { 0, 0, 0 } -- see closerThisThink
     ent.glee_StriderWantAnchors = ent.glee_StriderWantAnchors or {} -- see legs.WantAnchors
     ent.glee_StriderStepLanding = ent.glee_StriderStepLanding or {} -- [leg] = its step is for a landing, see Taking off mid step
     ent.glee_StriderStepLead = ent.glee_StriderStepLead or {} -- [leg] = the pin it stepped to free, false if none, see Pinning a turn
+    ent.glee_StriderNextSkewer = ent.glee_StriderNextSkewer or 0 -- see Skewering, ent.glee_StriderSkewering is { leg, target } while one's in the air
 
 end
 
@@ -533,6 +715,7 @@ local function weighFoot( ent, i, plan, home, now, foot, hip, hipDist )
 
     -- wanted, it holds where it is, a wanted foot only being reluctant stepped anyway, and the body waited on it forever
     if anchor >= want then return 0, "anchored" end
+    -- it only grips once it's been landed gripAfterLandedSeconds, so a foot that's about to step on doesn't grip for nothing
     if want == legs.Grip then
         local landedFor = legs.SinceStepStart( ent, i, now ) - legs.StepDurationOf( ent, i )
         if landedFor <= footholdCfg.gripAfterLandedSeconds then return 0, "planted, gripping" end
@@ -559,8 +742,16 @@ local function stepLegs( ent, plan, aims, now )
     local stepLanding = ent.glee_StriderStepLanding
     local stepLead = ent.glee_StriderStepLead
 
-    local closingIn = now >= ( ent.glee_StriderNextCloseIn or 0 )
-    if closingIn then ent.glee_StriderNextCloseIn = now + footholdCfg.changeLandingSeconds end
+    local closer = closerThisThink( ent, now )
+
+    -- a skewer in the air steers until it commits, landed, the next goes after a breath
+    local skewering = ent.glee_StriderSkewering
+    if skewering and not steerSkewer( ent, plan, skewering, now ) then
+        ent.glee_StriderSkewering = nil
+        ent.glee_StriderNextSkewer = now + stabCfg.skewerRetrySeconds
+        skewering = nil
+
+    end
 
     -- with a foot in the air, one nearly due follows it, once the last to lift is far enough through its step
     -- so the feet lift and land one after another, a gallop, all at once in the same think it pronked
@@ -591,8 +782,7 @@ local function stepLegs( ent, plan, aims, now )
                 searchLog = nil
                 if seen then seen[i].why = "took off mid step" end
 
-            -- an impale is set on where it was wanted, a better spot nearby isn't what it's for
-            elseif closingIn and not legs.IsDangling( ent, i ) and not legs.IsImpaleStep( ent, i ) then
+            elseif i == closer then
                 searchLog = seen and seen[i].search
                 closeIn( ent, i, def, plan, aims[i], now )
                 searchLog = nil
@@ -630,12 +820,16 @@ local function stepLegs( ent, plan, aims, now )
         end
     end
 
+    if not skewering and startSkewer( ent, plan, now ) then return end
     if not worstLeg then return end
     -- it lifts only while enough feet stay down to hold it, a foot holding nothing costs nothing to lift
     -- counted in feet, not in time, a step can take anything from a fraction of a second to over one
     -- a cap on feet in the air, with one more when any was overstretched, let a second lift under a long step, and one foot held it
     -- only a foot that's holding waits, one holding nothing has to go, or the feet left behind never catch up
-    if worstHolds and holding - 1 < #legs.Defs - gait.feetLiftedAtOnce then
+    -- still taking a kick, it impales one foot at a time, at a gallop every foot came up at once, the opposite of bracing
+    -- the cannon's three at once is before its kick, it isn't taking one yet
+    local mostLifted = worstInPlace and plan.kicked and 1 or gait.feetLiftedAtOnce
+    if worstHolds and holding - 1 < #legs.Defs - mostLifted then
         if seen then seen[worstLeg].why = seen[worstLeg].why .. ", others stepping" end
         return
 
@@ -661,7 +855,7 @@ local function stepLegs( ent, plan, aims, now )
     -- one that's only far from home, meaningfully cheaper, or it re-steps forever toward a home with no footholds near it, and the other legs never get a turn
     -- one that must step, any cheaper, without that, a pinned foot stepped to where it stood, still pinned, forever
     local gain = worstMust and 0 or gait.leastSavingsToStep
-    local better = worstInPlace or spot and ( not foot or cost < footholdCost( price, foot, legs.FootNormal( ent, worstLeg ) ) - gain )
+    local better = worstInPlace or spot and ( not foot or cost < spotCost( price, foot, legs.FootNormal( ent, worstLeg ) ) - gain )
     if better then
         local step = {
             -- a dangling foot just reaches
@@ -678,6 +872,9 @@ local function stepLegs( ent, plan, aims, now )
             -- wanted anchored, it stabs in for it, a dangling foot just reaches, landing it's timed to the body, they anchor where they land after
             anchor = ( foot ~= nil and not plan.landing ) and wantedAnchor( ent, worstLeg ) or 0,
         }
+        -- onto someone it wants to stab, it stabs, the foot comes down along its shin, see Contact in sv_stridersolid.lua
+        local box = not worstInPlace and step.planted and not plan.landing and boxAt( price, spot:Unpack() )
+        if box and price.boxes[box + 7] then step.anchor = legs.Impale end
         legs.PlanSwing( ent, worstLeg, step )
         legs.SetStep( ent, worstLeg, step )
         stepLanding[worstLeg] = plan.landing or false
@@ -717,6 +914,9 @@ end
         facingUp, Vector, its up where it means to face
         homes, table, [leg] = where each foot would rest there, see legs.Homes
         pinned, table or nil, { leg, slack, full, axis, speed }, the foot holding this think's turn back, see Pinning a turn
+        kicked, bool, it's still taking a kick, see Kicks in sv_striderbrain.lua, it impales one foot at a time
+        underfoot, table, { mins, maxs, cost, prey } each, a foothold in a box costs cost more, a step onto prey impales, see strider.SetUnderfoot
+        stabTarget, Entity or nil, who it skewers, see Skewering
 ---]]
 function legs.Think( ent, plan )
     local now = CurTime()
@@ -731,3 +931,4 @@ function legs.Think( ent, plan )
 
     end
 end
+legs.Think = timing.Wrap( "legs.Think", legs.Think )

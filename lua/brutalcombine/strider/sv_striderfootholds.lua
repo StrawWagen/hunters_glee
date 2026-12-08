@@ -8,9 +8,11 @@ terminator_Extras = terminator_Extras or {}
 -- local count = footholds.Gather( pos, 150, 500, out ) -- out is x, y, z, nx, ny, nz, then the next
 --
 -- brush only, props and doors move, so whoever plants a foot traces again, live
+-- never on glass, legs go through it, see Glass
 local footholds = terminator_Extras.glee_StriderFootholds or {}
 terminator_Extras.glee_StriderFootholds = footholds
 local cfg = terminator_Extras.glee_StriderCfg
+local timing = terminator_Extras.glee_StriderTiming
 local costCfg = cfg.Cost
 
 footholds.Debugging = CreateConVar( "huntersglee_debug_striderfootholds", "0", { FCVAR_NONE }, "Draw the strider's footholds near each strider?" )
@@ -84,6 +86,62 @@ local function addFoothold( pos, normal )
 end
 
 --[[------------------------------------
+    Glass
+    a leg goes straight through glass, there are no footholds on it, and every trace that checks where a leg can go sees past it
+    glass breaks, and footholds are kept for the whole map, one on a window outlived the window
+    the leg shatters what it goes through, see Contact in sv_stridersolid.lua
+    the body still won't fit through a window, its own traces stop at glass
+--------------------------------------]]
+
+local mostPanes = 8 -- glass after glass, this many, then whatever's next counts, glass or not
+
+--[[---
+    footholds.LegTrace
+    @desc util.TraceLine as a leg sees the world, straight through glass, the result is the first thing past it.
+        Fraction is of the last stretch it traced, not the whole line, read HitPos instead.
+    @param data table, util.TraceLine's, with output, its start is put back after
+    @return table, data.output
+---]]
+function footholds.LegTrace( data )
+    local result = data.output
+    util.TraceLine( data )
+    if not result.Hit or result.MatType ~= MAT_GLASS then return result end
+
+    local start = data.start
+    local dir = data.endpos - start
+    local length = dir:Length()
+    dir:Div( length )
+    local travelled = 0
+    for _ = 1, mostPanes do
+        local left = length - travelled
+        if result.StartSolid then
+            -- inside the pane, out the far side
+            if result.AllSolid then break end
+            travelled = travelled + left * result.FractionLeftSolid + 1
+
+        elseif result.Hit and result.MatType == MAT_GLASS then
+            -- 1 unit in, the next trace starts inside it
+            travelled = travelled + left * result.Fraction + 1
+
+        else
+            break
+
+        end
+        if travelled >= length then
+            result.Hit, result.HitPos, result.Fraction = false, Vector( data.endpos ), 1
+            break
+
+        end
+        data.start = start + dir * travelled
+        util.TraceLine( data )
+
+    end
+    data.start = start
+    return result
+
+end
+
+--[[------------------------------------
     Building
 --------------------------------------]]
 
@@ -114,7 +172,7 @@ local function traceLatticeLine( startPos, dir, length )
 
         elseif trResult.Hit then
             -- displacements are one sided, hit from under, they'd read as a ceiling lying on the floor
-            if not trResult.HitSky and trResult.HitNormal:Dot( dir ) < 0 then
+            if not trResult.HitSky and trResult.MatType ~= MAT_GLASS and trResult.HitNormal:Dot( dir ) < 0 then
                 addFoothold( trResult.HitPos, trResult.HitNormal )
 
             end
@@ -227,6 +285,7 @@ function footholds.Request( pos, radius )
     return allBuilt
 
 end
+footholds.Request = timing.Wrap( "footholds.Request", footholds.Request )
 
 --[[---
     footholds.Gather

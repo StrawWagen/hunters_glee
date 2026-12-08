@@ -27,6 +27,8 @@ local bodyMaxs = Vector( 60, 50, 40 )
 function ENT:SetupDataTables()
     terminator_Extras.glee_StriderLegs.SetupDataTables( self )
     terminator_Extras.glee_StriderGuns.SetupDataTables( self )
+    -- how likely a hip sparks as its foot lifts or lands, see the hunt's hurtCues
+    self:NetworkVar( "Float", "SparkChance" )
 
 end
 

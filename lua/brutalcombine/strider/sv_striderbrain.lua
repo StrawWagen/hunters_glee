@@ -8,11 +8,12 @@ terminator_Extras = terminator_Extras or {}
 -- its support is the world's footholds plus its own feet, an anchored one lets it reach spots the world alone wouldn't hold it at
 -- it picks as if any planted foot could be impaled, anchoring costs, so it leans toward spots that need less, then it waits for the ones it took
 -- with no carrot, or close to it, it settles, onto the best height around it
--- a shove it sees coming, it digs its feet in for, see strider.ExpectForce
+-- a shove it sees coming, it digs its feet in for, see strider.ExpectForce, one it doesn't throws it, then it digs in, see strider.ApplyKick
 -- it builds momentum where the going's firm and open, careful where it isn't, how angry it is caps how far it lets go
 -- the body moves itself, from the forces on it, see sv_striderbody.lua, this decides where to and how fast
 --
--- the hunt drives it, through SetCarrot, SetAim, SetLook, SetUrgency, SetPace and SetWary, see sv_striderhunt.lua, its guns through ExpectForce
+-- the hunt drives it, through SetCarrot, SetCrouchToSee, SetLook, SetUrgency, SetPace, SetWary, SetUnderfoot, SetStabTarget, SetWeave and SetWeak, see sv_striderhunt.lua, its guns through ExpectForce
+-- the first strider out runs the glee_strider_onestrider_exists hook, the last one gone glee_strider_nostriders_exist, see Who's out
 -- start reading at strider.Think, at the bottom, each block above it builds toward it
 -- glee_test_strider spawns one where you're looking, glee_strider_goto sends every strider there, until the hunt has somewhere better
 local strider = terminator_Extras.glee_Strider or {}
@@ -23,6 +24,8 @@ local legs = terminator_Extras.glee_StriderLegs
 local footholds = terminator_Extras.glee_StriderFootholds
 local body = terminator_Extras.glee_StriderBody
 local guns = terminator_Extras.glee_StriderGuns
+local solid = terminator_Extras.glee_StriderSolid
+local timing = terminator_Extras.glee_StriderTiming
 local cfg = terminator_Extras.glee_StriderCfg
 local speedCfg = cfg.Speed
 local routeCfg = cfg.Route
@@ -32,9 +35,10 @@ local bodyCfg = cfg.Body
 local surfaceCfg = cfg.Surface
 local costCfg = cfg.Cost
 local footholdCfg = cfg.Foothold
+local kickCfg = cfg.Kick
+local stabCfg = cfg.Stab
 
 strider.Debugging = CreateConVar( "huntersglee_debug_strider", "0", { FCVAR_NONE }, "Draw the strider's body, legs and carrot?" )
-
 
 -- clearance for the body moving between spots, under the support check's, so it fits through what that passed
 local moveHull = Vector( 40, 40, 30 )
@@ -63,7 +67,6 @@ local function pressedInto( up )
     return math.max( -up:Dot( physenv.GetGravity():GetNormalized() ), 0 )
 
 end
-
 
 --[[------------------------------------
     Where it looks
@@ -163,15 +166,25 @@ end
     how high it stands and how wide are preferences, its needs pick them, within what its support and legs allow
 --------------------------------------]]
 
+-- how tall it stands by choice, uncrouched, taller the angrier or more hurt it is, half angry it's where its legs still have room to bend
+-- angrier than that it looms, its legs working stretched
+local function standingHeight( state )
+    local comfort = legs.ComfortHeight()
+    local urgency = state.urgency
+    if urgency < 0.5 then return comfort - bodyCfg.calmBelowComfort * ( 1 - urgency * 2 ) end
+    return math.min( comfort + bodyCfg.angryAboveComfort * ( urgency * 2 - 1 ), bodyCfg.highestHeight )
+
+end
 
 -- the height it wants at a spot, within what the support there can hold
--- looming, as tall as it's held, but only so tall its legs still have room to bend
+-- looming, as tall as it's held, see standingHeight
 -- wary, lower the more it means to go, nothing to fear, it strides through tall at any speed, see strider.SetWary
 -- braced for a shove, as low, see strider.ExpectForce
+-- weaving down, as low, see strider.SetWeave
 -- and low enough its ball gun sees who it's aiming at, see Height as a weapon
 local function wantedHeight( node, state )
-    local crouch = math.max( state.momentum * state.wary, state.brace )
-    return math.min( node.maxHeight, Lerp( crouch, legs.ComfortHeight(), bodyCfg.lowestHeight + bodyCfg.runningHeightAboveLowest ), state.peekHeight or math.huge )
+    local crouch = math.max( state.momentum * state.wary, state.brace, state.weaving and 1 or 0 )
+    return math.min( node.maxHeight, Lerp( crouch, standingHeight( state ), bodyCfg.lowestHeight + bodyCfg.runningHeightAboveLowest ), state.peekHeight or math.huge )
 
 end
 
@@ -228,13 +241,30 @@ end
 --------------------------------------]]
 
 -- its planted feet, anchored exactly as anchors has them, for support.Assess
-local function feetAnchored( feet, anchors )
+-- hipOffsets, [leg] = its hip from the body's middle, nil keeps each foot's own
+local function feetAnchored( feet, anchors, hipOffsets )
     local out = {}
     for k, foot in ipairs( feet ) do
-        out[k] = { leg = foot.leg, pos = foot.pos, normal = foot.normal, entry = foot.entry, anchor = anchors[foot.leg] or 0 }
+        local hipOffset = hipOffsets and hipOffsets[foot.leg] or foot.hipOffset
+        out[k] = { leg = foot.leg, pos = foot.pos, normal = foot.normal, entry = foot.entry, anchor = anchors[foot.leg] or 0, hipOffset = hipOffset }
 
     end
     return out
+
+end
+
+local noOffset = Vector( 0, 0, 0 )
+
+-- each hip from the body's middle, turned the way it means to face, as the legs plan around it at a spot, see legs.PlannedHip
+-- a spot it weighs, it's still turning toward that, the way it's turned now would reach from hips it won't have there
+local function plannedHipOffsets( state )
+    local facing = { pos = noOffset, forward = state.wantForward, facingUp = state.wantUp }
+    local offsets = {}
+    for i, def in ipairs( legs.Defs ) do
+        offsets[i] = legs.PlannedHip( def, facing )
+
+    end
+    return offsets
 
 end
 
@@ -246,8 +276,10 @@ local levels = { [0] = 0, legs.Grip, legs.Impale }
 -- returns node as they'd hold it, { [leg] = legs.Grip or legs.Impale }, and what that costs
 -- the spots it weighs were picked with every foot impaled, so there's always an answer
 -- a trailing foot can't reach the spot ahead, so it's never part of it, it's never anchored only to be dragged
-local function feetToAnchor( node, feet )
+-- hipOffsets, from plannedHipOffsets
+local function feetToAnchor( node, feet, hipOffsets )
     local bestHeld, bestAnchors, bestCost
+    local assessed = 0
     -- every foot none, gripping or impaled, counted in threes
     for combo = 0, 3 ^ #feet - 1 do
         local anchors, cost = {}, 0
@@ -264,16 +296,19 @@ local function feetToAnchor( node, feet )
 
         if bestCost and cost > bestCost then continue end
 
-        local held = support.Assess( node, feetAnchored( feet, anchors ) )
+        assessed = assessed + 1
+        local held = support.Assess( node, feetAnchored( feet, anchors, hipOffsets ) )
         if not support.IsStandable( held ) then continue end
         if bestCost and cost == bestCost and held.score <= bestHeld.score then continue end
 
         bestHeld, bestAnchors, bestCost = held, anchors, cost
 
     end
+    if timing.On then timing.Work( "feetToAnchor", assessed ) end
     return bestHeld, bestAnchors, bestCost
 
 end
+feetToAnchor = timing.Wrap( "feetToAnchor", feetToAnchor, function( _, feet ) return #feet .. " feet" end )
 
 local allImpaled = setmetatable( {}, { __index = function() return legs.Impale end } )
 
@@ -282,12 +317,12 @@ local allImpaled = setmetatable( {}, { __index = function() return legs.Impale e
 --------------------------------------]]
 
 -- the lattice spot it's standing at, every question about the ground under it asks about this one
--- above the height it'd stand at by choice, it's asked as if it stood there
+-- above the height it'd stand at by choice, it's asked as if it stood there, see standingHeight
 -- the spot nearest the body, mid bound, was up where the legs barely reach the floor, so it read as no support
 -- and its footing, its runway, and every spot it picked from there, all failed at once
 -- height, off what's holding it along up, nil when nothing's in reach
-local function groundSpot( pos, up, height )
-    local above = height and math.max( height - legs.ComfortHeight(), 0 ) or 0
+local function groundSpot( state, pos, up, height )
+    local above = height and math.max( height - standingHeight( state ), 0 ) or 0
     return support.SnapToLattice( pos - up * above )
 
 end
@@ -342,7 +377,7 @@ end
 -- a spot is a place, at the height it wants there, as groundSpot is for where it stands
 -- too tall, it's taken down, further on was always worth standing taller for, and it ran with its head in the air
 -- too low to stand at all, it's taken up, the fan lies flat, so going uphill its places are in the slope
--- low but standable stays, crouching is its choice, see lowCost
+-- low but standable stays, crouching is its choice, see spotCost
 -- returns the lattice point to weigh instead of spot, nil to weigh spot, raw is its node
 local function placedSpot( raw, spot, state )
     if not raw.up or raw.height == math.huge then return end
@@ -354,6 +389,14 @@ local function placedSpot( raw, spot, state )
     end
 end
 
+-- a pick's own GetNode and hull trace, timed apart from everyone else's, the work is spots that weren't scored yet
+local pickGetNode = timing.Wrap( "pick GetNode", function( pos )
+    if timing.On and not support.nodeCache[support.NodeKey( pos )] then timing.Work( "pick GetNode", 1 ) end
+    return support.GetNode( pos )
+
+end )
+local pickTrace = timing.Wrap( "pick trace", util.TraceHull )
+
 -- the cheapest supported spot around it that it can get to, anchoring included, nil when there's none, or they're still building
 -- carrot, nil to settle, then where it is counts too, so it stays put once it's settled
 -- the cheapest gripPricedSpots are priced with what anchoring them costs too, each is a few support.Assess, every way its feet could anchor
@@ -364,7 +407,8 @@ local function pickNextNode( ent, state, carrot, feet, candidates )
     local myPos = ent:GetPos()
     local here = state.groundSpot
     -- any planted foot could be impaled by the time it moves, so a spot one anchor makes reachable is one it can pick
-    local couldHold = feetAnchored( feet, allImpaled )
+    local hipOffsets = plannedHipOffsets( state )
+    local couldHold = feetAnchored( feet, allImpaled, hipOffsets )
     -- { raw, cost }, cheapest first
     local shortlist = {}
 
@@ -380,13 +424,13 @@ local function pickNextNode( ent, state, carrot, feet, candidates )
         if weighed[key] then continue end
         weighed[key] = true
 
-        local raw = support.GetNode( spot )
+        local raw = pickGetNode( spot )
         if not raw then continue end
 
         local moved = placedSpot( raw, spot, state )
         if moved then
             local movedKey = support.NodeKey( moved )
-            local movedNode = not weighed[movedKey] and support.GetNode( moved )
+            local movedNode = not weighed[movedKey] and pickGetNode( moved )
             if movedNode then
                 weighed[movedKey] = true
                 raw = movedNode
@@ -413,7 +457,7 @@ local function pickNextNode( ent, state, carrot, feet, candidates )
 
         moveTrData.start = myPos
         moveTrData.endpos = node.pos
-        util.TraceHull( moveTrData )
+        pickTrace( moveTrData )
         if trResult.Hit then
             noteCandidate( candidates, node.pos, rejectedColor, string.format( "%d, path blocked", cost ) )
             continue
@@ -433,7 +477,7 @@ local function pickNextNode( ent, state, carrot, feet, candidates )
 
     local best, bestAnchors, bestCost
     for _, listed in ipairs( shortlist ) do
-        local held, anchors, anchorCost = feetToAnchor( listed.raw, feet )
+        local held, anchors, anchorCost = feetToAnchor( listed.raw, feet, hipOffsets )
         local cost = spotCost( state, held, carrot ) + anchorCost
         if bestCost and cost >= bestCost then
             noteCandidate( candidates, held.pos, candidateColor, string.format( "%d, anchoring %d", cost, table.Count( anchors ) ) )
@@ -444,12 +488,14 @@ local function pickNextNode( ent, state, carrot, feet, candidates )
         best, bestAnchors, bestCost = held, anchors, cost
 
     end
+    if timing.On then timing.Work( "pickNextNode", state.weighedCount ) end
     if not best then return end
 
     noteCandidate( candidates, best.pos, pickedColor, string.format( "took %d, anchoring %d", bestCost, table.Count( bestAnchors ) ) )
     return best, bestAnchors
 
 end
+pickNextNode = timing.Wrap( "pickNextNode", pickNextNode )
 
 --[[------------------------------------
     Scoring ahead
@@ -460,7 +506,7 @@ end
 
 -- after a pick, what the next one will weigh, from node, the spot it just took, toward carrot, nil settling
 local function queueWarming( state, node, carrot )
-    local here = groundSpot( node.pos, node.up, node.height )
+    local here = groundSpot( state, node.pos, node.up, node.height )
     state.warmFrom = here
     state.warming = carrot and carrotOffsets( state, here, state.fanSeed ) or settleOffsets
     state.warmed = 0
@@ -486,6 +532,7 @@ local function warmUp( state )
     if i >= #offsets then state.warming = nil end
 
 end
+warmUp = timing.Wrap( "warmUp", warmUp )
 
 --[[------------------------------------
     Momentum
@@ -505,7 +552,6 @@ local function firmness( node )
     return math.Clamp( ( node.score - surfaceCfg.leastHold ) / ( 1 - surfaceCfg.leastHold ), 0, 1 )
 
 end
-
 
 -- how far along dir it stays firm, out to range, spot by spot from pos, the spot it's standing at, see groundSpot
 local function runwayClear( pos, dir, range )
@@ -664,17 +710,19 @@ end
     and digs in the feet that'd slide, see strider.ExpectForce
 --------------------------------------]]
 
--- everything it's expecting, summed, nil when it expects nothing
-local function expectedForce( state )
-    if not next( state.forces ) then return end
+-- every shove in state.forces, summed, nil when there's none
+local function sumForces( forces )
+    if not next( forces ) then return end
     local force = Vector( 0, 0, 0 )
-    for _, shove in pairs( state.forces ) do force:Add( shove ) end
+    for _, shove in pairs( forces ) do force:Add( shove ) end
     return force
 
 end
 
 -- the anchors the spot needs, and the feet it impales against what it's expecting
 -- a foot the shove presses into its surface holds by itself, any other would slide, so it comes down hard into it
+-- only for a shove harder than the springs take, a landing's softLandingSpeed, under that it only crouches and spreads for it
+-- any shove at all dug every foot in, a kick's brace easing off kept it re-impaling until it was gone, rooted
 local function wantAnchors( ent, state, force, feet )
     if not force then
         legs.WantAnchors( ent, state.pickAnchors )
@@ -684,9 +732,10 @@ local function wantAnchors( ent, state, force, feet )
 
     local wanted = {}
     for leg, anchor in pairs( state.pickAnchors ) do wanted[leg] = anchor end
+    local digsIn = force:Length() > landingCfg.softLandingSpeed
     local impaling = 0
     for _, foot in ipairs( feet ) do
-        if foot.normal:Dot( force ) >= 0 then
+        if digsIn and foot.normal:Dot( force ) >= 0 then
             wanted[foot.leg] = legs.Impale
             impaling = impaling + 1
 
@@ -712,6 +761,41 @@ local function wantAnchors( ent, state, force, feet )
 
     end
     legs.WantAnchors( ent, wanted )
+
+end
+
+--[[------------------------------------
+    Kicks
+    a shove it didn't see coming, a blast, or its cannon's shot, see strider.ApplyKick
+    only the hardest since the last think lands, a blast reaches its body and every piece of it at once
+    then it braces, as for a shove a share of the kick's, easing off
+    while it does, it's still taking the kick, any feet it impales come down one at a time, see plan.kicked in legs.Think
+--------------------------------------]]
+
+local function takeKick( ent, state, now )
+    local kick = state.kick
+    if kick then
+        state.kick = nil
+        state.velocity:Add( kick.push )
+        body.Kick( state, kick.at - ent:GetPos(), kick.rock )
+
+        -- a lighter kick right after a hard one doesn't cut its brace short
+        local brace = kick.push * Lerp( state.weak, kickCfg.braceShare, kickCfg.weakBraceShare )
+        local bracing = state.forces.kicked
+        if not bracing or brace:LengthSqr() >= bracing:LengthSqr() then state.kickBraceFrom = { force = brace, time = now, seconds = kick.braceSeconds } end
+
+    end
+
+    local from = state.kickBraceFrom
+    if not from then return end
+    local left = 1 - ( now - from.time ) / from.seconds
+    if left <= 0 then
+        state.kickBraceFrom = nil
+        strider.ExpectForce( ent, "kicked", nil )
+        return
+
+    end
+    strider.ExpectForce( ent, "kicked", from.force * left )
 
 end
 
@@ -763,20 +847,21 @@ end
     with something to aim at its ball gun can't see, it looks down through the heights it could crouch to, and caps the height it wants at the tallest that sees them
     a cap on what it wants, not a height it has to reach, every spot still has to hold it there
     the gun barely aims past level, so it's for peeking under, never for seeing over
+    the spots it picks aren't priced by sight, that's a trace for each of ~100 a pick, so it only looks straight down under itself
 --------------------------------------]]
 
 -- crouched to see them, it holds that for holdSeconds
 -- crouched, it sees them, so the next look said it didn't need to, and it stood back up, and lost them, twice a second
 
--- the tallest height under height, along up, the ball gun sees aimPos from, nil when it already does, or no height would
+-- the tallest height under height, along up, the ball gun sees state.crouchToSee from, nil when it already does, or no height would
 local function peekHeight( ent, state, height )
-    local aimPos = state.aimPos
-    if not aimPos or not height then return end
+    local target = state.crouchToSee
+    if not target or not height then return end
 
     local up = state.supportUp
-    local gun = ent:LocalToWorld( guns.HeadPos )
+    local gun = ent:LocalToWorld( guns.BallGunPivot )
     for h = height, bodyCfg.lowestHeight, -peekCfg.crouchStep do
-        if terminator_Extras.PosCanSee( gun - up * ( height - h ), aimPos, MASK_SOLID_BRUSHONLY ) then
+        if terminator_Extras.PosCanSee( gun - up * ( height - h ), target, MASK_SOLID_BRUSHONLY ) then
             if h == height then return end
             return h
 
@@ -784,7 +869,7 @@ local function peekHeight( ent, state, height )
     end
 end
 
--- now and then, the height it crouches to, to see who it's aiming at, held a while once it does
+-- now and then, the height it crouches to, to see state.crouchToSee, held a while once it does
 -- measured, its height now
 local function updatePeek( ent, state, measured, now )
     if now < ( state.nextPeek or 0 ) then return end
@@ -794,7 +879,7 @@ local function updatePeek( ent, state, measured, now )
         state.peekHeight = peek
         state.peekHoldUntil = now + peekCfg.holdSeconds
 
-    elseif not state.aimPos or now >= ( state.peekHoldUntil or 0 ) then
+    elseif not state.crouchToSee or now >= ( state.peekHoldUntil or 0 ) then
         state.peekHeight = nil
 
     end
@@ -836,12 +921,15 @@ local function drawBrain( ent, state, standing, height, duration )
 
     -- what's letting it build momentum, and what's holding it back, each 0 to 1, they multiply
     local why = state.momentumWhy
-    debugoverlay.EntityTextAtPosition( textPos, 2, string.format( "momentum %.2f of %.2f, urgency %.2f, pace %.2f", state.momentum, Lerp( state.urgency, speedCfg.calmMostMomentum, 1 ), state.urgency, state.pace ), duration )
+    debugoverlay.EntityTextAtPosition( textPos, 2, string.format( "momentum %.2f of %.2f, urgency %.2f, pace %.2f, weak %.2f", state.momentum, Lerp( state.urgency, speedCfg.calmMostMomentum, 1 ), state.urgency, state.pace, state.weak ), duration )
     debugoverlay.EntityTextAtPosition( textPos, 3, string.format( "footing %.2f runway %.2f straight %.2f",
         why.footing or 0, why.runway or 0, why.straight or 0 ), duration )
 
     -- how much the fan's leaning on where it's going, 0 scattered all round, and how many spots the last pick weighed, built ones
     debugoverlay.EntityTextAtPosition( textPos, 4, string.format( "fan bias %.2f, weighed %d", state.fanBias or 0, state.weighedCount or 0 ), duration )
+
+    -- weaving down, and whether its feet are holding it still
+    debugoverlay.EntityTextAtPosition( textPos, 5, ( state.weaving and "weaving down" or "weaving up" ) .. ( state.waitingOnFeet and ", waiting on its feet" or "" ), duration )
 
     local node = state.node
     if node then
@@ -874,6 +962,38 @@ local function drawBrain( ent, state, standing, height, duration )
 end
 
 --[[------------------------------------
+    Who's out
+    the terminator's, what only matters while a strider's out hooks in on the first and out on the last, so it costs nothing otherwise
+    hook.Add( "glee_strider_onestrider_exists", ... ) and "glee_strider_nostriders_exist"
+--------------------------------------]]
+
+strider.Out = strider.Out or {} -- [ent] = true, every strider out
+strider.OutCount = strider.OutCount or 0 -- as of the last count, kept through autorefresh so it doesn't run the hooks again
+
+local function countOut()
+    local count = 0
+    for ent in pairs( strider.Out ) do
+        if IsValid( ent ) then
+            count = count + 1
+
+        else
+            strider.Out[ent] = nil
+
+        end
+    end
+
+    local old = strider.OutCount
+    strider.OutCount = count
+    if count > 0 and old == 0 then
+        hook.Run( "glee_strider_onestrider_exists" )
+
+    elseif count == 0 and old > 0 then
+        hook.Run( "glee_strider_nostriders_exist" )
+
+    end
+end
+
+--[[------------------------------------
     Setup
 --------------------------------------]]
 
@@ -893,13 +1013,17 @@ function strider.Setup( ent )
         urgency = 0, -- see strider.SetUrgency
         pace = 0, -- see strider.SetPace
         wary = 0, -- see strider.SetWary
+        weaving = false, -- see strider.SetWeave
+        weak = 0, -- see strider.SetWeak
         held = 0, -- how many feet are holding it up, see body.Held
         supportUp = Vector( 0, 0, 1 ), -- the way what's holding it pushes, as of the last think
         kickedFrom = {}, -- [leg] = the start of the last step it kicked off, see the body's pushedOff
         looks = {}, -- [name] = what it wants to face, see strider.SetLook
-        forces = {}, -- [name] = a shove it's expecting, see strider.ExpectForce
+        forces = {}, -- [name] = a shove it's expecting, see strider.ExpectForce, kicked is a kick's brace, see Kicks
         leastImpaled = {}, -- [name] = how many feet it impales for that shove at least
-        brace = 0, -- 0 to 1, how hard it's bracing for them
+        underfootPrey = {}, -- see strider.SetUnderfoot
+        underfootSpare = {},
+        brace = 0, -- 0 to 1, how hard it's bracing for them all
         pickAnchors = {}, -- [leg] = legs.Grip or legs.Impale, what the spot it's heading for needs of its feet
         spin = Vector( 0, 0, 0 ), -- radians a second, the body's, see body.Turn
         wantSpin = Vector( 0, 0, 0 ), -- how fast where it means to face is turning
@@ -917,6 +1041,15 @@ function strider.Setup( ent )
 
     end
     legs.Setup( ent )
+    solid.Setup( ent )
+    strider.Out[ent] = true
+    ent:CallOnRemove( "glee_striderout", function( removed )
+        strider.Out[removed] = nil
+        -- it's still valid this tick
+        timer.Simple( 0, countOut )
+
+    end )
+    countOut()
 
 end
 
@@ -941,7 +1074,7 @@ end
 
 --[[---
     strider.SetUrgency
-    @desc How angry or hurt it is, how far it lets its momentum build, see the Momentum block.
+    @desc How angry or hurt it is, how far it lets its momentum build, see the Momentum block, and how tall it stands, see standingHeight.
     @param ent Entity
     @param urgency number, 0 calm, it only strides, to 1, it goes all out wherever the going allows
 ---]]
@@ -973,13 +1106,63 @@ function strider.SetWary( ent, wary )
 end
 
 --[[---
-    strider.SetAim
-    @desc What its ball gun's after, it crouches until it sees it, see Height as a weapon. Which way it faces is SetLook's.
+    strider.SetWeave
+    @desc Bob and weave, down it crouches as low as it runs, up it stands as tall as it would. The hunt flips it on a rhythm.
+        A flip picks again at once, it doesn't wait to get where it was going.
+    @param ent Entity
+    @param down bool
+---]]
+function strider.SetWeave( ent, down )
+    local state = ent.glee_StriderState
+    if state.weaving ~= down then state.repickNow = true end
+    state.weaving = down
+
+end
+
+--[[---
+    strider.SetWeak
+    @desc How spent its legs are. Weak, its springs go soft, a lifted foot's hip sags hard, landings jolt it, and kicks throw it, it rocks on every step.
+        Each of those has a weak value beside its own in cfg.Body, and cfg.Kick's weakBraceShare.
+    @param ent Entity
+    @param weak number, 0 sound, to 1 barely holding itself up
+---]]
+function strider.SetWeak( ent, weak )
+    ent.glee_StriderState.weak = math.Clamp( weak, 0, 1 )
+
+end
+
+--[[---
+    strider.SetUnderfoot
+    @desc Who it'd step on, and who it'd step round, see Underfoot. Its legs hit everyone alike, this is only where its feet go.
+    @param ent Entity
+    @param prey table, of entities, a foothold on them is cheaper, and it stabs down onto them
+    @param spare table, of entities, a foothold on them is dearer, as much as it's steady, empty, it doesn't care
+---]]
+function strider.SetUnderfoot( ent, prey, spare )
+    local state = ent.glee_StriderState
+    state.underfootPrey, state.underfootSpare = prey, spare
+
+end
+
+--[[---
+    strider.SetStabTarget
+    @desc Who to skewer, the nearest foot stabs down on them, again and again, see Skewering in sv_striderlegs.lua.
+    @param ent Entity
+    @param target Entity or nil, nil stops
+---]]
+function strider.SetStabTarget( ent, target )
+    ent.glee_StriderState.stabTarget = target
+
+end
+
+--[[---
+    strider.SetCrouchToSee
+    @desc Who it crouches until its ball gun sees, see Height as a weapon. Where the ball gun points is its own, which way it faces is SetLook's.
     @param ent Entity
     @param pos Vector or nil
 ---]]
-function strider.SetAim( ent, pos )
-    ent.glee_StriderState.aimPos = pos
+function strider.SetCrouchToSee( ent, pos )
+    ent.glee_StriderState.crouchToSee = pos
 
 end
 
@@ -992,6 +1175,8 @@ end
         axis, Vector, body local, unit, the part of the body that turns toward pos, Vector( 1, 0, 0 ) is its front
         pos, Vector, what it turns toward
         weight, number, turnCfg.gentleTurnRate or turnCfg.strongTurnRate
+        turret, number or nil, 0 to 1, how much of it turns like a turret instead of straight there, see turretPull in sv_striderorientation.lua
+        pitchUp, pitchDown, numbers, degrees from level its turret part looks, needed with turret
 ---]]
 function strider.SetLook( ent, name, want )
     ent.glee_StriderState.looks[name] = want
@@ -1010,6 +1195,58 @@ function strider.ExpectForce( ent, name, force, leastImpaled )
     local state = ent.glee_StriderState
     state.forces[name] = force
     state.leastImpaled[name] = force and leastImpaled or nil
+
+end
+
+--[[---
+    strider.ApplyKick
+    @desc A shove it didn't see coming, it's thrown, and spun about the point kicked, then braces a while, see Kicks.
+    @param ent Entity
+    @param kick table, a new one, it's kept
+        at, Vector, world, the point kicked
+        push, Vector, world, how fast the body's thrown
+        rock, Vector, world, how fast the point's thrown, only its part across from the body's middle spins it, see body.Kick
+        braceSeconds, number, how long it braces after, easing off
+---]]
+function strider.ApplyKick( ent, kick )
+    local state = ent.glee_StriderState
+    local was = state.kick
+    if was and was.push:LengthSqr() >= kick.push:LengthSqr() then return end
+    state.kick = kick
+
+end
+
+--[[------------------------------------
+    Underfoot
+    who its feet go for and round, the hunt says who, see strider.SetUnderfoot, the feet weigh it, see footholdCost in sv_striderlegs.lua
+    it steps round who it'd spare only as much as it's steady, staggering, or coming down, it steps where it must
+--------------------------------------]]
+
+-- how steady it stands, 0 to 1, the support under it, nothing while it's thrown or landing
+local function steadiness( state, standing )
+    if state.kickBraceFrom or state.touchdown then return 0 end
+    return standing and standing.score or 0
+
+end
+
+-- every one of them, as a box a foothold's on them inside, costing cost
+local function addBoxes( boxes, things, cost, prey )
+    local margin = Vector( stabCfg.underfootMargin, stabCfg.underfootMargin, stabCfg.underfootMargin )
+    for _, thing in ipairs( things ) do
+        if not IsValid( thing ) then continue end
+        local mins, maxs = thing:WorldSpaceAABB()
+        boxes[#boxes + 1] = { mins = mins - margin, maxs = maxs + margin, cost = cost, prey = prey }
+
+    end
+end
+
+-- the plan's underfoot, see legs.Think
+local function underfoot( state, standing )
+    local boxes = {}
+    addBoxes( boxes, state.underfootPrey, stabCfg.onPreyCost, true )
+    local spareCost = stabCfg.onAllyCost * steadiness( state, standing )
+    if spareCost > 0 then addBoxes( boxes, state.underfootSpare, spareCost, false ) end
+    return boxes
 
 end
 
@@ -1087,14 +1324,15 @@ function strider.Think( ent )
     local now = CurTime()
     state.held = body.Held( ent, now )
     local feetNow = legs.Holds( ent, now )
+    takeKick( ent, state, now )
 
     -- a shove it's expecting crouches it and spreads its feet as a landing that hard would, before it picks
-    local force = expectedForce( state )
-    state.brace = force and math.Clamp( force:Length() / landingCfg.hardLandingSpeed, 0, 1 ) or 0
+    local force = sumForces( state.forces )
+    state.brace = math.Clamp( ( force and force:Length() or 0 ) / landingCfg.hardLandingSpeed, 0, 1 )
 
     -- how high it is, and over which spot, along the last think's up, what holds it only turns a little in one
     local measured = support.MeasureHeight( myPos, state.supportUp )
-    state.groundSpot = groundSpot( myPos, state.supportUp, measured )
+    state.groundSpot = groundSpot( state, myPos, state.supportUp, measured )
     updatePeek( ent, state, measured, now )
     updateTouchdown( state, myPos, measured, now )
 
@@ -1107,7 +1345,7 @@ function strider.Think( ent )
     if carrot and closeToCarrot( state, myPos ) then carrot = nil end
 
     local node = state.node
-    -- at speed it covers more than arrivedDist a think, it could pass clean through and turn round for it
+    -- at speed it covers more than routeCfg.arrivedWithin a think, it could pass clean through and turn round for it
     local arriveWithin = math.max( routeCfg.arrivedWithin, state.velocity:Length() * dt * 1.5 )
     local arrived = not node or myPos:Distance( node.pos ) < arriveWithin
     -- mid bound, flying over it counts, it can't steer up there, it'd only come down and turn back for it
@@ -1120,7 +1358,10 @@ function strider.Think( ent )
     local settling = not carrot and now >= ( state.nextSettle or 0 )
     -- a pick that found nothing tries again shortly, not every think, it weighs ~100 spots
     local heading = carrot and now >= ( state.nextPick or 0 )
-    if arrived and ( heading or settling ) then
+    -- what it's weighing on changed under it, it doesn't wait to get where it was going, see strider.SetWeave
+    local repick = state.repickNow
+    if repick or arrived and ( heading or settling ) then
+        state.repickNow = nil
         if settling then state.nextSettle = now + routeCfg.settleCheckSeconds end
         state.candidates = strider.Debugging:GetBool() and {} or nil
         local anchors
@@ -1143,6 +1384,7 @@ function strider.Think( ent )
     wantAnchors( ent, state, force, feetNow )
 
     local waiting = waitingOnFeet( ent, state, force, feetNow, now )
+    state.waitingOnFeet = waiting -- for drawBrain
     node = state.node
 
     -- the support it's standing on, and its real height, not the height of the spot
@@ -1162,12 +1404,12 @@ function strider.Think( ent )
     -- the feet go where it'll be as they land, toward where it's headed, in the air that's where it comes down
     -- a soft landing is just the springs, a bound of a gallop, its feet keep their own steps
     -- every bound landing them all at once with the body put them back in step, and the gallop pronked
+    local drive = speedAt( state, state.momentum )
     local plan
     if touchdown and touchdown.brace > 0 then
         plan = landingPlan( state, touchdown, now )
 
     elseif node then
-        local drive = speedAt( state, state.momentum )
         local gait = legs.Gait( drive )
         plan = planAt( state, nearerThan( myPos, node, drive * gait.planAheadSeconds ), gait )
 
@@ -1186,19 +1428,28 @@ function strider.Think( ent )
     local calmTop = speedAt( state, speedCfg.calmMostMomentum )
     local _, flatOut = speedRange( state )
     local pressedIn = pressedInto( supportUp )
+    -- waiting on its feet, it still crouches toward its spot's height, a brace's, a weave's
+    -- rising waits, a foot going in could be left overstretched
+    local waitingDrop = waiting and node and math.min( node.height - height, 0 ) or 0
     local footPush = body.Move( ent, state, {
         up = supportUp,
         gait = plan.gait,
-        drive = speedAt( state, state.momentum ),
+        drive = drive,
         bounce = math.Clamp( ( speedAcross - calmTop ) / ( flatOut - calmTop ), 0, 1 ) * pressedIn,
         dt = dt,
         waiting = waiting,
+        waitingDrop = waitingDrop,
     } )
     body.Turn( ent, state, { up = supportUp, plan = plan, footPush = footPush, dt = dt } )
     plan.pinned = state.pinned
+    plan.kicked = state.kickBraceFrom ~= nil
+    plan.underfoot = underfoot( state, standing )
+    local stabTarget = state.stabTarget
+    plan.stabTarget = IsValid( stabTarget ) and stabTarget:Health() > 0 and stabTarget or nil
     updateMomentum( ent, state, standing, dt )
     legs.Think( ent, plan )
-    footfalls( ent, state, CurTime() )
+    footfalls( ent, state, now )
+    solid.Think( ent, dt )
 
     if strider.Debugging:GetBool() then
         -- one think and a hair, drawn for two, every label left a ghost a step behind as it moved
@@ -1207,12 +1458,13 @@ function strider.Think( ent )
 
     end
 
-    if footholds.Debugging:GetBool() and CurTime() > ( state.nextFootholdDraw or 0 ) then
-        state.nextFootholdDraw = CurTime() + 1
+    if footholds.Debugging:GetBool() and now > ( state.nextFootholdDraw or 0 ) then
+        state.nextFootholdDraw = now + 1
         footholds.DebugDraw( myPos, support.MaxReach, 1 )
 
     end
 end
+strider.Think = timing.Wrap( "strider.Think", strider.Think )
 
 --[[------------------------------------
     Testing

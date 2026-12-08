@@ -14,6 +14,7 @@ terminator_Extras = terminator_Extras or {}
 local body = terminator_Extras.glee_StriderBody
 local legs = terminator_Extras.glee_StriderLegs
 local cfg = terminator_Extras.glee_StriderCfg
+local timing = terminator_Extras.glee_StriderTiming
 local bodyCfg = cfg.Body
 local turnCfg = cfg.Turn
 
@@ -78,6 +79,35 @@ local function pull( rate, axis, dir, weight, other )
 
 end
 
+-- adds the pull turning axis toward dir like a turret, yaw about turret.up, then pitch across it, weight for every radian off each way
+-- pulled straight there, the quickest way round to someone behind and below was a somersault, nose down through underneath them
+-- its pitch is held want.pitchUp and want.pitchDown degrees from level, its anims are made for looking level
+-- turret.spinAbout, how fast it's already turning about up, straight behind either way's as near, it keeps turning the way it is
+local function turretPull( rate, axis, dir, want, turret )
+    local up = turret.up
+    local axisFlat = axis - up * axis:Dot( up )
+    local dirFlat = dir - up * dir:Dot( up )
+    local axisFlatLen, dirFlatLen = axisFlat:Length(), dirFlat:Length()
+    -- pointing along up there's no level to turn it round in
+    if axisFlatLen < 0.01 or dirFlatLen < 0.01 then return end
+    axisFlat:Div( axisFlatLen )
+    dirFlat:Div( dirFlatLen )
+
+    local yaw = math.atan2( up:Dot( axisFlat:Cross( dirFlat ) ), axisFlat:Dot( dirFlat ) )
+    local behind = math.pi - math.rad( turnCfg.behindTieDegrees )
+    if math.abs( yaw ) > behind and turret.spinAbout * yaw < 0 then
+        yaw = yaw - math.pi * 2 * ( yaw > 0 and 1 or -1 )
+
+    end
+    rate:Add( up * ( yaw * want.weight ) )
+
+    local level = math.asin( math.Clamp( dir:Dot( up ), -1, 1 ) )
+    level = math.Clamp( level, -math.rad( want.pitchDown ), math.rad( want.pitchUp ) )
+    local pitch = level - math.asin( math.Clamp( axis:Dot( up ), -1, 1 ) )
+    rate:Add( axisFlat:Cross( up ) * ( pitch * want.weight ) )
+
+end
+
 -- the body's own wants, from what it's on and where it's going
 local function ownWants( state, rate, supportUp, forward, up )
     local light = turnCfg.gentleTurnRate
@@ -96,8 +126,17 @@ local function ownWants( state, rate, supportUp, forward, up )
     pull( rate, forward, -supportUp, light * wall, up )
 
     -- upright, on a floor, half as much on a wall, not at all under a ceiling
+    -- looking at something, it never pulls its nose back down, the ball gun barely reaches past level, so the body has to tip up to it
+    -- pulling against the look, it only got ~80% of the way up to someone above it
     local onTop = supportUp:Dot( sky )
-    pull( rate, up, sky, light * ( 1 + onTop ) * 0.5, forward )
+    local upright = Vector( 0, 0, 0 )
+    pull( upright, up, sky, light * ( 1 + onTop ) * 0.5, forward )
+    if next( state.looks ) and forward:Dot( sky ) > 0 then
+        -- only what turns about its front is left, its roll
+        upright = forward * upright:Dot( forward )
+
+    end
+    rate:Add( upright )
     -- upside down, hanging from feet above it
     pull( rate, up, supportUp, light * math.max( -onTop, 0 ), forward )
 
@@ -108,6 +147,7 @@ local function wantedTurn( ent, state, supportUp )
     local forward, up = state.wantForward, state.wantUp
     local center = ent:GetPos()
     local rate = Vector( 0, 0, 0 )
+    local turret = { up = supportUp, spinAbout = state.wantSpin:Dot( supportUp ) }
     for _, want in pairs( state.looks ) do
         local dir = want.pos - center
         if dir:LengthSqr() < 1 then continue end
@@ -115,8 +155,12 @@ local function wantedTurn( ent, state, supportUp )
 
         local axis = toWorld( want.axis, forward, up )
         local other = math.abs( axis:Dot( up ) ) < 0.9 and up or forward
-        pull( rate, axis, dir, want.weight, other )
+        local calm = want.turret or 0
+        pull( rate, axis, dir, want.weight * ( 1 - calm ), other )
+        if calm > 0 then
+            turretPull( rate, axis, dir, { weight = want.weight * calm, pitchUp = want.pitchUp, pitchDown = want.pitchDown }, turret )
 
+        end
     end
     ownWants( state, rate, supportUp, forward, up )
     return rate
@@ -163,7 +207,7 @@ local function twistSlack( ent, axis, plan )
 
 end
 
--- how fast it can turn about axis, minTwistFactor to 1, the same as moving, for the hips swinging round it
+-- how fast it can turn about axis, turnCfg.slowestStretchedTurn or slowestFootBehindTurn to 1, the same as moving, for the hips swinging round it
 -- returns that, and { leg, slack, full } when a foot left behind is what's holding it back, for the legs to step first
 -- full, it's held back as far as it goes, see Pinning a turn in sv_striderlegs.lua
 -- plan, the brain's, its homes are where the feet would rest
@@ -294,7 +338,7 @@ local function landings( ent, state, supportUp, now )
 
         elseif state.landing[i] == start then
             state.landing[i] = nil
-            local kick = legs.LandSpeed( ent, i ) * bodyCfg.landingBump
+            local kick = legs.LandSpeed( ent, i ) * Lerp( state.weak, bodyCfg.landingBump, bodyCfg.weakLandingBump )
             -- across its support, the part along it can't lift it
             local lever = toWorld( def.hip, state.forward, state.up )
             lever:Sub( supportUp * lever:Dot( supportUp ) )
@@ -319,7 +363,13 @@ local function ride( ent, state, turn )
         landings( ent, state, supportUp, now )
 
         local accel = turn.footPush:Cross( supportUp ) * bodyCfg.pushTilt
-        local sagging = physenv.GetGravity():GetNormalized() * bodyCfg.liftedFootWeight
+        -- weak, a lifted foot's hip drops, and the others barely catch it, see strider.SetWeak
+        local weak = state.weak
+        local sagging = physenv.GetGravity():GetNormalized() * Lerp( weak, bodyCfg.liftedFootWeight, bodyCfg.weakLiftedFootWeight )
+        local hipStiffness = Lerp( weak, bodyCfg.hipStiffness, bodyCfg.weakHipStiffness )
+        local hipDamping = Lerp( weak, bodyCfg.hipDamping, bodyCfg.weakHipDamping )
+        local sidewaysStiffness = Lerp( weak, bodyCfg.sidewaysStiffness, bodyCfg.weakSidewaysStiffness )
+        local sidewaysDamping = Lerp( weak, bodyCfg.sidewaysDamping, bodyCfg.weakSidewaysDamping )
         -- the hips are held toward where they'd be, damped on how much faster they move than that
         local slip = spin - state.wantSpin
         for i, def in ipairs( legs.Defs ) do
@@ -330,8 +380,8 @@ local function ride( ent, state, turn )
                 local moving = slip:Cross( lever )
                 local offUp = supportUp * off:Dot( supportUp )
                 local movingUp = supportUp * moving:Dot( supportUp )
-                force = offUp * -bodyCfg.hipStiffness - movingUp * bodyCfg.hipDamping
-                force:Sub( ( off - offUp ) * bodyCfg.sidewaysStiffness + ( moving - movingUp ) * bodyCfg.sidewaysDamping )
+                force = offUp * -hipStiffness - movingUp * hipDamping
+                force:Sub( ( off - offUp ) * sidewaysStiffness + ( moving - movingUp ) * sidewaysDamping )
 
             end
             accel:Add( lever:Cross( force ) / inertia )
@@ -348,7 +398,7 @@ end
     body.Turn
     @desc One think of the body turning, after body.Move, see the top of this file.
     @param ent Entity
-    @param state table, the brain's, reads held, velocity, looks and landing, writes wantForward, wantUp, wantSpin, forward, up, spin, and pinned, see turnFactor
+    @param state table, the brain's, reads held, velocity, looks, landing and weak, writes wantForward, wantUp, wantSpin, forward, up, spin, and pinned, see turnFactor
         pinned also carries axis and speed, the turn its wants ask for before the legs slow it
     @param turn table
         up, Vector, its support's up
@@ -362,3 +412,4 @@ function body.Turn( ent, state, turn )
     ent:SetAngles( state.forward:AngleEx( state.up ) )
 
 end
+body.Turn = timing.Wrap( "body.Turn", body.Turn )

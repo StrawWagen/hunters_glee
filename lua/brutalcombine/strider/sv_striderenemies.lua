@@ -13,16 +13,18 @@ terminator_Extras = terminator_Extras or {}
 local hunt = terminator_Extras.glee_StriderHunt
 local combine = terminator_Extras.BrutalCombine
 local guns = terminator_Extras.glee_StriderGuns
+local timing = terminator_Extras.glee_StriderTiming
 local sensesCfg = terminator_Extras.glee_StriderCfg.Senses
+local stabCfg = terminator_Extras.glee_StriderCfg.Stab
 
 --[[---
     hunt.EyePos
-    @desc Where it sees from, its head.
+    @desc Where it sees from, its head, the ball gun's pivot.
     @param ent Entity
     @return Vector
 ---]]
 function hunt.EyePos( ent )
-    return ent:LocalToWorld( guns.HeadPos )
+    return ent:LocalToWorld( guns.BallGunPivot )
 
 end
 
@@ -206,6 +208,40 @@ function hunt.FightersAround( ent, state, center, radius )
 end
 
 --[[---
+    hunt.Underfoot
+    @desc Everyone near enough its feet, who it'd fight, and who it'd spare, everyone else alive, see strider.SetUnderfoot.
+        Enraged it spares nobody.
+    @param ent Entity
+    @param state table, its fight state
+    @return table prey, table spare, of entities
+---]]
+function hunt.Underfoot( ent, state )
+    local center = ent:GetPos()
+    local radiusSqr = stabCfg.underfootRadius * stabCfg.underfootRadius
+    local prey, spare = {}, {}
+    local function add( thing )
+        if thing == ent or thing:Health() <= 0 or thing:GetPos():DistToSqr( center ) > radiusSqr then return end
+        if isTarget( ent, state, thing ) then
+            prey[#prey + 1] = thing
+
+        elseif not state.raging then
+            spare[#spare + 1] = thing
+
+        end
+    end
+    for _, ply in player.Iterator() do
+        if ply:Alive() then add( ply ) end
+
+    end
+    for thing in pairs( fightable ) do
+        if IsValid( thing ) then add( thing ) end
+
+    end
+    return prey, spare
+
+end
+
+--[[---
     hunt.LeadPoint
     @desc Where they're headed, where it last saw them, led a little by how they're moving across.
     @param seenAt Vector
@@ -251,13 +287,17 @@ end
 --[[---
     hunt.UpdateTarget
     @desc Who it's fighting, keeps a target it can still see, looks for a better one now and then, remembers who's gone.
-        Notes a sighting whenever it sees them.
+        Notes a sighting whenever it sees them, and drops it once they're dead.
     @param ent Entity
     @param state table, its fight state
     @return Entity or nil, who it's fighting, bool whether it can see them
 ---]]
 function hunt.UpdateTarget( ent, state )
     local cur = CurTime()
+    -- a sighting's one life's, respawned they'd get shelled where they died
+    local sighting = state.sighting
+    if sighting and ( not IsValid( sighting.target ) or sighting.target:Health() <= 0 ) then state.sighting = nil end
+
     local target = state.rememberedTarget
     if target and ( not isTarget( ent, state, target ) or cur > state.forgetTargetTime ) then
         target = nil
@@ -303,6 +343,7 @@ function hunt.UpdateTarget( ent, state )
     return target, seen
 
 end
+hunt.UpdateTarget = timing.Wrap( "hunt.UpdateTarget", hunt.UpdateTarget )
 
 --[[------------------------------------
     Hearing

@@ -22,7 +22,7 @@ end
 -- how it steps, one value at each of these speeds, it slides between them, and holds past the ends
 -- 0 is standing with nowhere to go, then its walk, then its run, a gallop, see Speed
 -- add a speed, and every row gets a value there
-define( "GaitSpeeds", { 0, 110, 350 } )
+define( "GaitSpeeds", { 0, 150, 300 } )
 define( "Gait", {
     -- when a foot steps
     -- the resting spot keeps moving ahead with the body, so running this is most of a stride
@@ -31,9 +31,9 @@ define( "Gait", {
     -- half the stride once, a gallop's stride locked its feet out of every early step, and it ran over them
     leastSavingsToStep = { 60, 60, 120 },
     -- a foot this close to stepping goes along with one already in the air, 1 never early, it's what makes a gallop
-    stepWithOthersAtNeed = { 1, 1, 0.5 },
+    stepWithOthersAtNeed = { 1, 1, 0.75 },
     followAfterShare = { 0, 0, 0.2 }, -- of the step of the last foot to lift, then the next follows, 0 together
-    feetLiftedAtOnce = { 1, 1, 3 }, -- rounded, every foot up is a bound, only on ground gravity presses it into, see Body
+    feetLiftedAtOnce = { 1, 1, 2 }, -- rounded, every foot up is a bound, only on ground gravity presses it into, see Body
     leavingFootHoldsBackAtStretch = { 0.82, 0.82, 0.94 }, -- of the leg's reach
     -- the feet are placed around where the body will be this long from now, never past where it's headed
     -- about how long a step takes, past that its resting spots ran out of reach and every foot stepped constantly
@@ -42,7 +42,7 @@ define( "Gait", {
     stanceWidth = { 1, 1, 1.2 }, -- times its natural stance
 
     -- how a step moves
-    footSpeed = { 300, 300, 1600 }, -- units a second, moving it speeds up to keep up with the body
+    footSpeed = { 200, 300, 500 }, -- units a second, moving it speeds up to keep up with the body
     shortestStepSeconds = { 0.4, 0.4, 0.3 },
     longestStepSeconds = { 1.3, 1.3, 0.45 },
     liftHeight = { 104, 104, 140 },
@@ -150,15 +150,20 @@ define( "Body", {
     lowestHeight = 180, -- off the surface under it, the legs can't hold it lower or higher
     highestHeight = 490,
     runningHeightAboveLowest = 140, -- flat out, a sprinter's crouch
+    -- how tall it stands by how angry or hurt it is, half angry it's legs.ComfortHeight, see strider.SetUrgency
+    calmBelowComfort = 40,
+    angryAboveComfort = 80,
     crouchedStanceWidening = 0.6, -- the lower it stands, up to this much wider
     spawnHeight = 300,
 
     springStiffness = 56, -- a little over a bounce a second
+    -- units a second its height eases, on top of a slope's worth while it moves across, standing a spot straight up or down from it was a jump
+    leastHeightChangePerSecond = 80,
     calmDamping = 1, -- of critical, no bounce
-    runningDamping = 0.3, -- every landing rebounds
+    runningDamping = 0.4, -- every landing rebounds
     -- units a second, flat out, a leaving foot kicks it up, and on, the fling of a gallop
-    pushOffUpKick = 220,
-    pushOffForwardKick = 150, -- at most, it only ever kicks it up to the speed it means
+    pushOffUpKick = 150,
+    pushOffForwardKick = 120, -- at most, it only ever kicks it up to the speed it means
     -- how quick the feet bring it to the speed it means, calm, and flat out, where a kick's carried through the stride
     calmFeetMatchPerSecond = 4,
     runningFeetMatchPerSecond = 1.5,
@@ -175,18 +180,34 @@ define( "Body", {
     landingBump = 0.035, -- per unit a second the foot hit at
     pushTilt = 0.0022,
     airSpinDrag = 1, -- per second, in the air, how fast a spin dies off
+
+    -- weakened, its legs barely hold it, each takes over from its own above, see strider.SetWeak
+    weakSpringStiffness = 30,
+    weakDamping = 0.3, -- of critical, over calm and running
+    weakHipStiffness = 140,
+    weakHipDamping = 4,
+    weakSidewaysStiffness = 40,
+    weakSidewaysDamping = 4,
+    weakLiftedFootWeight = 400,
+    weakLandingBump = 0.07,
 } )
 
 -- how it turns
 define( "Turn", {
-    gentleTurnRate = 1.5, -- radians a second, per radian off
-    strongTurnRate = 6,
+    gentleTurnRate = 0.75, -- radians a second, per radian off
+    strongTurnRate = 3,
     fastestTurn = math.pi, -- radians a second
     faceTravelFromSpeed = 200, -- slower than this, facing where it's going barely matters
     slowestStretchedTurn = 0.25, -- of full speed, stretched legs only slow it
     footBehindDegrees = 60, -- a foot this far behind its resting spot holds the turn for it to step
     slowestFootBehindTurn = 0.05,
     legThroughBodyFraction = 0.2,
+    -- calm, it turns to look at someone like a turret, round level on its feet, then tips, angry it whips straight at them
+    -- how far above and below level it looks at someone, degrees, by health segment, 1 nearly dead
+    -- its anims are made for looking level, anyone past this it looks toward, from the edge, never down at its feet
+    lookUp = { 90, 85, 75 },
+    lookDown = { 90, 65, 45 },
+    behindTieDegrees = 20, -- someone this near straight behind, it keeps turning round the way it already is
 } )
 
 -- picking where to go
@@ -220,6 +241,14 @@ define( "Landing", {
     latestReachSeconds = 0.675,
 } )
 
+-- a kick it didn't brace for, a blast, or its own cannon's shot, see strider.ApplyKick
+-- how long it braces after is each kick's own, see Blast and Cannon
+define( "Kick", {
+    -- it braces after, as if for a shove this much of the kick's, less than for one it sees coming
+    braceShare = 0.5,
+    weakBraceShare = 0.2, -- weakened, see strider.SetWeak
+} )
+
 -- crouching to see under things
 define( "Peek", {
     checkSeconds = 0.5,
@@ -227,16 +256,78 @@ define( "Peek", {
     holdSeconds = 5, -- npc_strider's
 } )
 
+-- how solid it is, everything bumps into its legs and body, see sv_stridersolid.lua
+-- each piece is a box, wider at one end than the other, widths in units, across
+define( "Solid", {
+    thighWidthAtHip = 30,
+    thighWidthAtKnee = 22,
+    shinWidthAtKnee = 22,
+    shinWidthAtFoot = 6, -- the spike's tip
+    -- anyone a leg comes down on is shoved out of it, this fast, units a second
+    shoveSpeed = 300,
+} )
+
+-- what its legs do to what they hit, see Contact in sv_stridersolid.lua, prop_sharpness's damage
+-- along the shin, near the tip, it stabs, anything else clubs
+define( "Stab", {
+    leastSpeed = 150, -- a leg moving slower than this through something only pushes
+    -- damage per unit a second past leastSpeed, a stab at ~600 is ~1350, a club at ~500 ~210
+    stabSharpness = 3,
+    clubSharpness = 0.6,
+    stabCone = 0.75, -- how straight along the shin it has to be going, 1 dead along it
+    tipLength = 60, -- up the shin from the foot, the point
+    hitCooldown = 0.15, -- seconds, one leg hits one thing once
+    mostFling = 700, -- a club throws them at the leg's speed, up to this
+
+    -- what it steps on, see footholdCost in sv_striderlegs.lua, in units of distance
+    underfootRadius = 800, -- who's weighed, this close to its body
+    underfootMargin = 24, -- past their bounds, a foothold's on them
+    onPreyCost = -250, -- it'll step this much further to stab them
+    onAllyCost = 400, -- times how steady it stands, unsteady or enraged it steps where it must
+
+    -- skewering, see Skewering in sv_striderlegs.lua, when is the hunt's clock, see Hunt
+    skewerLeadSeconds = 0.5, -- at most this far ahead along how they're moving, it aims where they'll be as it lands
+    skewerGroundBelow = 300, -- the ground under them, this far down from their middle, further and it doesn't try
+    skewerRetrySeconds = 0.3, -- after one lands, before the next
+
+    -- the skewered, see sh_striderskewer.lua
+    stampSeconds = 0.5, -- dying this soon after a stab, their ragdoll's skewered
+    skewerHealth = 4000, -- how much wear a pin takes before it lets go
+    leastSkewer = 250, -- weakened by the pile under this, it doesn't take
+    clientPile = 1.25, -- each already on that leg divides the next's health by this, client ragdolls aren't laggy
+    serverPile = 2, -- a new one on the server divides those already there too
+    drainPerSecond = 100,
+    stretchDrain = 20, -- a second, per unit physics pulled it off the pin since the last frame
+    lagDrain = 100, -- a second, per ms the server's physics takes past 5, or frame the client's under 30
+    grip = 1500, -- units a second squared, the leg changing speed along its shin faster than this, they slide
+    slideFriction = 4, -- a second, how quickly a slide stops
+    -- of the shin, up from the foot, as far as they slide, at the knee it's widest, and they'd all heap at one spot
+    -- see huntersglee_debug_striderskewer
+    slideMostUp = 0.3,
+    groundPush = 300, -- units a second, a pin in the ground is pushed up the shin
+} )
+
 -- how it's drawn
 define( "Draw", {
     lowIdleHeight = 222, -- body off its lowest foot in the low idle, the high idle's is standingTall, they blend between
     leanOffLiftedFoot = 9,
     mostLean = 14,
-    headYawPerSecond = 360, -- npc_strider's, it snaps on, following the stitch walking in
-    headPitchPerSecond = 180,
+    ballGunYawPerSecond = 360, -- npc_strider's, it snaps on, following the stitch walking in
+    ballGunPitchPerSecond = 180,
     kneeSteadyBelow = 0.35, -- a knee bend this close to along the leg, by sine, leans on last frame's so it can't flip
     landingEasePerSecond = 25, -- a stepping foot's new landing eases in, or it'd jump
     sinkEasePerSecond = 12,
+} )
+
+-- its legs carving through the world as they're drawn, see cl_striderscrape.lua
+define( "Scrape", {
+    carveEvery = 24, -- units along a surface a leg's cut, a shower of debris each
+    -- a gouge, a multiple of carveEvery, decals are capped map wide, at 24 a strider tearing through a building wiped every other decal in seconds
+    holeEvery = 48,
+    mostPerFrame = 1, -- showers, per place it's cutting, a leg teleported across a wall would throw hundreds
+    leastCarveSpeed = 150, -- slower, it's only pressing, nothing's thrown
+    fastestCarve = 1500, -- this fast and up, the biggest showers
+    footOwnsWithin = 60, -- of where a step left or lands, the footstep's debris is that, see strider.FootstepFX
 } )
 
 -- how much it costs the server
@@ -253,7 +344,7 @@ define( "Cost", {
 
 -- set when it spawns, by who's online then, ~25k with ten players
 define( "Health", {
-    baseHealth = 20000,
+    baseHealth = 5000,
     healthPerPlayer = 500,
 } )
 
@@ -261,6 +352,19 @@ define( "Health", {
 define( "Damage", {
     maxPerHit = 600,
     hitCooldown = 0.1, -- after a hit lands, nothing does for this long
+} )
+
+-- what a blast does to it
+define( "Blast", {
+    -- npc_strider's, only a blast stronger than this, this close to its body, hurts it, its legs are never targets
+    leastDamage = 50,
+    hurtsWithin = 200,
+    -- every blast throws it, by its damage where it reached it, from the nearest part of it
+    pushPerDamage = 0.75, -- how fast the body's thrown, units a second
+    mostPush = 300,
+    rockPerDamage = 1, -- how fast that part's thrown, it spins
+    mostRock = 250,
+    braceSeconds = 4, -- it braces after, easing off over this long, see Kick
 } )
 
 -- every hit banks spite, the rest is the combine heavies', see combine.SpiteCfg
@@ -275,6 +379,9 @@ define( "Spite", {
     -- what fighting back spends
     perBurst = 100,
     perCannon = 1500,
+    -- what a hit banks, per damage, more nearly dead, in the bottom third of its health
+    gainPerDamage = 1.5,
+    nearlyDeadGainPerDamage = 2.5,
 } )
 
 -- who it notices, and how long it remembers them
@@ -285,6 +392,9 @@ define( "Senses", {
     notPlayerDistanceScale = 2, -- everyone but players seems this much further off
     rocketNoticeDistance = 3000,
     rocketStraightAtIt = 0.8, -- 1 dead on
+    -- learning rockets, see sv_striderrockets.lua
+    rocketSuspectRadius = 64, -- what was this close to a blast, moving, and gone the tick after, was the rocket
+    rocketLeastSpeed = 300, -- slower than this, it's no rocket, and one it's learned isn't coming
     leadSeconds = 1.5, -- of their velocity, where they're headed
 } )
 
@@ -299,25 +409,57 @@ define( "Hunt", {
     stompLineSeconds = 4,
 
     -- since it last saw them, then it stops searching where it did, and homes in on where they are
-    searchSeconds = 20,
+    searchSeconds = 90,
+    -- lost them this long, not seen, nor near enough its feet go for them, it stops poking where they were and circles wide
+    backOffAfterSeconds = 10,
     -- this many it'd fight this close to the target, it's worth the cannon now, the gunship's crowd, the target counts
     crowdRadius = 1250,
     crowdCount = 2,
     groupCount = 3, -- worth circling rather than walking into
     bigSize = 250, -- corner to corner, a player's ~85
+    -- a vehicle whose driver, or itself, is higher off the ground than this, a mech, a truck, it can't tower over or stab them, it keeps back
+    -- lower, a car, a buggy, it walks straight in, measured every lowSeatCheckSeconds
+    lowSeatHeight = 100,
+    lowSeatCheckSeconds = 1.5,
     quietGunSeconds = 4, -- duelling, its ball gun quiet this long, they're owed the cannon, the gunship's
 
     soundCheckedWithin = 300,
     alertNewTargetFurtherThan = 1000, -- from the last one, the e2's, closer it's a switch
     idleCallSeconds = { 8, 20 }, -- nobody to hunt, it calls out every so often, between these
 
-    -- badly hurt, it sparks, and now and then groans, chances a decide
+    -- this many of its hardest hits from death, it's weakened, see hunt.Weakened
+    -- its legs barely hold it, it slows to a calm walk, and every shot it gets goes into the cannon
+    weakenedWithinHits = 1,
+
+    -- badly hurt, its hips spark as its feet lift and land, a chance each, see cl_striderscrape.lua
     sparkBelowHealth = 1 / 3, -- of its health
     sparkChance = 0.33,
-    groanChance = 0.05,
+    weakSparkChance = 0.9,
+    groanChance = 0.05, -- a decide
     huntCallAfterSeconds = 1, -- out of sight this long, it calls the hunt
+    unseenPace = 0.3, -- after someone it can't see, its pace goes up this much, see hunt.Pace, 1 was 2.7 times as fast the moment they broke sight
 
     decideSeconds = 0.3, -- the ball gun fires between
+
+    -- hurt, it acts a third of its health worse for this long, see hunt.Hurt, the more hurt the longer
+    stungSeconds = { 30, 10, 5 },
+
+    -- bob and weave, fighting and this hurt, it flips between crouched and tall, see strider.SetWeave, the e2's 75% health
+    weaveAboveHurt = 0.25,
+    -- the e2's, its health left times this, between these
+    weaveSecondsPerHealth = 5,
+    weaveSeconds = { 0.5, 6 },
+
+    tauntAfterKillSeconds = 3, -- a leg kills someone, it taunts this long after, the e2's
+
+    -- skewering, it stabs at whoever it's after for a while, then lets them be, calm to angry, see skewerTarget
+    skewerForSeconds = { 2, 8 },
+    skewerGapSeconds = { 15, 4 }, -- after one's over, before the next
+
+    -- enraged, it warns its own off, npcs flee a danger hint
+    dangerUnderSeconds = 0.5, -- under its body, this often
+    dangerUnderRadius = 600,
+    dangerStepRadius = 250, -- where each step lands, as it starts
 } )
 
 -- where it heads while it circles someone, see sv_striderorbit.lua
@@ -347,13 +489,15 @@ define( "Orbit", {
     radiusMinMul = 0.4,
 } )
 
--- the head's gun, bursts that walk in onto them
+-- the ball gun under its head, bursts that walk in onto them
 define( "BallGun", {
     shots = { 20, 15, 12 }, -- a burst
-    burstGapSeconds = { 1, 1.6, 2.2 },
+    burstGapSeconds = { 0, 1.6, 2.2 }, -- nearly dead, it never stops, the e2's EnableAggressiveBehavior
     shotSeconds = 0.1,
     lookAgainSeconds = 0.3, -- nobody to shoot, it looks for someone this often
     lockOnSeconds = 0.6, -- the head turning onto someone new, it holds fire
+    -- a cheat, it shoots this many times further round than the head turns, the rounds leave a barrel that isn't pointing there
+    aimConeBreakCheat = 1.25,
     -- a burst opens this far beside them, and this far under, and walks in, npc_strider's stitching
     stitchSide = { 60, 120 },
     stitchUnder = { 80, 200 },
@@ -361,7 +505,10 @@ define( "BallGun", {
     suppressSeconds = 2.5,
     suppressOver = { 160, 240 },
     suppressSide = 120,
-    damage = 6,
+    -- mid burst, someone gone behind cover, deeper than this behind what's in the way, it's lost them, the burst ends
+    -- nearer, it keeps shooting where it last saw them, the cover takes it
+    lostDeeperThan = 100,
+    damage = 18, -- the e2's strider dealt 3x
     spread = 0.035,
     range = 4000,
 } )
@@ -406,6 +553,7 @@ define( "Cannon", {
     recoilKick = 500,
     -- and rocks it back, how fast the muzzle's thrown, the hips ring it back to where it means to face
     recoilRock = 300,
+    recoilBraceSeconds = 2, -- it braces after, easing off over this long, see Kick
 } )
 
 --[[------------------------------------
@@ -417,8 +565,7 @@ define( "Cannon", {
 -- hl2's, the debris a step throws, see stepDebris, both realms need the file
 game.AddParticles( "particles/impact_fx.pcf" )
 
-if not SERVER then return end
-
+-- both realms, the server plays nearly all of these, the client its legs tearing through walls, see strider.ScrapeFX
 local strider = terminator_Extras.glee_Strider or {}
 terminator_Extras.glee_Strider = strider
 
@@ -473,27 +620,39 @@ end
 -- how hard a foot hits, units a second, a walking step's stab ~800, an impale ~2000, a running foot glancing in at its swing's speed
 local softestStep = 300
 local hardestStep = 2000
+-- amplitude, the softest step, the hardest, within stepShakeRadius, npc_strider's every step is 4
+-- climbing to the hardest on hard squared, or a gallop never stops shaking
+local stepShake = { 1, 4 }
+local stepShakeRadius = 1000
 
 -- puffs out along the ground, npc_strider's 3, evenly round, lifting a quarter, read as a perfect circle
 -- so each is knocked off its share of the way round, off the foot, and sized and lifted its own
 local fewestPuffs = 2 -- the softest step
 local mostPuffs = 6 -- the hardest
-local puffTurnJitter = 0.7 -- of the gap between puffs
+local puffTurnJitter = 0.35 -- of the gap between puffs, either way
 local puffLift = { 0.1, 0.5 }
 local puffSize = { 4, 14 } -- the softest step, the hardest
 local puffSizeJitter = { 0.6, 1.4 }
 local puffOffFoot = 20
 
--- dust out along whatever it landed on, a floor, a wall or a ceiling, more and bigger the harder it hit
-local function stepDust( pos, normal, hard )
+-- two unit directions along a surface facing normal, square to it and each other
+local function surfaceAxes( normal )
     local across = normal:Cross( math.abs( normal.z ) < 0.9 and Vector( 0, 0, 1 ) or Vector( 1, 0, 0 ) )
     across:Normalize()
-    local side = normal:Cross( across )
-    local puffs = math.Round( Lerp( hard, fewestPuffs, mostPuffs ) )
+    return across, normal:Cross( across )
+
+end
+
+-- dust out along whatever it landed on, a floor, a wall or a ceiling, more and bigger the harder it hit
+-- times, how many times a footstep's puffs, nil for a footstep, more for a leg tearing through a wall
+-- more, never bigger, WheelDust's scale throws it further and faster too, doubled it was a ring hundreds wide, gone in a blink
+local function stepDust( pos, normal, hard, times )
+    local across, side = surfaceAxes( normal )
+    local puffs = math.Round( Lerp( hard, fewestPuffs, mostPuffs ) * ( times or 1 ) )
     local gap = 2 * math.pi / puffs
     local turn = math.Rand( 0, 2 * math.pi )
     for puff = 1, puffs do
-        local angle = turn + ( puff + math.Rand( -puffTurnJitter, puffTurnJitter ) * 0.5 ) * gap
+        local angle = turn + ( puff + math.Rand( -puffTurnJitter, puffTurnJitter ) ) * gap
         local out = across * math.cos( angle ) + side * math.sin( angle )
         local dir = out + normal * math.Rand( puffLift[1], puffLift[2] )
         dir:Normalize()
@@ -542,29 +701,32 @@ local materialExtras = {
     [MAT_BLOODYFLESH] = "BloodImpact",
 }
 
-local function stepDebris( pos, normal, hard )
-    local tr = util.TraceLine( { start = pos + normal * 16, endpos = pos - normal * 16, mask = MASK_SOLID } )
-    if not tr.Hit then return end
-
-    local across = normal:Cross( math.abs( normal.z ) < 0.9 and Vector( 0, 0, 1 ) or Vector( 1, 0, 0 ) )
-    across:Normalize()
-    local side = normal:Cross( across )
-    local debris = debrisOf[tr.MatType] or plainDebris
-    local bursts = math.Round( Lerp( hard, fewestBursts, mostBursts ) )
+-- bursts of mat's debris sprayed out of a surface facing normal, and whatever that material throws on top
+local function debrisBurst( pos, normal, mat, bursts, hard )
+    local across, side = surfaceAxes( normal )
+    local debris = debrisOf[mat] or plainDebris
     for _ = 1, bursts do
         local angle = math.Rand( 0, 2 * math.pi )
         local out = normal + ( across * math.cos( angle ) + side * math.sin( angle ) ) * math.Rand( 0, burstSpread )
-        ParticleEffect( debris, tr.HitPos, out:Angle() )
+        ParticleEffect( debris, pos, out:Angle() )
 
     end
 
-    local extra = materialExtras[tr.MatType]
+    local extra = materialExtras[mat]
     if not extra then return end
     local data = EffectData()
-    data:SetOrigin( tr.HitPos )
-    data:SetNormal( tr.HitNormal )
+    data:SetOrigin( pos )
+    data:SetNormal( normal )
     data:SetScale( Lerp( hard, 1, 3 ) )
     effect( extra, data )
+
+end
+
+local function stepDebris( ent, pos, normal, hard )
+    -- past its own shin, see sv_stridersolid.lua
+    local tr = util.TraceLine( { start = pos + normal * 16, endpos = pos - normal * 16, mask = MASK_SOLID, filter = ent } )
+    if not tr.Hit or tr.HitSky then return end
+    debrisBurst( tr.HitPos, normal, tr.MatType, math.Round( Lerp( hard, fewestBursts, mostBursts ) ), hard )
 
 end
 
@@ -588,10 +750,9 @@ function strider.FootstepFX( ent, pos, normal, hitSpeed )
     } )
 
     stepDust( pos, normal, hard )
-    stepDebris( pos, normal, hard )
+    stepDebris( ent, pos, normal, hard )
 
-    -- npc_strider's every step, 4 amplitude, within 1000, here only the hard ones get near it, or a gallop never stops shaking
-    util.ScreenShake( pos, 4 * hard * hard, 1, 0.5, 1000 )
+    util.ScreenShake( pos, Lerp( hard * hard, stepShake[1], stepShake[2] ), 1, 0.5, stepShakeRadius )
     local ropes = EffectData()
     ropes:SetOrigin( pos )
     ropes:SetMagnitude( 150 * hard )
@@ -624,6 +785,184 @@ end
 ---]]
 function strider.CreakFX( ent, pos )
     play( ent, "NPC_Strider.Creak", { at = pos, channel = CHAN_STATIC } )
+
+end
+
+-- a leg carving through the world, a shower of it, the air filling with dust, see cl_striderscrape.lua
+local scrapeBursts = { 3, 12 } -- the slowest carve, the fastest
+local scrapePuffsTimes = 2 -- a footstep's puffs
+local scrapeSoundSeconds = 0.15 -- one tearing sound and shake per strider this often, they'd stack into a drone
+local scrapeVolume = 0.6 -- under its own sounds, at full it drowned them out
+local scrapeShake = { 5, 15 } -- amplitude, the slowest carve, the fastest, within scrapeShakeRadius
+local scrapeShakeRadius = 1000
+-- the gunshot holes, scaled up into gouges, the boomer's util.DecalEx
+-- a plain util.Decal is bullet hole sized, a line of them read as a stitch, not a leg tearing through
+local holeScale = { 2, 5 } -- the slowest carve, the fastest
+local holeJitter = { 0.8, 1.2 }
+local decalOf = {
+    [MAT_WOOD] = "Impact.Wood",
+    [MAT_METAL] = "Impact.Metal",
+    [MAT_GRATE] = "Impact.Metal",
+    [MAT_VENT] = "Impact.Metal",
+    [MAT_GLASS] = "Impact.Glass",
+    [MAT_DIRT] = "Impact.Sand",
+    [MAT_SAND] = "Impact.Sand",
+    [MAT_GRASS] = "Impact.Sand",
+    [MAT_SNOW] = "Impact.Sand",
+}
+local plainDecal = "Impact.Concrete"
+local sandDecal = "Impact.Sand"
+local sandScale = 1.15 -- of the gouge, it's mostly a soft divot, it spreads past the hole
+-- a building's wallpaper and plaster can be dirt, its walls are still concrete under it, a cliff's only dirt
+local wallBelowZ = 0.7 -- a surface's normal z under this is a wall or a ceiling
+-- { path with %d for which, the first, the last }
+local tearOf = {
+    [MAT_WOOD] = { "physics/wood/wood_plank_break%d.wav", 1, 4 },
+    [MAT_METAL] = { "physics/metal/metal_box_break%d.wav", 1, 2 },
+    [MAT_GRATE] = { "physics/metal/metal_box_break%d.wav", 1, 2 },
+    [MAT_VENT] = { "physics/metal/metal_box_break%d.wav", 1, 2 },
+    [MAT_GLASS] = { "physics/glass/glass_sheet_break%d.wav", 1, 3 },
+}
+local plainTear = { "physics/concrete/concrete_break%d.wav", 2, 3 }
+
+-- [decal name] = its material, looked up the first time it's needed, false if it has none
+local holeMaterials = {}
+local white = Color( 255, 255, 255 )
+
+-- decal name, a bullet hole's, scale times its size, give or take holeJitter
+-- spun, turned any which way, DecalEx's normal is which way the decal's width runs, given the surface's own they all come out turned the same way
+local function holeDecal( name, pos, normal, scale, spun )
+    local material = holeMaterials[name]
+    if material == nil then
+        local path = util.DecalMaterial( name )
+        material = path and Material( path ) or false
+        if material and material:IsError() then material = false end
+        holeMaterials[name] = material
+
+    end
+    if not material then return end
+    local way = normal
+    if spun then
+        local turned = normal:Angle()
+        turned:RotateAroundAxis( normal, math.Rand( 0, 360 ) )
+        way = turned:Right()
+
+    end
+    util.DecalEx( material, game.GetWorld(), pos, way, white, scale * math.Rand( holeJitter[1], holeJitter[2] ), scale * math.Rand( holeJitter[1], holeJitter[2] ) )
+
+end
+
+-- sand and metal are never spun, their normal maps are lit from one side, spun the light came from everywhere
+local unspun = {
+    [sandDecal] = true,
+    ["Impact.Metal"] = true,
+}
+
+-- a gouge scale times a bullet hole, client only
+-- dirt on a wall, not a displacement, gets concrete over its sand
+local function gouge( pos, normal, mat, scale, displacement )
+    local name = decalOf[mat] or plainDecal
+    if name ~= sandDecal then
+        holeDecal( name, pos, normal, scale, not unspun[name] )
+        return
+
+    end
+    holeDecal( sandDecal, pos, normal, scale * sandScale, false )
+    if not displacement and normal.z < wallBelowZ then holeDecal( plainDecal, pos, normal, scale, true ) end
+
+end
+
+-- its own armoured hide hitting something, mixed under whatever that sounds like
+local function hideImpact( ent, pos )
+    play( ent, "physics/flesh/flesh_strider_impact_bullet" .. math.random( 1, 3 ) .. ".wav", { at = pos, level = 85, channel = CHAN_STATIC } )
+
+end
+
+--[[---
+    strider.ScrapeFX
+    @desc A leg carving through the world, client only, see cl_striderscrape.lua.
+    @param ent Entity
+    @param scrape table
+        pos, Vector, where it's going through the surface
+        normal, Vector, the surface's, out the side the leg's on
+        mat, number, MAT_, the surface's
+        displacement, bool, the surface is one
+        hard, number, 0 to 1, how fast it's carving, a leg punching through is 1
+        holed, bool, gouge a hole here too, they're spaced further apart than the showers, every one eats into the map's decals
+        starts, bool, the leg's just broken into the surface
+---]]
+function strider.ScrapeFX( ent, scrape )
+    local pos, normal, mat, hard = scrape.pos, scrape.normal, scrape.mat, scrape.hard
+    debrisBurst( pos, normal, mat, math.Round( Lerp( hard, scrapeBursts[1], scrapeBursts[2] ) ), hard )
+    stepDust( pos, normal, hard, scrapePuffsTimes )
+    if scrape.holed then gouge( pos, normal, mat, Lerp( hard, holeScale[1], holeScale[2] ), scrape.displacement ) end
+    if scrape.starts then hideImpact( ent, pos ) end
+
+    if CurTime() < ( ent.glee_StriderNextScrapeSound or 0 ) then return end
+    ent.glee_StriderNextScrapeSound = CurTime() + scrapeSoundSeconds
+    local tear = tearOf[mat] or plainTear
+    play( ent, string.format( tear[1], math.random( tear[2], tear[3] ) ), {
+        at = pos,
+        level = Lerp( hard, 75, 95 ),
+        pitch = math.random( 85, 105 ),
+        volume = scrapeVolume,
+        channel = CHAN_STATIC,
+    } )
+    -- only the local player's, it's their view of the leg tearing through
+    util.ScreenShake( pos, Lerp( hard, scrapeShake[1], scrapeShake[2] ), 5, 0.4, scrapeShakeRadius )
+
+end
+
+local footprintScale = { 5, 10 } -- a plain step, an impale
+
+local footprintTrResult = {}
+local footprintTrData = { mask = MASK_SOLID_BRUSHONLY, output = footprintTrResult }
+
+--[[---
+    strider.FootprintFX
+    @desc Where a step landed, a gouge, bigger the deeper the foot went in. Client only, the server can't scale a decal, see cl_striderscrape.lua.
+    @param pos Vector, where it landed
+    @param normal Vector, the surface it landed on
+    @param depth number, 0 a plain step, to 1 an impale
+---]]
+function strider.FootprintFX( pos, normal, depth )
+    footprintTrData.start = pos + normal * 16
+    footprintTrData.endpos = pos - normal * 16
+    util.TraceLine( footprintTrData )
+    if not footprintTrResult.Hit or footprintTrResult.StartSolid or footprintTrResult.HitSky then return end
+    gouge( footprintTrResult.HitPos, footprintTrResult.HitNormal, footprintTrResult.MatType, Lerp( depth, footprintScale[1], footprintScale[2] ), footprintTrResult.DispFlags ~= 0 )
+
+end
+
+--[[---
+    strider.HitFX
+    @desc A leg hit something, see Contact in sv_stridersolid.lua.
+    @param ent Entity
+    @param thing Entity, what it hit
+    @param pos Vector, where
+    @param dir Vector, unit, the way the leg was going
+    @param stabbed bool, a stab, not a club
+---]]
+function strider.HitFX( ent, thing, pos, dir, stabbed )
+    local bleeds = ( thing:GetBloodColor() or -1 ) >= 0
+    local path
+    if bleeds then
+        path = stabbed and "ambient/machines/slicer" .. math.random( 1, 4 ) .. ".wav" or "physics/body/body_medium_impact_hard" .. math.random( 1, 6 ) .. ".wav"
+
+    else
+        path = "physics/metal/metal_solid_impact_hard" .. math.random( 1, 5 ) .. ".wav"
+
+    end
+    play( ent, path, { at = pos, level = 85, channel = CHAN_STATIC } )
+    hideImpact( ent, pos )
+    if not bleeds then return end
+
+    local blood = EffectData()
+    blood:SetOrigin( pos )
+    blood:SetNormal( -dir )
+    blood:SetColor( thing:GetBloodColor() )
+    blood:SetScale( stabbed and 10 or 6 )
+    effect( "BloodImpact", blood )
 
 end
 
@@ -671,6 +1010,16 @@ function strider.IdleFX( ent )
 
 end
 
+--[[---
+    strider.TauntFX
+    @desc Its legs killed someone, a while after it calls out over them, the e2's taunt.
+    @param ent Entity
+---]]
+function strider.TauntFX( ent )
+    play( ent, "NPC_Strider.Hunt", { channel = CHAN_VOICE, everyone = true } )
+
+end
+
 local painEverySeconds = 1.5
 
 --[[---
@@ -687,12 +1036,12 @@ end
 
 --[[---
     strider.HurtSparksFX
-    @desc Badly hurt, a spark off somewhere on its body, the next rocket might be the one.
-    @param ent Entity
+    @desc Badly hurt, a spark off a failing hip, the next rocket might be the one. Client only, see cl_striderscrape.lua.
+    @param pos Vector, the hip
 ---]]
-function strider.HurtSparksFX( ent )
+function strider.HurtSparksFX( pos )
     local sparks = EffectData()
-    sparks:SetOrigin( ent:LocalToWorld( Vector( math.Rand( -60, 60 ), math.Rand( -60, 60 ), math.Rand( -40, 20 ) ) ) )
+    sparks:SetOrigin( pos )
     sparks:SetNormal( VectorRand() )
     sparks:SetMagnitude( 3 )
     sparks:SetRadius( 3 )
@@ -755,6 +1104,7 @@ local bullet = {
     Force = 10,
     Tracer = 0,
     Callback = sendTracer,
+    AmmoType = "GLEE_STRIDER_BALLGUN", -- airboat damage, it shoots rockets down, see lua/autorun/sh_brutalcombine.lua
 }
 
 --[[---

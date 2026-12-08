@@ -90,9 +90,12 @@ if SERVER then
     end
 
     -- where they'll be when it fires, going by the last time it saw them
-    function ENT:PredictedPos()
+    -- led somewhere the muzzle can't see, it'd only blast the wall in front, it aims where it saw them instead
+    function ENT:PredictedPos( muzzlePos )
         local lead = math.min( self:GetFireTime() - self.seenTime, self.gun.cfg.maxLead )
-        return self.seenPos + self.seenVel * lead
+        local led = self.seenPos + self.seenVel * lead
+        if terminator_Extras.PosCanSee( muzzlePos, led, MASK_SOLID_BRUSHONLY ) then return led end
+        return self.seenPos
 
     end
 
@@ -130,7 +133,7 @@ if SERVER then
         local turn = gun.cfg.turnRate * ( cur - self.lastTrack )
         self.lastTrack = cur
 
-        local wantDir = ( self:PredictedPos() - muzzlePos ):GetNormalized()
+        local wantDir = ( self:PredictedPos( muzzlePos ) - muzzlePos ):GetNormalized()
         self.aimDir = swingTowards( self.aimDir, wantDir, turn )
 
         local landing = gun.ShotTrace( owner, muzzlePos + self.aimDir * 1000, { owner, self } ).HitPos

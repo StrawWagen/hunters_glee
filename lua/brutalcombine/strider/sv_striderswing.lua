@@ -9,6 +9,7 @@
 -- legs.PlanSwing( ent, i, step )
 -- legs.SetStep( ent, i, step )
 local legs = terminator_Extras.glee_StriderLegs
+local footholds = terminator_Extras.glee_StriderFootholds
 local cfg = terminator_Extras.glee_StriderCfg
 local swingCfg = cfg.Swing
 local footholdCfg = cfg.Foothold
@@ -39,34 +40,8 @@ local perStretch = 1 / ( #samples + 1 )
 
 -- the closest two segments, p0 to p1, and q0 to q1, come
 local function segmentDistance( p0, p1, q0, q1 )
-    local d1, d2, r = p1 - p0, q1 - q0, p0 - q0
-    local a, e, f = d1:Dot( d1 ), d2:Dot( d2 ), d2:Dot( r )
-    local s, t
-    if a < 0.0001 and e < 0.0001 then return r:Length() end
-
-    if a < 0.0001 then
-        s, t = 0, math.Clamp( f / e, 0, 1 )
-
-    else
-        local c = d1:Dot( r )
-        if e < 0.0001 then
-            s, t = math.Clamp( -c / a, 0, 1 ), 0
-
-        else
-            local b = d1:Dot( d2 )
-            local denom = a * e - b * b
-            s = denom > 0.0001 and math.Clamp( ( b * f - c * e ) / denom, 0, 1 ) or 0
-            t = ( b * s + f ) / e
-            if t < 0 then
-                s, t = math.Clamp( -c / a, 0, 1 ), 0
-
-            elseif t > 1 then
-                s, t = math.Clamp( ( b - c ) / a, 0, 1 ), 1
-
-            end
-        end
-    end
-    return ( p0 + d1 * s ):Distance( q0 + d2 * t )
+    local onP, onQ = legs.ClosestPoints( p0, p1, q0, q1 )
+    return onP:Distance( onQ )
 
 end
 
@@ -173,8 +148,12 @@ local function stabIn( i, step )
     if length <= 0 then return Vector( 0, 0, 0 ) end
     trData.start = spot + normal * 4
     trData.endpos = spot - axis * length
-    util.TraceLine( trData )
-    if trResult.Hit and not trResult.StartSolid then length = math.max( length * trResult.Fraction, 10 ) end
+    footholds.LegTrace( trData )
+    if trResult.Hit and not trResult.StartSolid then
+        local fraction = trResult.HitPos:Distance( trData.start ) / trData.start:Distance( trData.endpos )
+        length = math.max( length * fraction, 10 )
+
+    end
     return axis * length
 
 end
@@ -297,7 +276,7 @@ local function traceWorld( step, candidate, beat )
         local point = points[k] or over
         trData.start = last
         trData.endpos = point
-        util.TraceLine( trData )
+        footholds.LegTrace( trData )
         if trResult.Hit then
             total = total + swingCfg.throughWorldCost
             if beat and total >= beat then return total end

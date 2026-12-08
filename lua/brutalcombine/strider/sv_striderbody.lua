@@ -14,6 +14,7 @@ terminator_Extras.glee_StriderBody = body
 
 local legs = terminator_Extras.glee_StriderLegs
 local cfg = terminator_Extras.glee_StriderCfg
+local timing = terminator_Extras.glee_StriderTiming
 local bodyCfg = cfg.Body
 local footholdCfg = cfg.Foothold
 
@@ -213,12 +214,26 @@ local function heightByNow( from, to, myPos, up )
 
 end
 
+-- how far under where the springs pull it it is, along up, eased toward wantedUnder, as fast as it's moving across, a slope's worth, and leastHeightChangePerSecond on top
+-- a spot straight above or below had all its height at once, the springs flung it up off its feet
+-- kept as a point, state.springPoint, a height along up is a dot with the world position, its up wobbling a degree moved it tens of units, and it sank
+-- nil, as it lands, it's wanted at once, the springs catching the landing load the next bound
+local function easedUnder( state, myPos, up, wantedUnder, acrossSpeed, dt )
+    local point = state.springPoint
+    local under = point and ( point - myPos ):Dot( up ) or wantedUnder
+    local most = ( bodyCfg.leastHeightChangePerSecond + acrossSpeed ) * dt
+    under = under + math.Clamp( wantedUnder - under, -most, most )
+    state.springPoint = myPos + up * under
+    return under
+
+end
+
 --[[---
     body.Move
     @desc One think of the body moving, from the forces on it, see The legs as springs.
     @param ent Entity
-    @param state table, the brain's, reads node, nodeFrom, held and velocity, writes velocity, wantedSpeed and kickedFrom
-        velocity isn't only this one's, the cannon's recoil shoves it too, see the guns' cannonRecoil
+    @param state table, the brain's, reads node, nodeFrom, held, weak and velocity, writes velocity, wantedSpeed and kickedFrom
+        velocity isn't only this one's, kicks shove it too, see strider.ApplyKick
     @param move table
         up, Vector, its support's up
         gait, table, from legs.Gait
@@ -226,6 +241,7 @@ end
         bounce, number, 0 to 1, how quick it really is, 0 at a walk, 1 flat out
         dt, number, seconds since the last
         waiting, bool, holding still where it is
+        waitingDrop, number, 0 or less, while waiting, how far down along up it still crouches
     @return Vector, how fast its feet changed its velocity across, per second, it tips the body, see body.Turn
 ---]]
 function body.Move( ent, state, move )
@@ -239,6 +255,7 @@ function body.Move( ent, state, move )
     if state.held == 0 then
         velocity:Add( physenv.GetGravity() * dt )
         slideOff( ent, velocity, dt )
+        state.springPoint = nil
 
     else
         local alongUp = velocity:Dot( up )
@@ -250,10 +267,19 @@ function body.Move( ent, state, move )
         local free = 0
 
         local node = state.node
-        if node and not move.waiting then
-            local myPos = ent:GetPos()
+        local myPos = ent:GetPos()
+        if move.waitingDrop < 0 then
+            -- holding where it is across, crouching
+            under = easedUnder( state, myPos, up, move.waitingDrop, 0, dt )
+
+        elseif not node or move.waiting then
+            -- holding where it is, it eases on from here when it goes
+            state.springPoint = myPos
+
+        else
             local toNode = node.pos - myPos
-            under = heightByNow( state.nodeFrom or node.pos, node.pos, myPos, up ) - myPos:Dot( up )
+            local wantedUnder = heightByNow( state.nodeFrom or node.pos, node.pos, myPos, up ) - myPos:Dot( up )
+            under = easedUnder( state, myPos, up, wantedUnder, across:Length(), dt )
             local toAcross = toNode - up * toNode:Dot( up )
             local dist = toAcross:Length()
             if dist > 0.001 then
@@ -291,8 +317,11 @@ function body.Move( ent, state, move )
         end
         footPush = ( carried - across ) / dt
         across = carried
-        local damping = Lerp( move.bounce, bodyCfg.calmDamping, bodyCfg.runningDamping ) * 2 * math.sqrt( bodyCfg.springStiffness )
-        alongUp = alongUp + ( bodyCfg.springStiffness * under - damping * alongUp ) * dt
+        -- weak, it bounces and sags, see strider.SetWeak
+        local stiffness = Lerp( state.weak, bodyCfg.springStiffness, bodyCfg.weakSpringStiffness )
+        local dampingShare = Lerp( state.weak, Lerp( move.bounce, bodyCfg.calmDamping, bodyCfg.runningDamping ), bodyCfg.weakDamping )
+        local damping = dampingShare * 2 * math.sqrt( stiffness )
+        alongUp = alongUp + ( stiffness * under - damping * alongUp ) * dt
         velocity = across + up * alongUp
 
     end
@@ -302,3 +331,4 @@ function body.Move( ent, state, move )
     return footPush
 
 end
+body.Move = timing.Wrap( "body.Move", body.Move )

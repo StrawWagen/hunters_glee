@@ -2,14 +2,16 @@ terminator_Extras = terminator_Extras or {}
 
 -- what the strider does about who it's hunting, the gunship's brain, walked
 -- it never steps, it tells the brain where to head, what to face, and how angry and wary it is
--- see strider.SetCarrot, SetAim, SetLook, SetUrgency, SetPace and SetWary
+-- see strider.SetCarrot, SetCrouchToSee, SetLook, SetUrgency, SetPace, SetWary, SetUnderfoot, SetStabTarget, SetWeave and SetWeak
 --
 -- it fights in phases, like the gunship, the body and its walking never do, they only ever weigh wants
 --   idle, nobody to fight, it walks to the last valuable sound it heard, or stays put
 --   stomp, prey, someone who can't hurt it, it stands tall and walks straight over them, through as many as it can
 --   search, a threat it's lost, it goes where it last saw them, long gone, it homes straight in on them
 --   duel, a threat it sees, it comes straight at them, ball gun blazing, crouched and wary, and looms over them
---     a vehicle, something big, or a group, it circles instead, the gunship's orbit, see sv_striderorbit.lua
+--     a vehicle it can't tower over, something big, or a group, it circles instead, the gunship's orbit, see sv_striderorbit.lua
+--   fighting a threat hurt, it bobs and weaves, see Bob and weave
+--   weakened, a hit or so from death, it's spent, its legs barely hold it, but anyone it's after gets the cannon, again and again
 -- any distance it keeps from a lone player makes it feel unthreatening, so it keeps none
 -- the cannon's owed, not on a cooldown, see Owing a shot in sv_striderguns.lua
 -- duelling, it leans the cannon their way, and the moment it has the shot it commits, plants, and fires
@@ -21,39 +23,64 @@ local hunt = terminator_Extras.glee_StriderHunt
 local combine = terminator_Extras.BrutalCombine
 local guns = terminator_Extras.glee_StriderGuns
 local strider = terminator_Extras.glee_Strider
+local legs = terminator_Extras.glee_StriderLegs
 local cfg = terminator_Extras.glee_StriderCfg
+local timing = terminator_Extras.glee_StriderTiming
 local huntCfg = cfg.Hunt
+local stabCfg = cfg.Stab
 local spiteCfg = cfg.Spite
 local turnCfg = cfg.Turn
 
 --[[------------------------------------
-    What it faces
+    Where the body looks
     every look is a want with a weight, see What it wants to face in sv_striderorientation.lua
 --------------------------------------]]
 
 local bodyFront = Vector( 1, 0, 0 )
 
--- looking straight at them, heavy, a band let it stand 45 degrees off someone out in the open, and it looked lost
--- owed a shot, the cannon leans their way too, light, so it drifts onto the shot without stopping to set it up
+-- how angry it is, 0 to 1, how much spite it's banked, a hit banks it, only fighting back spends it
+local function anger( state )
+    return state.raging and 1 or math.Clamp( state.spite / spiteCfg.furiousAt, 0, 1 )
+
+end
+
+-- its front on pos, calm like a turret, angry straight at them, see turretPull in sv_striderorientation.lua
+local function lookAt( ent, pos, weight )
+    local state = ent.glee_StriderFight
+    local angry = anger( state )
+    local segment = combine.HealthSegment( ent )
+    return {
+        axis = bodyFront,
+        pos = pos,
+        weight = weight,
+        turret = 1 - angry,
+        pitchUp = turnCfg.lookUp[segment],
+        pitchDown = turnCfg.lookDown[segment],
+    }
+end
+
+-- looking at them, heavy, a band let it stand 45 degrees off someone out in the open, and it looked lost
+-- so the yaw's straight at them, only the pitch has a band, see lookAt
+-- owed a shot, the cannon leans their way too, light, so it drifts onto the shot without stopping to set it up, it has no band
 -- nil pos lets them go
 local function faceThreat( ent, pos, owed )
-    strider.SetAim( ent, pos )
-    strider.SetLook( ent, "look at", pos and { axis = bodyFront, pos = pos, weight = turnCfg.strongTurnRate } )
+    strider.SetCrouchToSee( ent, pos )
+    strider.SetLook( ent, "look at", pos and lookAt( ent, pos, turnCfg.strongTurnRate ) )
     strider.SetLook( ent, "cannon", ( pos and owed ) and { axis = guns.CannonForward, pos = pos, weight = turnCfg.gentleTurnRate } or nil )
 
 end
 
 -- prey's only worth a glance, it's walking over them, and never worth crouching to see
 local function facePrey( ent, pos )
-    strider.SetAim( ent, nil )
-    strider.SetLook( ent, "look at", { axis = bodyFront, pos = pos, weight = turnCfg.gentleTurnRate } )
+    strider.SetCrouchToSee( ent, nil )
+    strider.SetLook( ent, "look at", lookAt( ent, pos, turnCfg.gentleTurnRate ) )
     strider.SetLook( ent, "cannon", nil )
 
 end
 
 -- committed, the cannon squared up to them, heavy, it only points where the body does
 local function faceCannon( ent, pos )
-    strider.SetAim( ent, pos )
+    strider.SetCrouchToSee( ent, pos )
     strider.SetLook( ent, "look at", nil )
     strider.SetLook( ent, "cannon", { axis = guns.CannonForward, pos = pos, weight = turnCfg.strongTurnRate } )
 
@@ -85,7 +112,7 @@ end
 --[[------------------------------------
     Stomping prey
     it doesn't circle what can't hurt it, it walks straight over them, and through as many as it can on the way
-    the skewering's the legs' job, later, this only points it through them
+    the skewering's the legs' job, see Skewering in sv_striderlegs.lua, this only points it through them
 --------------------------------------]]
 
 -- distance from p to the segment a to b, across the world
@@ -152,31 +179,89 @@ local function stomp( ent, state, target )
 end
 
 --[[------------------------------------
+    Vehicles
+    someone in a vehicle is owed the cannon, the e2's
+    how high they sit is what it does about them
+    a car, a buggy, it towers over, it walks straight onto them, feet first
+    a mech, a truck, they're up where its feet can't reach, it keeps back and circles
+--------------------------------------]]
+
+-- the vehicle target's in, or is, nil if neither
+local function vehicleOf( target )
+    if target:IsVehicle() then return target end
+    if target:IsPlayer() and target:InVehicle() then return target:GetVehicle() end
+
+end
+
+local groundTrResult = {}
+local groundTrData = { mask = MASK_SOLID_BRUSHONLY, output = groundTrResult }
+
+-- how high pos is off the world under it, the world alone, a mech's own props aren't its ground
+local function offGround( pos )
+    groundTrData.start = pos
+    groundTrData.endpos = pos - Vector( 0, 0, 10000 )
+    util.TraceLine( groundTrData )
+    return pos.z - groundTrResult.HitPos.z
+
+end
+
+-- whether target's vehicle sits too high to tower over, the driver or the vehicle, whichever's higher, false out of one
+-- looked at every lowSeatCheckSeconds, not every decide
+local function sitsHigh( state, target )
+    local vehicle = vehicleOf( target )
+    if not IsValid( vehicle ) then return false end
+    local cur = CurTime()
+    local checked = state.seatChecked
+    if checked and checked.vehicle == vehicle and cur < checked.at + huntCfg.lowSeatCheckSeconds then return checked.high end
+
+    local height = offGround( vehicle:GetPos() )
+    local driver = vehicle:GetDriver()
+    if IsValid( driver ) then height = math.max( height, offGround( driver:GetPos() ) ) end
+    local high = height > huntCfg.lowSeatHeight
+    state.seatChecked = { vehicle = vehicle, at = cur, high = high }
+    return high
+
+end
+
+--[[------------------------------------
     Fighting a threat
 --------------------------------------]]
 
 -- the reasons a player gives it to shell them sooner than the clock
 -- around, how many it'd fight within crowdRadius of them, them included
 -- a third of its health lost is only noted once it's owed for it, a shot fired just before doesn't swallow it
-local function oweForReasons( ent, state, around )
+local function oweForReasons( ent, state, target, around )
     local segmentDropped = combine.SegmentDropped( ent, state )
     local spiteful = state.spite >= spiteCfg.cannonAt
     local quiet = CurTime() - state.lastBallShot > huntCfg.quietGunSeconds
     local crowded = around >= huntCfg.crowdCount
-    if not ( segmentDropped or spiteful or quiet or crowded ) then return end
+    local driving = vehicleOf( target ) ~= nil
+    if not ( segmentDropped or spiteful or quiet or crowded or driving ) then return end
     if guns.OweCannon( ent, state ) then combine.NoteSegment( ent, state ) end
 
 end
 
--- a vehicle, something big, or a group, worth circling, the gunship's way, a lone player it walks straight into
-local function worthCircling( target, around )
-    if target:IsVehicle() or target:IsPlayer() and target:InVehicle() then return true end
-    if ( target:OBBMaxs() - target:OBBMins() ):Length() > huntCfg.bigSize then return true end
-    return around >= huntCfg.groupCount
+-- a group, a vehicle it can't tower over, or something big, worth circling, the gunship's way, a lone player it walks straight into
+local function worthCircling( state, target, around )
+    if around >= huntCfg.groupCount then return true end
+    if vehicleOf( target ) then return sitsHigh( state, target ) end
+    return ( target:OBBMaxs() - target:OBBMins() ):Length() > huntCfg.bigSize
+
+end
+
+-- a committed shot, it stops, and squares the cannon on it
+local function takeShot( ent, state, target, seenAt )
+    guns.StartCannon( ent, state, target )
+    strider.SetCarrot( ent, nil )
+    faceCannon( ent, seenAt )
 
 end
 
 local function fightThreat( ent, state, target, seen )
+    -- seen, or close enough its feet are going for them, see backOffAfterSeconds
+    local underfootSqr = stabCfg.underfootRadius * stabCfg.underfootRadius
+    if seen or target:GetPos():DistToSqr( ent:GetPos() ) < underfootSqr then state.lastEngagedAt = CurTime() end
+
     local sighting = combine.LastSighting( state, target )
     local lostFor = sighting and CurTime() - sighting.time or math.huge
     local seenAt = sighting and sighting.pos or target:WorldSpaceCenter()
@@ -191,22 +276,39 @@ local function fightThreat( ent, state, target, seen )
 
     local center = hunt.LeadPoint( seenAt, target )
     local around = #hunt.FightersAround( ent, state, seenAt, huntCfg.crowdRadius )
-    local circling = worthCircling( target, around )
+    local circling = worthCircling( state, target, around )
     if not seen then
         setPhase( ent, state, "search" )
+        -- spiteful, it blasts where it last saw them, once a sighting, see Taking the shot in sv_striderguns.lua
+        if state.spite >= spiteCfg.cannonAt then
+            oweForReasons( ent, state, target, around )
+            if guns.CannonShotThere( ent, state, target, true ) then
+                takeShot( ent, state, target, seenAt )
+                return
+
+            end
+        end
+
         faceThreat( ent, seenAt, false )
-        -- circling where it lost them peeks round corners, a lone player it goes to stand where they were
-        strider.SetCarrot( ent, circling and hunt.OrbitCarrot( ent, state, center, false ) or seenAt )
+        -- circling where it lost them peeks round corners, a lone player it goes to stand where they were, it keeps poking at windows
+        -- gone too long, it backs off and circles wide, for another way to look at them
+        local carrot = seenAt
+        if CurTime() - state.lastEngagedAt > huntCfg.backOffAfterSeconds then
+            carrot = hunt.OrbitCarrot( ent, state, center, true )
+
+        elseif circling then
+            carrot = hunt.OrbitCarrot( ent, state, center, false )
+
+        end
+        strider.SetCarrot( ent, carrot )
         return
 
     end
 
     setPhase( ent, state, "duel" )
-    oweForReasons( ent, state, around )
-    if guns.CannonShotThere( ent, state, target ) then
-        guns.StartCannon( ent, state, target )
-        strider.SetCarrot( ent, nil )
-        faceCannon( ent, seenAt )
+    oweForReasons( ent, state, target, around )
+    if guns.CannonShotThere( ent, state, target, false ) then
+        takeShot( ent, state, target, seenAt )
         return
 
     end
@@ -278,15 +380,11 @@ local function decide( ent, state, target, seen )
     if target then strider.SetPace( ent, hunt.Pace( ent, state, not seen ) ) end
 
     -- a shot it's committed to comes first, planted, until it's fired or lost it
-    if state.cannon then
-        local cannonTarget = state.cannon.target
-        if not guns.CannonRoutine( ent, state ) then
-            local sighting = combine.LastSighting( state, cannonTarget )
-            strider.SetCarrot( ent, nil )
-            if sighting then faceCannon( ent, sighting.pos ) end
-            return
+    if state.cannon and not guns.CannonRoutine( ent, state ) then
+        strider.SetCarrot( ent, nil )
+        faceCannon( ent, state.cannon.aimPos )
+        return
 
-        end
     end
 
     if not target then
@@ -299,6 +397,16 @@ local function decide( ent, state, target, seen )
     state.heardAt = nil
     strider.SetUrgency( ent, hunt.Urgency( ent, state ) )
 
+    -- weakened, the cannon's always owed, and it takes the shot the moment it has one, where it last saw them too
+    if state.weakened then
+        guns.OweCannon( ent, state )
+        if guns.CannonShotThere( ent, state, target, not seen ) then
+            takeShot( ent, state, target, combine.LastSighting( state, target ).pos )
+            return
+
+        end
+    end
+
     local threat = hunt.IsThreat( target )
     strider.SetWary( ent, threat and 1 or 0 )
     if threat then
@@ -309,18 +417,28 @@ local function decide( ent, state, target, seen )
 
     end
 end
+decide = timing.Wrap( "decide", decide )
 
 --[[------------------------------------
     Cues
     what it lets slip, the e2's and npc_strider's
-    badly hurt it sparks and groans, the next rocket might be the one
+    badly hurt its hips spark and it groans, the next rocket might be the one
     losing a threat it calls out, so they know it's looking
 --------------------------------------]]
 
-local function hurtCues( ent )
-    if ent:Health() >= ent:GetMaxHealth() * huntCfg.sparkBelowHealth then return end
-    if math.random() < huntCfg.sparkChance then strider.HurtSparksFX( ent ) end
-    if math.random() < huntCfg.groanChance then strider.HurtGroanFX( ent ) end
+-- the sparks are the client's, as each foot lifts and lands, this is only how likely, see cl_striderscrape.lua
+local function hurtCues( ent, state )
+    local hurt = ent:Health() < ent:GetMaxHealth() * huntCfg.sparkBelowHealth
+    local sparkChance = 0
+    if state.weakened then
+        sparkChance = huntCfg.weakSparkChance
+
+    elseif hurt then
+        sparkChance = huntCfg.sparkChance
+
+    end
+    ent:SetSparkChance( sparkChance )
+    if hurt and math.random() < huntCfg.groanChance then strider.HurtGroanFX( ent ) end
 
 end
 
@@ -336,6 +454,73 @@ local function huntCall( ent, state, target, seen )
     if not sighting or CurTime() - sighting.time < huntCfg.huntCallAfterSeconds then return end
     state.huntCalled = true
     strider.HuntCallFX( ent )
+
+end
+
+--[[------------------------------------
+    Underfoot
+    its legs hit everyone alike, see Contact in sv_stridersolid.lua, this is only who its feet go for
+    calm, it steps round who it'd spare, enraged it doesn't care, and warns them off instead
+    npcs run from a danger hint, under its body, and where each step lands as it starts
+    who it's after, near enough, it skewers on a clock, angrier it's sooner and longer, see Skewering in sv_striderlegs.lua
+--------------------------------------]]
+
+-- who to skewer this decide, nil between goes
+local function skewerTarget( ent, state, target, seen, cur )
+    if not seen or not IsValid( target ) or target:Health() <= 0 then return end
+    -- up in a mech, its feet can't reach them, see Vehicles
+    if sitsHigh( state, target ) then return end
+    if cur < state.skewerUntil then return target end
+    if cur < state.nextSkewer then return end
+    if target:GetPos():DistToSqr( ent:GetPos() ) > stabCfg.underfootRadius * stabCfg.underfootRadius then return end
+
+    local angry = anger( state )
+    state.skewerUntil = cur + Lerp( angry, huntCfg.skewerForSeconds[1], huntCfg.skewerForSeconds[2] )
+    state.nextSkewer = state.skewerUntil + Lerp( angry, huntCfg.skewerGapSeconds[1], huntCfg.skewerGapSeconds[2] )
+    return target
+
+end
+
+local function warnUnderfoot( ent, state, cur )
+    if cur >= ( state.nextDangerUnder or 0 ) then
+        state.nextDangerUnder = cur + huntCfg.dangerUnderSeconds
+        local under = ent:GetPos() - ent:GetUp() * ent:GetStandHeight()
+        sound.EmitHint( SOUND_DANGER, under, huntCfg.dangerUnderRadius, huntCfg.dangerUnderSeconds * 2, ent )
+
+    end
+
+    local warned = state.warnedSteps
+    for i = 1, #legs.Defs do
+        local start = legs.StepStart( ent, i )
+        if warned[i] == start or not legs.IsStepping( ent, i, cur ) then continue end
+        warned[i] = start
+        sound.EmitHint( SOUND_DANGER, legs.StepTarget( ent, i ), huntCfg.dangerStepRadius, legs.StepDurationOf( ent, i ) + 0.5, ent )
+
+    end
+end
+
+--[[------------------------------------
+    Bob and weave
+    fighting a threat, hurt enough, it flips between crouched and tall, quicker the more hurt, the e2's
+    hurt is how hurt it acts, a sting quickens it, see hunt.Hurt
+    dodging each rocket's path never read in practice, a rhythm they have to time their shot to does
+--------------------------------------]]
+
+local function weave( ent, state, cur )
+    local hurt = hunt.Hurt( ent, state )
+    local fighting = ( state.phase == "duel" or state.phase == "search" ) and not state.cannon
+    if not fighting or hurt <= huntCfg.weaveAboveHurt then
+        state.weavingDown = false
+        strider.SetWeave( ent, false )
+        return
+
+    end
+    if cur < state.nextWeave then return end
+
+    local seconds = ( 1 - hurt ) * huntCfg.weaveSecondsPerHealth
+    state.nextWeave = cur + math.Clamp( seconds, huntCfg.weaveSeconds[1], huntCfg.weaveSeconds[2] )
+    state.weavingDown = not state.weavingDown
+    strider.SetWeave( ent, state.weavingDown )
 
 end
 
@@ -361,6 +546,13 @@ function hunt.Setup( ent )
         phase = "idle",
         nextIdleCall = 0, -- see idle
         lastSegment = combine.HealthSegment( ent ),
+        warnedSteps = {}, -- [leg] = the start of the last step it warned of, see Underfoot
+        skewerUntil = 0, -- see skewerTarget
+        nextSkewer = 0,
+        nextWeave = 0, -- see weave
+        lastEngagedAt = 0, -- see fightThreat
+        weavingDown = false,
+        weakened = false, -- see hunt.Weakened
     }
     for key, value in pairs( fresh ) do
         if state[key] == nil then state[key] = value end
@@ -380,15 +572,24 @@ function hunt.Think( ent )
     local cur = CurTime()
     if cur >= state.nextDecide then
         state.nextDecide = cur + huntCfg.decideSeconds
+        state.weakened = hunt.Weakened( ent, state )
+        strider.SetWeak( ent, state.weakened and 1 or 0 )
         state.target, state.seen = hunt.UpdateTarget( ent, state )
         decide( ent, state, state.target, state.seen )
-        hurtCues( ent )
+        hurtCues( ent, state )
         if state.target then huntCall( ent, state, state.target, state.seen ) end
+        strider.SetUnderfoot( ent, hunt.Underfoot( ent, state ) )
+        strider.SetStabTarget( ent, skewerTarget( ent, state, state.target, state.seen, cur ) )
 
     end
+    if state.raging then warnUnderfoot( ent, state, cur ) end
+    weave( ent, state, cur )
 
     local target = state.target
     if not IsValid( target ) or target:Health() <= 0 then target = nil end
+    -- before the gun, with nobody to shoot it shoots the rocket down
+    state.incomingRocket = hunt.WatchRockets( ent )
     guns.BallGunThink( ent, state, target, target and state.seen )
 
 end
+hunt.Think = timing.Wrap( "hunt.Think", hunt.Think )

@@ -8,6 +8,7 @@ terminator_Extras = terminator_Extras or {}
 -- then each leg's IK takes the anim's leg and puts its foot where the server planted it, in along its spike when it's gripping or impaled
 -- its knee bends the way the server reckons it does, see legs.KneePole
 -- a dangling leg is left as the anim has it
+-- posed, the legs tear through any wall they're in, see cl_striderscrape.lua
 --
 -- bones.Setup( ent ) once, from its client Initialize
 local bones = terminator_Extras.glee_StriderBones or {}
@@ -17,6 +18,7 @@ local anims = terminator_Extras.glee_StriderAnims
 local legs = terminator_Extras.glee_StriderLegs
 local skeleton = terminator_Extras.glee_StriderAnimSkeleton
 local guns = terminator_Extras.glee_StriderGuns
+local scrape = terminator_Extras.glee_StriderScrape
 local cfg = terminator_Extras.glee_StriderCfg
 local bodyCfg = cfg.Body
 local drawCfg = cfg.Draw
@@ -101,34 +103,34 @@ for i, name in ipairs( skeleton.names ) do
 
 end
 
-local headTurn = Matrix()
+local ballGunTurn = Matrix()
 
-local function aimHead( ent, state, dt )
+local function poseBallGun( ent, state, dt )
     local head = state.world[headBone]
     local wantYaw, wantPitch = 0, 0
-    if ent:GetGunAiming() then
+    if ent:GetBallGunAiming() then
         -- its barrel's along its z, it yaws about its y, toward its x
-        local toAim = head:GetInverseTR() * ent:GetGunAim()
+        local toAim = head:GetInverseTR() * ent:GetBallGunAim()
         wantYaw, wantPitch = guns.AimAngles( toAim.x, toAim.y, toAim.z )
-        wantYaw = math_Clamp( wantYaw, -guns.HeadYawLimit, guns.HeadYawLimit )
-        wantPitch = math_Clamp( wantPitch, -guns.HeadPitchUp, guns.HeadPitchDown )
+        wantYaw = math_Clamp( wantYaw, -guns.BallGunYawLimit, guns.BallGunYawLimit )
+        wantPitch = math_Clamp( wantPitch, -guns.BallGunPitchUp, guns.BallGunPitchDown )
 
     end
 
-    local yawStep, pitchStep = drawCfg.headYawPerSecond * dt, drawCfg.headPitchPerSecond * dt
-    state.headYaw = state.headYaw + math_Clamp( wantYaw - state.headYaw, -yawStep, yawStep )
-    state.headPitch = state.headPitch + math_Clamp( wantPitch - state.headPitch, -pitchStep, pitchStep )
-    if math.abs( state.headYaw ) < 0.01 and math.abs( state.headPitch ) < 0.01 then return end
+    local yawStep, pitchStep = drawCfg.ballGunYawPerSecond * dt, drawCfg.ballGunPitchPerSecond * dt
+    state.ballGunYaw = state.ballGunYaw + math_Clamp( wantYaw - state.ballGunYaw, -yawStep, yawStep )
+    state.ballGunPitch = state.ballGunPitch + math_Clamp( wantPitch - state.ballGunPitch, -pitchStep, pitchStep )
+    if math.abs( state.ballGunYaw ) < 0.01 and math.abs( state.ballGunPitch ) < 0.01 then return end
 
     -- yaw about its y, then pitch about its x
-    local yaw, pitch = math.rad( state.headYaw ), math.rad( state.headPitch )
+    local yaw, pitch = math.rad( state.ballGunYaw ), math.rad( state.ballGunPitch )
     local cy, sy, cp, sp = math.cos( yaw ), math.sin( yaw ), math.cos( pitch ), math.sin( pitch )
-    headTurn:SetUnpacked(
+    ballGunTurn:SetUnpacked(
         cy, sy * sp, sy * cp, 0,
         0, cp, -sp, 0,
         -sy, cy * sp, cy * cp, 0,
         0, 0, 0, 1 )
-    head:Mul( headTurn )
+    head:Mul( ballGunTurn )
 
 end
 
@@ -188,7 +190,7 @@ local function captureAxes( leg, hipM, kneeM, footM )
 end
 
 -- unit, square to dir, the way the knee bends, toward pole
--- returns it, nil when pole's along the leg, and how much it's to be trusted, see steadyBelow
+-- returns it, nil when pole's along the leg, and how much it's to be trusted, see drawCfg.kneeSteadyBelow
 local function kneeBend( dir, pole )
     local toward = pole - dir * pole:Dot( dir )
     local trust = toward:Length()
@@ -351,9 +353,10 @@ end
 
 local function poseBones( ent, state )
     local now = CurTime()
-    local dt = math_Clamp( now - ( state.lastTime or now ), 0, 0.1 )
+    local sinceLast = now - ( state.lastTime or now )
+    local dt = math_Clamp( sinceLast, 0, 0.1 )
     state.lastTime = now
-    state.now, state.dt = now, dt
+    state.now, state.dt, state.sinceLast = now, dt, sinceLast
     buildPose( ent, state, now )
 
     local rig = state.rig
@@ -381,7 +384,7 @@ local function poseBones( ent, state )
         m:Mul( rig[b] )
 
     end
-    aimHead( ent, state, dt )
+    poseBallGun( ent, state, dt )
 
     for i, def in ipairs( legs.Defs ) do
         local hipM = world[def.hipBone]
@@ -410,6 +413,7 @@ function bones.BuildBones( ent )
     if state.frame ~= frame then
         state.frame = frame
         poseBones( ent, state )
+        scrape.Track( ent, state )
         if bones.Debugging:GetBool() then drawBones( ent, state, FrameTime() * 2 ) end
 
     end
@@ -458,8 +462,12 @@ function bones.Setup( ent )
         targets = {}, -- [leg] = { start, to, stab, swing }, eased onto the server's
         legIK = {}, -- [leg] = its bones' own axes, its knee's last bend, its hip and pole this frame, see solveLeg
         depths = {}, -- [leg] = how far its foot's in, see legs.AnchorCfg
-        headYaw = 0, -- degrees the head's turned to aim, see aimHead
-        headPitch = 0,
+        ballGunYaw = 0, -- degrees the head's turned to aim, see poseBallGun
+        ballGunPitch = 0,
+        cuts = {}, -- [leg and side] = where it's going through a surface, see cl_striderscrape.lua
+        printed = {}, -- [leg] = the start of the last step it's left a footprint for
+        sparkLifted = {}, -- [leg] = the start of the last step its hip could spark lifting for, see cl_striderscrape.lua
+        sparkLanded = {}, -- landing
     }
     for key, value in pairs( fresh ) do
         if state[key] == nil then state[key] = value end

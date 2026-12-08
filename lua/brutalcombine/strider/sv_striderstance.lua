@@ -4,7 +4,9 @@
 -- the gait is how it steps, from how fast it means to go
 -- sv_striderlegs.lua picks the footholds and decides the steps, from these
 local legs = terminator_Extras.glee_StriderLegs
+local footholds = terminator_Extras.glee_StriderFootholds
 local cfg = terminator_Extras.glee_StriderCfg
+local timing = terminator_Extras.glee_StriderTiming
 local gaitCfg = cfg.Gait
 local bodyCfg = cfg.Body
 local footholdCfg = cfg.Foothold
@@ -176,7 +178,7 @@ local function ontoSurface( home, hip, def, plan )
     local depth = hipDepth( hip, plan )
     homeTrData.start = home + plan.up * depth
     homeTrData.endpos = home - plan.up * def.reach
-    util.TraceLine( homeTrData )
+    footholds.LegTrace( homeTrData )
     if homeTrResult.Hit and not homeTrResult.StartSolid then return homeTrResult.HitPos end
     return home
 
@@ -213,7 +215,7 @@ function legs.HomePos( def, plan )
     toHome:Normalize()
     homeTrData.start = hip
     homeTrData.endpos = hip + toHome * def.reach
-    util.TraceLine( homeTrData )
+    footholds.LegTrace( homeTrData )
     if homeTrResult.Hit and not homeTrResult.StartSolid then return homeTrResult.HitPos end
     return home
 
@@ -234,6 +236,7 @@ function legs.Homes( plan )
     return homes
 
 end
+legs.Homes = timing.Wrap( "legs.Homes", legs.Homes )
 
 --[[------------------------------------
     Gait
