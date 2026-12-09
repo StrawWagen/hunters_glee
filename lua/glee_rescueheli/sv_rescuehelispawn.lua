@@ -1,6 +1,9 @@
 local rescueHeli = terminator_Extras.glee_RescueHeli
 local gleeVehicles = terminator_Extras.gleeVehicles
 local navigator = terminator_Extras.bigFliersNavigator
+local thinking = terminator_Extras.bigVehicleThinking
+
+local vecZero = Vector( 0, 0, 0 )
 
 -- heli model is from 2293373301, which got it from Codename CURE
 local heliModel = "models/glee/combine_helicopter_glee.mdl"
@@ -135,6 +138,13 @@ function rescueHeli.Spawn( spawnPos, faceDir, targetPos )
             timer.Remove( timerName )
             return
         end
+        -- ai_disabled, it hangs where it is like every npc, its steering kept measuring, so the pause doesn't read as being stuck after
+        if thinking.AiDisabled() then
+            heli:SetLocalVelocity( vecZero )
+            navigator.UpdateVelocity( heli )
+            return
+
+        end
 
         ProtectedCall( rescueHeli.Think, heli )
 
@@ -146,7 +156,7 @@ function rescueHeli.Spawn( spawnPos, faceDir, targetPos )
 
 end
 
-concommand.Add( "glee_test_escapeheli", function( ply )
+concommand.Add( "glee_test_rescueheli", function( ply )
     if not ply:IsAdmin() then return end
     local spawnPos = ply:GetPos() + Vector( 0, 0, 50 )
     local faceDir = -ply:GetForward()

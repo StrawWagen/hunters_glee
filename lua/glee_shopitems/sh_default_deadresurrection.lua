@@ -109,7 +109,7 @@ if SERVER then
 
             end )
         end,
-        function( self, owner ) -- teardown func
+        function( self, _owner ) -- teardown func
             if self.reviveHolySound then
                 self.reviveHolySound:Stop()
 
@@ -456,7 +456,7 @@ if SERVER then
     end )
     -- TODO: smarter than just 5m bump
     -- increase patience by 5 minutes when escape heli is called
-    hook.Add( "glee_onescapehelicalled", "glee_increasepatience", function()
+    hook.Add( "glee_onrescuehelicalled", "glee_increasepatience", function()
         if GAMEMODE.roundExtraData.grigoriWasPurchased then return end
         local startTimeOffset = GAMEMODE.roundExtraData.divineChosen_StartTimeOffset or 0
         startTimeOffset = startTimeOffset + 5 * minute

@@ -29,9 +29,9 @@ ENT.CostPerDistanceStart = 375 -- start applying distance cost after this far fr
 ENT.CostPerAccel = 1
 
 ENT.CostVehicleExitInit = 200 -- Cost to rip someone out of a vehicle if they are in one BEFORE the grab starts.
-ENT.CostInnocentEscapeHeliRider = 5000 -- Cost to rip an innocent player out of the escape heli
-ENT.GuiltInnocentEscapeHeliRider = 1 -- days of persistent guilt for it, same as a kill
-ENT.GuiltEscapeHeliRider = 0.1 -- days of persistent guilt for ripping out anyone else, except those who spawn infernal
+ENT.CostInnocentRescueHeliRider = 5000 -- Cost to rip an innocent player out of the escape heli
+ENT.GuiltInnocentRescueHeliRider = 1 -- days of persistent guilt for it, same as a kill
+ENT.GuiltRescueHeliRider = 0.1 -- days of persistent guilt for ripping out anyone else, except those who spawn infernal
 ENT.CostVehicleExit = 50 -- Cost to auto-rip someone out of a vehicle while already grabbed.
 
 ENT.CostHighColor = Color( 255, 100, 100, 255 )
@@ -467,7 +467,7 @@ function ENT:UpdateGivenScore()
 
     if IsValid( target ) and target.InVehicle and target:InVehicle() then
         if terminator_Extras.gleeVehicles.IsInEscapeSeat( target ) and GAMEMODE:IsInnocent( target ) then
-            cost = cost + self.CostInnocentEscapeHeliRider
+            cost = cost + self.CostInnocentRescueHeliRider
 
         else
             cost = cost + self.CostVehicleExitInit
@@ -519,10 +519,10 @@ function ENT:Place()
     if target.InVehicle and target:InVehicle() and terminator_Extras.gleeVehicles.IsInEscapeSeat( target ) then
         local _, targetsGuiltData = GAMEMODE:GetPlysGuiltLevel( target )
         if GAMEMODE:IsInnocent( target ) then
-            ripGuilt = self.GuiltInnocentEscapeHeliRider
+            ripGuilt = self.GuiltInnocentRescueHeliRider
 
         elseif not targetsGuiltData.alwaysTakingTheDeal then
-            ripGuilt = self.GuiltEscapeHeliRider
+            ripGuilt = self.GuiltRescueHeliRider
 
         end
     end

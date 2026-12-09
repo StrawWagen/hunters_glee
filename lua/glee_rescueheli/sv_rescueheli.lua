@@ -5,10 +5,10 @@ terminator_Extras = terminator_Extras or {}
 local rescueHeli = {}
 terminator_Extras.glee_RescueHeli = rescueHeli
 
-rescueHeli.Debugging = CreateConVar( "huntersglee_debug_escapeheli", "0", { FCVAR_NONE }, "Enable debug info for the escape heli?" )
+rescueHeli.Debugging = CreateConVar( "huntersglee_debug_rescueheli", "0", { FCVAR_NONE }, "Enable debug info for the rescue heli?" )
 
 -- hullsize for finding a corridor from flare to sky, and for the heli's obstacle and skybox checks
-rescueHeli.CallingHull = 350
+rescueHeli.ObstacleHull = 350
 
 -- hullsize for nav traces
 local wayfindingHull = 250
@@ -18,7 +18,7 @@ rescueHeli.FlightCfg = {
     closeToObstacleSpeedLimit = 250,
     tooFarFromGround = 1250,
     tooCloseToGround = 300,
-    obstacleHull = rescueHeli.CallingHull,
+    obstacleHull = rescueHeli.ObstacleHull,
     wayfindingHull = wayfindingHull,
     slowMovingHull = 175,
     startAtTopSpeed = true, -- it enters from the skybox
@@ -27,7 +27,7 @@ rescueHeli.FlightCfg = {
 }
 
 rescueHeli.SkyCorridorCfg = {
-    corridorHull = rescueHeli.CallingHull,
+    corridorHull = rescueHeli.ObstacleHull,
     minHull = wayfindingHull,
     debugConVar = rescueHeli.Debugging,
 }

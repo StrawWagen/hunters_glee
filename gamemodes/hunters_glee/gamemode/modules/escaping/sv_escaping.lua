@@ -248,7 +248,7 @@ function GM:VehicleMove( ply, vehicle, mv )
 
 end
 
-hook.Add( "glee_onescapehelicalled", "glee_escapehelicalled_lesson", function( caller )
+hook.Add( "glee_onrescuehelicalled", "glee_rescuehelicalled_lesson", function( caller )
     if not caller:IsPlayer() then return end
     GAMEMODE:LearnLesson( caller, "SuccessfullyCalledHeli" )
 

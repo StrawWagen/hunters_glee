@@ -166,8 +166,8 @@ local activeRescueHeli = NULL
 
 local function stopRescueHeliHooks()
     RemoveProjectedTextureForHelicopter( activeRescueHeli )
-    hook.Remove( "PostDrawTranslucentRenderables", "DrawHelicopterBeams" )
-    hook.Remove( "Think", "CheckHelicopterLightLevel" )
+    hook.Remove( "PostDrawTranslucentRenderables", "glee_rescueheli_beams" )
+    hook.Remove( "Think", "glee_rescueheli_lightlevel" )
     activeRescueHeli = NULL
 
 end
@@ -175,7 +175,7 @@ end
 local function startRescueHeliHooks( heli )
     activeRescueHeli = heli
 
-    hook.Add( "PostDrawTranslucentRenderables", "DrawHelicopterBeams", function( bDepth, bSkybox )
+    hook.Add( "PostDrawTranslucentRenderables", "glee_rescueheli_beams", function( bDepth, bSkybox )
         if not IsValid( activeRescueHeli ) then
             stopRescueHeliHooks()
             return
@@ -185,7 +185,7 @@ local function startRescueHeliHooks( heli )
 
     end )
 
-    hook.Add( "Think", "CheckHelicopterLightLevel", function()
+    hook.Add( "Think", "glee_rescueheli_lightlevel", function()
         if not IsValid( activeRescueHeli ) then
             stopRescueHeliHooks()
             return

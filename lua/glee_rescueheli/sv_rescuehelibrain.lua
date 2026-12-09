@@ -1,14 +1,14 @@
 local rescueHeli = terminator_Extras.glee_RescueHeli
 local gleeVehicles = terminator_Extras.gleeVehicles
 local navigator = terminator_Extras.bigFliersNavigator
-local heavies = terminator_Extras.bigFliersHeavies
+local heavyTargets = terminator_Extras.bigFliersHeavyTargets
 
 local debugging = rescueHeli.Debugging
 
 local heli_RopeOriginOffset = Vector( -7.1, 50.8, -40.5 )
 
-local callingHeliMaxs = rescueHeli.CallingHull
-local callingHeliMins = -callingHeliMaxs
+local obstacleMaxs = rescueHeli.ObstacleHull
+local obstacleMins = -obstacleMaxs
 
 local function heliManageRope( self, state )
     local currGoal = state.currentHeliGoal
@@ -62,7 +62,7 @@ local function heliManageMissileAttacking( self, state, enemy )
 
     if friendliesAroundEnemy > 0 then return end
 
-    local stronk = heavies.IsHeavy( enemy )
+    local stronk = heavyTargets.IsHeavy( enemy )
     -- shoot if lots of enemies, or enemy is tanky
     if not stronk and hostilesAroundEnemy < 2 then return end
 
@@ -204,7 +204,7 @@ function rescueHeli.Think( self )
     end
 
     -- after the relationship updates and feuds above, they'd knock it back down
-    heavies.PrioritizeKnownHeavies( self )
+    heavyTargets.PrioritizeKnownHeavies( self )
 
     local idealMovePos
     local skysTheLimit
@@ -371,8 +371,8 @@ function rescueHeli.Think( self )
             start = myPos,
             endpos = nil,
             mask = MASK_NPCSOLID_BRUSHONLY,
-            mins = Vector( callingHeliMins, callingHeliMins, callingHeliMins / 4 ),
-            maxs = Vector( callingHeliMaxs, callingHeliMaxs, callingHeliMaxs / 4 ),
+            mins = Vector( obstacleMins, obstacleMins, obstacleMins / 4 ),
+            maxs = Vector( obstacleMaxs, obstacleMaxs, obstacleMaxs / 4 ),
 
         }
 

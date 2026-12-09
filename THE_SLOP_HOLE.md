@@ -98,7 +98,7 @@ Every entity the map didn't spawn is removed, and the map's own come back fresh.
   A registry built once when its file loads goes stale, and only a restart fixes it.
 - **Make it a real fresh start.** Lua state isn't touched, tables, timers and hooks all carry on.
   State that outlives the entities leaks into the next test.
-  Reset it on `glee_post_realcleanupmap`, like the rescue heli's timer in [sv_rescuehelicall.lua](lua/glee_flight/rescueheli/sv_rescuehelicall.lua).
+  Reset it on `glee_post_realcleanupmap`, like the rescue heli's timer in [sv_rescuehelicall.lua](lua/glee_rescueheli/sv_rescuehelicall.lua).
   Not `PostCleanupMap`, Glee's round reset cleans up the map too, so that runs every round.
 - **Tables of entities end up holding removed ones.** Store per entity state on the entity, it goes when the entity does.
   If it has to be a table, use weak keys, or clear it on cleanup.

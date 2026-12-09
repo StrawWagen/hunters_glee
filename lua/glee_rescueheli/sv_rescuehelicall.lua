@@ -35,7 +35,7 @@ function rescueHeli.Call( spawnPos, goalPos, caller )
     local firstWait = 3
     local secondWait = 10
 
-    hook.Run( "glee_onescapehelicalled", caller )
+    hook.Run( "glee_onrescuehelicalled", caller )
 
     timer.Create( rescueTimerName, 1, heliSpawnDelay, function()
         local repsLeft = timer.RepsLeft( rescueTimerName )

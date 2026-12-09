@@ -40,7 +40,7 @@ local function huntersAreInCorrectGroupsFunc()
         local incorrectGroupCount = hunterNotInPlay.glee_IncorrectGroupCount or 0
         if not IsValid( hunterNotInPlay ) then continue end
 
-        -- flyers are nowhere near the navmesh, so they're never in play
+        -- fliers are nowhere near the navmesh, so they're never in play
         local battling = GAMEMODE:IsHunterBattling( hunterNotInPlay )
         local pathing = hunterNotInPlay.TerminatorNextBot and hunterNotInPlay:GetPath() and hunterNotInPlay:GetPath():GetLength() > 500
         if battling or pathing then

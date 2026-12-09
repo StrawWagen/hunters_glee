@@ -11,26 +11,26 @@ local blastPanicRadius = 1800
 local missilePanic = 15
 local missilePanicRadius = 650
 
-hook.Add( "BrutalCombine_CannonCharging", "glee_cannonchargingpanic", function( _, aimPos )
+hook.Add( "brutalcombine_cannon_charging", "glee_cannonchargingpanic", function( _, aimPos )
     if not GAMEMODE.PanicSource then return end
     GAMEMODE:PanicSource( aimPos, chargePanic, chargePanicRadius )
 
 end )
 
-hook.Add( "BrutalCombine_CannonBlastAt", "glee_cannonblastpanic", function( _, impactPos )
+hook.Add( "brutalcombine_cannon_blastat", "glee_cannonblastpanic", function( _, impactPos )
     if not GAMEMODE.PanicSource then return end
     GAMEMODE:PanicSource( impactPos, blastPanic, blastPanicRadius )
 
 end )
 
-hook.Add( "BrutalCombine_GunshipMissileWillLand", "glee_gunshipmissilepanic", function( _, landPos )
+hook.Add( "brutalcombine_gunshipmissile_willland", "glee_gunshipmissilepanic", function( _, landPos )
     if not GAMEMODE.PanicSource then return end
     GAMEMODE:PanicSource( landPos, missilePanic, missilePanicRadius )
 
 end )
 
 -- the rescue heli's missiles blind fire, so they almost never land square on a gunship, when one does it's a kill
-hook.Add( "BrutalCombine_HitKillsGunship", "glee_helimissilekills", function( _, dmg )
+hook.Add( "brutalcombine_gunship_hitkills", "glee_helimissilekills", function( _, dmg )
     local inflictor = dmg:GetInflictor()
     if not IsValid( inflictor ) or inflictor:GetClass() ~= "glee_helimissile" then return end
     if not dmg:IsDamageType( DMG_DIRECT ) then return end
