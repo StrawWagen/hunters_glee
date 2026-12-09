@@ -28,6 +28,8 @@ local math = math
 
 if CLIENT then
     local offsetVec = Vector( 0, 0, 5 )
+    -- one is picked at random
+    -- glee's own particles go in as { effect = "name", isGlee = true }, so they get precached off the glee gamemode
     function ENT:GetFireEffects()
         return {
             "fire_small_01",
@@ -43,6 +45,14 @@ if CLIENT then
 
         local fireEffects = self:GetFireEffects()
         local fire = fireEffects[math.random( 1, #fireEffects )]
+        if istable( fire ) then
+            if fire.isGlee then
+                terminator_Extras.PrecacheGleePFX()
+
+            end
+            fire = fire.effect
+
+        end
         -- put out by eff_huntersglee_skeletondeath
         self.glee_skeleFire = CreateParticleSystem( self, fire, PATTACH_ABSORIGIN_FOLLOW, 0, offsetVec )
 

@@ -58,6 +58,19 @@ local function doPrecache()
     PrecacheParticleSystem( "glee_infernal_skeleton_boss_fire" )
 
 end
+
+--[[---------------------------------------------------------
+    terminator_Extras.PrecacheGleePFX
+    @desc Loads glee's own particle files, once.
+        They only load by themselves on the hunters_glee gamemode,
+        so call this before playing one directly, without the PFX helpers below.
+---------------------------------------------------------]]
+function terminator_Extras.PrecacheGleePFX()
+    if precached then return end
+    doPrecache()
+
+end
+
 if engine.ActiveGamemode() == "hunters_glee" then
     doPrecache()
 

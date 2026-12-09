@@ -87,7 +87,7 @@ ENT.MySpecialActions = {
 if CLIENT then
     function ENT:GetFireEffects()
         return {
-            "glee_infernal_skeleton_boss_fire",
+            { effect = "glee_infernal_skeleton_boss_fire", isGlee = true },
         }
 
     end
