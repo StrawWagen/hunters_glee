@@ -37,7 +37,7 @@ end
 
 if SERVER and terminator_Extras then
 
-    local gleeFlightNavigator = terminator_Extras.gleeFlightNavigator
+    local navigator = terminator_Extras.bigFliersNavigator
     local rescueHeli = terminator_Extras.glee_RescueHeli
 
     local debugging = rescueHeli.Debugging
@@ -45,7 +45,7 @@ if SERVER and terminator_Extras then
     local zHeightToStartCalling = 350
 
     function ENT:AdditionalInitialize()
-        self.skyCorridorSearch = gleeFlightNavigator.NewSkyCorridorSearch( rescueHeli.SkyCorridorCfg )
+        self.skyCorridorSearch = navigator.NewSkyCorridorSearch( rescueHeli.SkyCorridorCfg )
 
         local brightness = 5
         -- bright blue light

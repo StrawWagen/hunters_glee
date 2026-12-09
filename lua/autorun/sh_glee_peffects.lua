@@ -54,6 +54,8 @@ local function doPrecache()
     game.AddParticles( "particles/glee/glee_infernal_skeleton_boss_death.pcf" )
     PrecacheParticleSystem( "glee_infernal_skeleton_boss_death" )
     PrecacheParticleSystem( "glee_infernal_skeleton_boss_explosion" )
+    game.AddParticles( "particles/glee/glee_infernal_skeleton_boss_fire.pcf" )
+    PrecacheParticleSystem( "glee_infernal_skeleton_boss_fire" )
 
 end
 if engine.ActiveGamemode() == "hunters_glee" then

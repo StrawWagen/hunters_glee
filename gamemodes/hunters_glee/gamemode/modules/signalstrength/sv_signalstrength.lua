@@ -7,7 +7,7 @@ function meta:GetSignalStrength( area )
     if self:Health() <= 0 then return 100, 0 end
 
     if not area then
-        area = self:GetNavAreaData()
+        area = terminator_Extras.GetPlayerNavArea( self )
 
     end
 
@@ -109,7 +109,7 @@ function meta:UpdateSignalStrength( nav )
 
 end
 
-hook.Add( "glee_ply_changednavareas", "glee_updatesignalstrength", function( ply, _, new )
+hook.Add( "terminator_PlayerChangedNavArea", "glee_updatesignalstrength", function( ply, _, new )
     ply:UpdateSignalStrength( new )
 
 end )

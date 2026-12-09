@@ -1,6 +1,6 @@
 
 -- Flies the watching camera, see sh_spectatewatching.lua for the mode as a whole, cl_watchscorer.lua for who it watches.
--- One search, borrowed from the flight navigator's sampling, always hunting for a better spot to watch from.
+-- One search, borrowed from the bigfliers navigator's sampling, always hunting for a better spot to watch from.
 -- It scores spots three ways:
 --   drifting, following the target around, quick to move. It also goes round them, see updateSwing
 --   settled, holding still in a room, backed off from the group against a wall, slow to move, see settledScore
@@ -748,7 +748,7 @@ end
 
 -- drifting's reach, see tune.reachTime
 local function driftReach()
-    -- The flight navigator's unstuck, a reach that grows while we're stuck.
+    -- The bigfliers navigator's unstuck, a reach that grows while we're stuck.
     -- Blind, or far off, and slow, the speed's reach is short, spots that close never see them or gain enough
     -- to beat the travel penalty, so staying put keeps winning, and it never picks up speed
     local targetDist = camPos:Distance( watchPos )

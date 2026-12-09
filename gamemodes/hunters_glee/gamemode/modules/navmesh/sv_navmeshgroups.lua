@@ -459,7 +459,7 @@ function GM:GetNavmeshGroupsWithPlayers( yieldable )
 
         end
         if not IsValid( alivePly ) then continue end
-        local alivePlysNav, _ = alivePly:GetNavAreaData()
+        local alivePlysNav = terminator_Extras.GetPlayerNavArea( alivePly )
         if not IsValid( alivePlysNav ) then continue end
         local bigGroupThatSomeoneIsIn = GAMEMODE:GetGroupThatNavareaExistsIn( alivePlysNav, bigGroups )
 

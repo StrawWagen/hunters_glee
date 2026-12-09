@@ -190,7 +190,7 @@ hook.Add( "glee_sv_validgmthink_active", "glee_rescueflarespawning", function()
                 if IsValid( area ) then
                     ragdoll.glee_rescueFlareNavArea = area
                     -- avoid 
-                    local heat = GAMEMODE.navmeshActivityHeatmap[area]
+                    local heat = GAMEMODE:GetAreasHeatmapWeight( area )
                     if heat then
                         punishment = punishment + heat
 
@@ -269,7 +269,7 @@ hook.Add( "glee_sv_validgmthink_active", "glee_rescueflarespawning", function()
                 if IsValid( area ) then
                     shelf.glee_rescueFlareNavArea = area
                     -- avoid 
-                    local heat = GAMEMODE.navmeshActivityHeatmap[area]
+                    local heat = GAMEMODE:GetAreasHeatmapWeight( area )
                     if heat then
                         punishment = punishment + heat
 

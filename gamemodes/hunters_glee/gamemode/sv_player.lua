@@ -25,22 +25,13 @@ local bpmStartScreamingLikeCrazy = 225
 local entMeta = FindMetaTable( "Entity" )
 
 
--- nuke from the heatmap if someone dies from, say falldamage on it
-hook.Add( "PlayerDeath", "glee_worlddeaths_invalidateheatmap", function( victim, inflictor )
-    if not inflictor:IsWorld() then return end
-
-    local area, sqrDist = victim:GetNavAreaData()
-    if sqrDist > distWayTooFarOffNavmesh then return end
-
-    GAMEMODE.navmeshActivityHeatmap[area] = nil
-
-end )
-
-
+-- how long players have spent on an area this session, nil when nobody has, see terminator_playerpopularareas.lua
 function GM:GetAreasHeatmapWeight( area )
     if not IsValid( area ) then return end
 
-    return self.navmeshActivityHeatmap[area]
+    local heat = terminator_Extras.PopularAreas.Get( area )
+    if heat <= 0 then return end
+    return heat
 
 end
 
@@ -78,7 +69,7 @@ function GM:calculateBPM( cur, players )
         local plysMoveType = ply:GetMoveType()
         local nearestHunter = nearestScaryThingTo( ply, plyPos, scaryThings )
         local nextDistancePosSave = ply.nextDistancePosSave or 0
-        local directlyUnderneathArea, distToAreaSqr = ply:GetNavAreaData()
+        local directlyUnderneathArea, distToAreaSqr = terminator_Extras.GetPlayerNavArea( ply )
 
         local canSee = nil
         local targetted = nil

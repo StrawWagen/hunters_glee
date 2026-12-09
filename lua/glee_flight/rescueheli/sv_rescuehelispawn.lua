@@ -1,6 +1,6 @@
 local rescueHeli = terminator_Extras.glee_RescueHeli
 local gleeVehicles = terminator_Extras.gleeVehicles
-local gleeFlightNavigator = terminator_Extras.gleeFlightNavigator
+local navigator = terminator_Extras.bigFliersNavigator
 
 -- heli model is from 2293373301, which got it from Codename CURE
 local heliModel = "models/glee/combine_helicopter_glee.mdl"
@@ -108,7 +108,7 @@ function rescueHeli.Spawn( spawnPos, faceDir, targetPos )
 
     rescueHeli.SetupStanding( heli )
 
-    gleeFlightNavigator.Attach( heli, rescueHeli.FlightCfg, targetPos )
+    navigator.Attach( heli, rescueHeli.FlightCfg, targetPos )
 
     heli:SetNWString( "glee_PrettyName", "The Rescue Heli" )
 

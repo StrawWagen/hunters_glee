@@ -1,7 +1,7 @@
 local rescueHeli = terminator_Extras.glee_RescueHeli
 local gleeVehicles = terminator_Extras.gleeVehicles
-local gleeFlightNavigator = terminator_Extras.gleeFlightNavigator
-local gleeFlightHeavies = terminator_Extras.gleeFlightHeavies
+local navigator = terminator_Extras.bigFliersNavigator
+local heavies = terminator_Extras.bigFliersHeavies
 
 local debugging = rescueHeli.Debugging
 
@@ -62,7 +62,7 @@ local function heliManageMissileAttacking( self, state, enemy )
 
     if friendliesAroundEnemy > 0 then return end
 
-    local stronk = gleeFlightHeavies.IsHeavy( enemy )
+    local stronk = heavies.IsHeavy( enemy )
     -- shoot if lots of enemies, or enemy is tanky
     if not stronk and hostilesAroundEnemy < 2 then return end
 
@@ -132,7 +132,7 @@ function rescueHeli.Think( self )
     local rescueTarget = state.currentRescueTarget
     local lastSwitchRescueTarget = state.lastSwitchRescueTarget or 0
     local myPos = self:GetPos()
-    local ourVel = gleeFlightNavigator.UpdateVelocity( self )
+    local ourVel = navigator.UpdateVelocity( self )
 
     -- keep everyone's standing current; divine_chosen can be gained or lost mid round
     for _, ply in player.Iterator() do
@@ -204,7 +204,7 @@ function rescueHeli.Think( self )
     end
 
     -- after the relationship updates and feuds above, they'd knock it back down
-    gleeFlightHeavies.PrioritizeKnownHeavies( self )
+    heavies.PrioritizeKnownHeavies( self )
 
     local idealMovePos
     local skysTheLimit
@@ -357,7 +357,7 @@ function rescueHeli.Think( self )
 
             heliLookForFlares( self, state )
 
-            idealMovePos = gleeFlightNavigator.WanderPos( self )
+            idealMovePos = navigator.WanderPos( self )
 
         end
     -- fly towards any skybox surfaces next to us
@@ -394,7 +394,7 @@ function rescueHeli.Think( self )
             if not trResult.HitSky then continue end
 
             local myDistToNew = myPos:Distance( trResult.HitPos )
-            if gleeFlightNavigator.RayHitsTriggerPush( myPos, offset ) then -- STRONGLY avoid trigger_push(es)
+            if navigator.RayHitsTriggerPush( myPos, offset ) then -- STRONGLY avoid trigger_push(es)
                 myDistToNew = myDistToNew * 10
 
             end
@@ -439,7 +439,7 @@ function rescueHeli.Think( self )
             local distAdd = ourVel:Length() / 1.5 -- at 1000 speed, add 750
             local startAddingDistSpeed = 400
             distAdd = math.max( 0, distAdd - startAddingDistSpeed )
-            distAdd = distAdd + ( gleeFlightNavigator.GetUnstuckDist( self ) * 4 ) -- if stuck and not moving, add more dist
+            distAdd = distAdd + ( navigator.GetUnstuckDist( self ) * 4 ) -- if stuck and not moving, add more dist
             if myPos:Distance( escapePos ) < 300 + distAdd then
                 gleeVehicles.Depart( self )
 
@@ -456,12 +456,12 @@ function rescueHeli.Think( self )
     end
 
     if idealMovePos then
-        local lostProgress = gleeFlightNavigator.Steer( self, idealMovePos, skysTheLimit )
+        local lostProgress = navigator.Steer( self, idealMovePos, skysTheLimit )
         if lostProgress and currentTargPosName then
             state[currentTargPosName] = nil
 
         elseif lostProgress and wandering then
-            gleeFlightNavigator.RestartWander( self )
+            navigator.RestartWander( self )
 
         end
     end

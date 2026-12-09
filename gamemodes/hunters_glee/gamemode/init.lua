@@ -292,7 +292,6 @@ function GM:TermHuntSetup()
     self.deadPlayers                    = {}
     self.roundHeartbeats                = {}
     self.roundExtraData                 = {} -- helper tbl that is reset on round end
-    self.navmeshActivityHeatmap         = {} -- what navareas are players sticking to this session?
 
     self.lastSpawnWave                  = 0
     self.roundDiffBump                  = 0
@@ -300,6 +299,10 @@ function GM:TermHuntSetup()
     self.nextStateTransmit              = 0
     self.finishedRoundCount             = 0
     self.currWaveDifficulty             = 0
+
+    -- what navareas players stick to this session, terminator tracks it, see terminator_playerpopularareas.lua
+    terminator_Extras.PopularAreas.WantForSession()
+    terminator_Extras.PopularAreas.Clear()
 
     self.CurrSpawnSetName = ""
     self.CurrSpawnSet = nil

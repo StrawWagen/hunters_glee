@@ -51,7 +51,7 @@ local function purchaseSkullCache( purchaser )
         end
         local area = GAMEMODE:getNearestNav( pos, 500 )
         if area == NULL then continue end
-        if not GAMEMODE.navmeshActivityHeatmap[area] then continue end
+        if not GAMEMODE:GetAreasHeatmapWeight( area ) then continue end
         if terminator_Extras.posIsInterruptingAlive( pos ) then continue end
         bestPos = pos
         bestArea = area

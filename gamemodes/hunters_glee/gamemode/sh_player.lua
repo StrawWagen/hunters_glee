@@ -5,8 +5,6 @@ hook.Add( "InitPostEntity", "glee_sv_player_cache_healthdefault", function()
 
 end )
 
-local navCheckDist = 150
-
 function GM:GetBotScaryness( ent, bot ) -- AAH
     if bot.IsSilentStepping and bot:IsSilentStepping() then return 0 end
 
@@ -111,13 +109,10 @@ function meta:SeesThroughOwnEyes()
 
 end
 
-do
-    local checkDist = navCheckDist^2
-
-    function meta:IsOnNavmesh()
-        return self:GetNW2Int( "glee_disttonavmeshsqr", math.huge ) < checkDist -- navCheckDist^2
-
-    end
+-- within terminator's range of the navmesh, the distance is networked from terminator_Extras.GetPlayerNavArea
+function meta:IsOnNavmesh()
+    local offNavmeshDist = terminator_Extras.OffNavmeshDist
+    return self:GetNW2Int( "glee_disttonavmeshsqr", math.huge ) < offNavmeshDist * offNavmeshDist
 
 end
 
@@ -172,61 +167,19 @@ if SERVER then
 
     end
 
-    local math = math
-    local IsValid = IsValid
-    local util_IsInWorld = util.IsInWorld
-    local plyMeta = FindMetaTable( "Player" )
-    -- navarea caching, we get player's navmeshes alot, so it's worth it to cache
-
-    function plyMeta:GetNavAreaData()
-        if not IsValid( self.glee_CachedNavArea ) then
-            self:CacheNavArea()
-
-        end
-        return self.glee_CachedNavArea, self.glee_SqrDistToCachedNavArea
-
-    end
-
-    function plyMeta:CacheNavArea()
-        local myPos = self:GetPos()
-        if not util_IsInWorld( myPos ) then -- stuck!!!
-            self.glee_CachedNavArea = nil
-            self.glee_SqrDistToCachedNavArea = math.huge
-            return
-
-        end
-        local area = navmesh.GetNearestNavArea( myPos, true, navCheckDist, false, true )
-
-        self.glee_CachedNavArea = area
-        if area then
-            if self:IsOnGround() then
-                GAMEMODE.navmeshActivityHeatmap[area] = ( GAMEMODE.navmeshActivityHeatmap[area] or 0 ) + 1
-
-            end
-            self.glee_SqrDistToCachedNavArea = myPos:DistToSqr( area:GetClosestPointOnArea( myPos ) )
-            self:SetNW2Int( "glee_disttonavmeshsqr", math.Round( self.glee_SqrDistToCachedNavArea ) )
-
-            local oldArea = self.glee_CachedOldNavArea
-            if oldArea and oldArea ~= area then
-                hook.Run( "glee_ply_changednavareas", self, oldArea, area )
-                self.glee_CachedOldNavArea = area
-
-            elseif not oldArea then
-                self.glee_CachedOldNavArea = area
-
-            end
-        else
-            self.glee_SqrDistToCachedNavArea = math.huge
-
-        end
-    end
-
-    hook.Add( "glee_sv_validgmthink", "glee_cachenavareas", function( players )
+    -- the navarea under them is terminator's, see terminator_Extras.GetPlayerNavArea
+    -- IsOnNavmesh is asked clientside, so how far off it they are is networked
+    hook.Add( "glee_sv_validgmthink", "glee_networkdisttonavmesh", function( players )
         for _, ply in ipairs( players ) do
-            if ply:Health() > 0 then
-                ply:CacheNavArea()
+            if ply:Health() <= 0 then continue end
+            local area, sqrDist = terminator_Extras.GetPlayerNavArea( ply )
+            if not area then -- math.huge doesn't fit an int, this is just far enough to be off
+                local offNavmeshDist = terminator_Extras.OffNavmeshDist
+                sqrDist = offNavmeshDist * offNavmeshDist
 
             end
+            ply:SetNW2Int( "glee_disttonavmeshsqr", math.Round( sqrDist ) )
+
         end
     end )
 end

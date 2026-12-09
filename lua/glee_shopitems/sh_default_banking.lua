@@ -84,7 +84,7 @@ if SERVER then
             pos        = pos,
             method     = method,
             cost       = cost,
-            heat       = GAMEMODE.navmeshActivityHeatmap[area] or 0,
+            heat       = GAMEMODE:GetAreasHeatmapWeight( area ) or 0,
             dist       = pos:Distance( tooClosePos ),
             underwater = area:IsUnderwater(),
         }
@@ -182,7 +182,7 @@ if SERVER then
     -- rules out arrivals the player can't pay for, so the purchase never has to be
     -- taken back after the sweep has already run.
     spawnATMNearPlayer = function( ply, isOwner, maxSpend )
-        local startArea = ply:GetNavAreaData()
+        local startArea = terminator_Extras.GetPlayerNavArea( ply )
         if not IsValid( startArea ) then return end
 
         local spot = marchForSurfaceSpot( startArea, ply:WorldSpaceCenter(), maxSpend )
