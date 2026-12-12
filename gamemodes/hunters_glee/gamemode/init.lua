@@ -194,6 +194,7 @@ include( "modules/firsttimeplayers/sv_firsttimeplayers.lua" )
 
 include( "modules/guilt/sv_sanctionedpvpkills.lua" )
 include( "modules/guilt/sv_guilt.lua" )
+include( "modules/guilt/sv_boonforgiveness.lua" )
 include( "modules/guilt/sh_innocenthalo.lua" ) -- after the status effects and IsFirstTimePlayer
 
 include( "modules/escaping/sv_escapecounts.lua" )
