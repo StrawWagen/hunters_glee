@@ -148,6 +148,7 @@ function rescueHeli.SetupStanding( heli )
 
         end
         local attacker = dmgInfo:GetAttacker()
+        local inflictor = dmgInfo:GetInflictor()
         if attacker == heli and ( not target:IsPlayer() or heliHatesPlayer( heli, target ) ) then
             dmgInfo:ScaleDamage( 15 )
 
@@ -157,6 +158,7 @@ function rescueHeli.SetupStanding( heli )
                 dmgInfo:SetDamageForce( Vector( 0, 0, 0 ) )
 
             end
+            if IsValid( inflictor ) and inflictor:GetClass() == "glide_rotor" then return end -- Getting hit by helicopter blades is not an attack
             if dmgInfo:IsFallDamage() then return end -- players land on it all the time, that's not an attack
             if not IsValid( attacker ) then return end
             if not attacker:IsPlayer() then return end
