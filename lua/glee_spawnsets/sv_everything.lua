@@ -40,17 +40,17 @@ local spawnSet = {
         { name = "the_evil_everything", optional = true },
         { name = "nextbot_brainrot", optional = true },
         {
-            name = "jermas_glee_overcharged_goblinking",
-            optional = true,
-            overrides = {
-                jerma_98EIGHT_king = { isBoss = false },
-            },
-        },
-        {
             name = "combines_glee",
             optional = true,
             overrides = {
                 combine_gunship = { isBoss = false, minutesNeeded = 7 },
+            },
+        },
+        {
+            name = "jermas_glee_overcharged_goblinking",
+            optional = true,
+            overrides = {
+                jerma_98EIGHT_king = { isBoss = false },
             },
         },
         {
