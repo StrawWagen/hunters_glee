@@ -33,7 +33,7 @@ local spawnSet = {
         { name = "zambies_glee_harder", optional = true },
         { name = "zambies_glee_allguns", optional = true },
         { name = "zambies_glee_superzombie", optional = true },
-        { name = "jermas_glee", optional = true },
+        { name = "jermas_glee_hard", optional = true },
         { name = "marks_glee", optional = true },
         { name = "supercops_glee", optional = true },
         { name = "explorers_glee", optional = true },
