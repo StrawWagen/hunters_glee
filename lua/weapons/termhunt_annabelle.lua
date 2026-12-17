@@ -72,7 +72,7 @@ function SWEP:ResetStats()
 
 end
 
-SWEP.MaxDamageMult = 3.5
+SWEP.MaxDamageMult = 6
 SWEP.MaxSpeedMult = 3
 SWEP.MinDamageMult = 0.75
 SWEP.MinSpeedMult = 0.75
@@ -83,7 +83,7 @@ function SWEP:AdjustStats( hitLiving )
         self:SetSpeedMult( math.min( self:GetSpeedMult() + 0.075, self.MaxSpeedMult ) )
 
     else
-        self:SetDamageMult( math.max( self:GetDamageMult() - 1, self.MinDamageMult ) )
+        self:SetDamageMult( math.max( self:GetDamageMult() - 1.75, self.MinDamageMult ) )
         self:SetSpeedMult( math.max( self:GetSpeedMult() - 0.2, self.MinSpeedMult ) )
 
     end
@@ -106,7 +106,6 @@ function SWEP:Deploy()
     self:SendWeaponAnim( ACT_VM_DRAW )
 
     if SERVER then
-        self:ResetStats()
         self:SetReloading( false )
         self:SetFiring( false )
         self:SetCancellingReload( false )
@@ -127,6 +126,11 @@ function SWEP:Holster()
     return true
 end
 
+function SWEP:OnDrop()
+    if SERVER then
+        self:ResetStats() -- Can't drop max stat annabelles for people
+    end
+end)
 
 function SWEP:PrimaryAttack()
     if self:GetReloading() then return end
