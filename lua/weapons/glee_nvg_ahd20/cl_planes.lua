@@ -27,6 +27,7 @@ local clusterGap = 32 -- how far apart two marks in one cell can be and still be
 GleePlanes.planes = {}
 GleePlanes.covered = {}
 GleePlanes.count = 0
+GleePlanes.version = 0 -- stepped whenever the set changes, so drawing knows whether its pixels match it
 
 SWEP.GroundPlanes = GleePlanes
 
@@ -94,6 +95,7 @@ function GleePlanes.clear()
 
     for i = 1, GleePlanes.count do planes[i] = nil end
     GleePlanes.count = 0
+    GleePlanes.version = GleePlanes.version + 1
 end
 
 -- z = a * x + b * y + c through a set of marks, by least squares, from the sums kept per cell. a rectangle one
@@ -563,6 +565,7 @@ function runBuild( marks, skies, markTotal )
     for i = 1, planeCount do drawn[i] = nextPlanes[i] end
     for i = planeCount + 1, GleePlanes.count do drawn[i] = nil end
     GleePlanes.count = planeCount
+    GleePlanes.version = GleePlanes.version + 1
 
 end
 

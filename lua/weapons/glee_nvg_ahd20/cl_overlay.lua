@@ -152,7 +152,7 @@ local function catchKickOffset( contact, scale )
 
 end
 
-local function drawContact( contact, scale )
+local function drawContact( contact, scale, screenW, screenH )
     local fade = retiredFade( contact )
     if fade <= 0 then return end
 
@@ -165,16 +165,23 @@ local function drawContact( contact, scale )
     local size = cellsToPx( hitSize * ( contact.size or 1 ) )
     local half = size * 0.5
 
+    local kickX, kickY = catchKickOffset( contact, scale )
+    local midX, midY = x + kickX, y + kickY
+
+    -- an off screen box isn't drawn: it's nine rects every frame for pixels nobody can see, and with a crowd
+    -- of sounds that's enough unrendered weight to stutter the frame. the square sits at x, not midX, so it
+    -- is tested on its own too
+    local reach = half + boxPad * scale + 1 -- +1: the box's corners round to whole pixels one either way
+    local boxOff = midX + reach < 0 or midX - reach > screenW or midY + reach < 0 or midY - reach > screenH
+    local squareOff = x + half < 0 or x - half > screenW or y + half < 0 or y - half > screenH
+    if boxOff and squareOff then return end
+
     surface.SetDrawColor( color.r, color.g, color.b, color.a * squareAlpha * fade )
     surface.DrawRect( math.floor( x - half ), math.floor( y - half ), size, size )
 
     contact.shownFrame = FrameNumber()
 
-    local kickX, kickY = catchKickOffset( contact, scale )
-    local midX, midY = x + kickX, y + kickY
-
     -- each edge rounded on its own, so the box lands whole on its pixels instead of its far edges twitching
-    local reach = half + boxPad * scale
     local x0 = math.Round( midX - reach )
     local y0 = math.Round( midY - reach )
     local w = math.Round( midX + reach ) - x0
@@ -193,8 +200,10 @@ local function drawContact( contact, scale )
 end
 
 local function drawContacts( scale )
+    local screenW, screenH = ScrW(), ScrH()
+
     for _, contact in pairs( contacts ) do
-        drawContact( contact, scale )
+        drawContact( contact, scale, screenW, screenH )
 
     end
 end

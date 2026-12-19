@@ -353,6 +353,28 @@ local function useMarkColor( sky, alpha )
 
 end
 
+-- the dots go out as one vertex coloured mesh rather than a surface.DrawRect each: with many objects a full
+-- plan puts thousands on the screen in a frame, and that many queued draws overflows the engine's render
+-- queue ("Render queue too large, flushing!"), stuttering the frame and sometimes crashing when the view
+-- changes. one mesh is one draw whatever the count
+local dotList = {} -- which dots fell on the screen this frame
+
+local function emitDot( x, y, size, color, alpha )
+    local x0, y0 = math.floor( x - size * 0.5 ), math.floor( y - size * 0.5 )
+    local x1, y1 = x0 + size, y0 + size
+
+    mesh.Color( color.r, color.g, color.b, color.a * alpha )
+    mesh.Position( x0, y0, 0 )
+    mesh.AdvanceVertex()
+    mesh.Position( x1, y0, 0 )
+    mesh.AdvanceVertex()
+    mesh.Position( x1, y1, 0 )
+    mesh.AdvanceVertex()
+    mesh.Position( x0, y1, 0 )
+    mesh.AdvanceVertex()
+
+end
+
 -- The picture, held in screen space ------------------------------------------
 -- the marks live in the world, but the lens is a display: both maps are projected here, on the display
 -- pass, and drawn from those pixels until the next one, patches and dots alike. turning the head steps
@@ -363,11 +385,17 @@ local dotOn = {}
 
 local lensPts = {} -- per plane, eight numbers: its corners' pixels on the lens, clockwise
 local lensPtsN = {} -- per plane, how many corners survived the near clip
+local lensShown = {} -- per plane, whether any part of it landed on the screen
 
 -- the plan from above keeps its own pixels, sampled on the same pass
 local mapDotX, mapDotY, mapDotZ = {}, {}, {}
 local mapPts = {} -- per plane, eight numbers: its corners' pixels on the plan
 local mapShown = {} -- per plane, whether any part of it landed on the screen
+
+-- which set of planes the last pass projected, and how many: a rebuild in between makes these pixels out of
+-- date, so the drawing leaves the planes until the next pass rather than pairing them with the wrong shape
+local sampledPlaneVersion = -1
+local sampledPlaneCount = 0
 
 local mapRange = 6000 -- how far out the screen's shorter half reaches, in units: a plan of what's around them
 local mapDotPixels = 3 -- 1080p pixels, times the style's scale
@@ -412,6 +440,8 @@ local function sampleScreen()
     end
 
     local planeCount = planes.count
+    sampledPlaneVersion = planes.version
+    sampledPlaneCount = planeCount
     if planeCount > 0 then
         local quad, out = planes.quad, planes.quadOut
 
@@ -440,17 +470,32 @@ local function sampleScreen()
             local points = planes.clipQuad( 4 )
             if points >= 3 then
                 local at = ( p - 1 ) * 8
+                local left, right, top, bottom
                 for i = 1, points do
                     local b = i * 3
                     local ahead = out[b - 2]
-                    lensPts[at + i * 2 - 1] = midX - focal * out[b - 1] / ahead
-                    lensPts[at + i * 2] = midY - focal * out[b] / ahead
+                    local px = midX - focal * out[b - 1] / ahead
+                    local py = midY - focal * out[b] / ahead
+                    lensPts[at + i * 2 - 1] = px
+                    lensPts[at + i * 2] = py
 
+                    if i == 1 then
+                        left, right, top, bottom = px, px, py, py
+
+                    else
+                        if px < left then left = px elseif px > right then right = px end
+                        if py < top then top = py elseif py > bottom then bottom = py end
+
+                    end
                 end
                 lensPtsN[p] = points
+                -- a plane entirely off the screen isn't drawn: it's two polygons a frame for pixels nobody
+                -- can see, and a map's worth of them is a lot of queued draws
+                lensShown[p] = right > 0 and left < screenW and bottom > 0 and top < screenH
 
             else
                 lensPtsN[p] = nil
+                lensShown[p] = nil
 
             end
         end
@@ -516,19 +561,19 @@ local function drawGround( scale )
     if count == 0 then return end
 
     local size = math.max( 1, math.Round( markPixels * scale ) )
-    local half = size * 0.5
 
     local screen = haptic.screen
     local edgeX, edgeY = screen.w + size, screen.h + size
 
     -- the filled patches first, from the corners the last sample pass left: nothing here reads the world
-    local planeCount = planes.count
+    local planeCount = 0
+    if planes.version == sampledPlaneVersion then planeCount = math.min( sampledPlaneCount, planes.count ) end
     if planeCount > 0 then
         surface.SetMaterial( planeMat )
 
         for p = 1, planeCount do
             local points = lensPtsN[p]
-            if points then
+            if points and lensShown[p] then
                 local at = ( p - 1 ) * 8
                 for i = 1, points do
                     planePoly[i].x = lensPts[at + i * 2 - 1]
@@ -562,25 +607,29 @@ local function drawGround( scale )
         end
     end
 
-    -- the colour is only set again where the marks change from open sky to covered, and they're stored in the
-    -- order they were found, so a room's worth of them share one, -1 is neither answer, so the first mark drawn
-    -- always sets the colour rather than matching a marker that hasn't been set
-    local drewSky = -1
-
+    -- only the dots that landed on the screen are collected, and they go out as one mesh, see emitDot
+    local shown = 0
     for i = 1, count do
         if dotOn[i] then
             local x, y = dotX[i], dotY[i]
             if x > -size and x < edgeX and y > -size and y < edgeY and not planes.covered[i] then
-                local sky = markSky[i]
-                if sky ~= drewSky then
-                    drewSky = sky
-                    useMarkColor( sky, markAlpha )
-
-                end
-                surface.DrawRect( math.floor( x - half ), math.floor( y - half ), size, size )
+                shown = shown + 1
+                dotList[shown] = i
 
             end
         end
+    end
+
+    if shown > 0 then
+        render.SetColorMaterial()
+        mesh.Begin( MATERIAL_QUADS, shown )
+        for k = 1, shown do
+            local i = dotList[k]
+            emitDot( dotX[i], dotY[i], size, markSky[i] and skyColor or markColor, markAlpha )
+
+        end
+        mesh.End()
+
     end
 end
 
@@ -612,7 +661,8 @@ local function drawGroundTop( scale, shiftY )
     end
 
     -- the filled patches, where the dots would fall, then the dots left outside them: both from the last pass
-    local planeCount = planes.count
+    local planeCount = 0
+    if planes.version == sampledPlaneVersion then planeCount = math.min( sampledPlaneCount, planes.count ) end
     if planeCount > 0 then
         surface.SetMaterial( planeMat )
 
@@ -638,17 +688,31 @@ local function drawGroundTop( scale, shiftY )
     end
 
     local size = math.max( 1, math.Round( mapDotPixels * scale ) )
-    local half = size * 0.5
     local edgeX, edgeY = screenW + size, screenH + size
 
+    -- a mark found since the last pass has no pixel yet: it appears on the next one. only the dots that landed
+    -- on the screen are collected, and they go out as one mesh, see emitDot
+    local shown = 0
     for i = 1, count do
-        -- a mark found since the last pass has no pixel yet: it appears on the next one
         local x, y = mapDotX[i], mapDotY[i]
         if x and x > -size and x < edgeX and y > -size and y < edgeY and not planes.covered[i] then
-            useMarkColor( markSky[i], mapAlpha * fadeOf( mapDotZ[i] ) )
-            surface.DrawRect( math.floor( x - half ), math.floor( y - half ), size, size )
+            shown = shown + 1
+            dotList[shown] = i
 
         end
+    end
+
+    if shown > 0 then
+        render.SetColorMaterial()
+        mesh.Begin( MATERIAL_QUADS, shown )
+        for k = 1, shown do
+            local i = dotList[k]
+            emitDot( mapDotX[i], mapDotY[i], size, markSky[i] and skyColor or markColor,
+                mapAlpha * fadeOf( mapDotZ[i] ) )
+
+        end
+        mesh.End()
+
     end
 end
 
