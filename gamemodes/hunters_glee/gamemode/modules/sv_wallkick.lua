@@ -86,7 +86,9 @@ hook.Add( "KeyPress", "WallKickKeyPress", function( ply, key )
                 local tr = util.TraceLine( {
                     start = traceStartPos,
                     endpos = traceStartPos + ( ply:GetRight() * traceDistance * dir ),
-                    filter = ply,
+                    filter = function(ent)
+                        return ent ~= ply and ent:GetCollisionGroup() ~= 11 -- Do not kick off yourself or a weapon
+                    end
                 } )
                 
                 
