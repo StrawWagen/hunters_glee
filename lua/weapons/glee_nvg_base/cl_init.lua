@@ -309,26 +309,6 @@ local function setupLamp( wear, wearer )
     end
     wear:OnRemove( removeLamp )
 
-    wear:Hook( "Think", function( wep )
-        advanceFlip( wep, wearer )
-
-        -- the brightness readout: sampled here rather than in the draw hook, so the light is asked for outside
-        -- the render pass, and eased so stepping from one light cell to the next reads as a change, not a jump.
-        -- from the eyes, since the origin is the bottom of the collision box, inside the floor brush, and a
-        -- light sample taken from inside solid comes back black
-        if not wep.GleeBrightnessMeter then return end
-
-        local target = lightShare( wearer:EyePos() )
-        local share = 1 - math.exp( -meterEase * FrameTime() )
-        wep.glee_Brightness = Lerp( share, wep.glee_Brightness or target, target )
-
-    end )
-    -- the share only moves while they're worn, taken off they're flipped up, see OwnerChanged in init.lua
-    wear:OnRemove( function()
-        local wep = wear.weapon
-        if IsValid( wep ) then wep.glee_FlipShare = 0 end
-
-    end )
     wear:Hook( "PreRender", function( wep )
         local vision = wep.GleeNVG
         local brightness = vision.lamp
@@ -455,6 +435,16 @@ function SWEP.SetupWear( wear )
 
     wear:Hook( "Think", function( wep )
         advanceFlip( wep, wearer )
+
+        -- the brightness readout: sampled here rather than in the draw hook, so the light is asked for outside
+        -- the render pass, and eased so stepping from one light cell to the next reads as a change, not a jump.
+        -- from the eyes, since the origin is the bottom of the collision box, inside the floor brush, and a
+        -- light sample taken from inside solid comes back black
+        if not wep.GleeBrightnessMeter then return end
+
+        local target = lightShare( wearer:EyePos() )
+        local share = 1 - math.exp( -meterEase * FrameTime() )
+        wep.glee_Brightness = Lerp( share, wep.glee_Brightness or target, target )
 
     end )
     -- the share only moves while they're worn, taken off they're flipped up, see OwnerChanged in init.lua

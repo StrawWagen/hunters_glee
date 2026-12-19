@@ -1,33 +1,18 @@
 -- The audio goggles' ears, serverside. init.lua includes this.
--- the terminator hearing system's listeners get a hint for every sound it hears: where it came from and what
--- made it. a player wearing a pair is one of those listeners, so the goggles hear what the bots hear.
--- a hint doesn't carry how loud the sound was, but the alerter writes what it worked out on the emitter
+-- The terminator hearing system's listeners get a hint for every sound it hears: where it came from and what
+-- made it. A player wearing a pair is one of those listeners, so the goggles hear what the bots hear.
+-- A hint doesn't carry how loud the sound was, but the alerter writes the reach it worked out on the emitter
 -- (term_LastSoundEmit.range) just before it tells the listeners, so it's read off that here.
--- sounds with nothing behind them (a shot into a wall, a bullet hole, a sound.Play with no entity) never
--- reach the alerter, so those are caught directly and sent the same way. cl_listen.lua works out the bearing
--- and the distance from what's sent and draws it.
-
-local listenClass = "glee_nvg_ahd20"
+-- cl_listen.lua works out the bearing and the distance from what's sent and draws it.
 
 local hasTerm = not not ( terminator_Extras and terminator_Extras.RegisterListener )
-
--- the players wearing a pair right now, refreshed twice a second rather than walked on every sound
-local wearers = {}
-
--- how far a sound carries, in units, from the level times the volume. the alerter's own scale,
--- so a hint and a caught sound of the same loudness read the same
-local squareInternal = 1.5
-local squareInternalLoud = 1.65
-local loudLevel = 80
 
 -- everything the ears catch is heard this much farther than the alerter itself would hear it
 local hearingBoost = 10
 
-local function carryRange( loudness )
-    local exponent = loudness >= loudLevel and squareInternalLoud or squareInternal
-    return math.Clamp( loudness ^ exponent, 5, 18000 )
-
-end
+-- a hint with no entity behind it (sound.Play) carries no reach on record; this is the alerter's reach for a
+-- default-level sound, before the boost
+local noEmitterRange = 650
 
 -- louder sounds make bigger blips
 local function blipSize( range )
@@ -85,8 +70,6 @@ end
 
 -- the alerter asks every listener for this, on the listener's own table, see RegisterListener in terminator_alerter
 local function saveSoundHint( listener, source, valuable, emitter )
-    local wep = wearers[listener]
-    if not wep then return end
     if not source then return end
 
     -- the alerter wrote what it worked out for this sound on the emitter, just before this call
@@ -96,8 +79,7 @@ local function saveSoundHint( listener, source, valuable, emitter )
         range = last and last.range
 
     end
-    range = range or carryRange( 75 ) -- a hint with nothing behind it has no level on record
-    range = range * hearingBoost
+    range = ( range or noEmitterRange ) * hearingBoost
 
     if not worthSending( listener, source, range ) then return end
     sendTo( listener, cellKey( source ), source, range )
@@ -108,7 +90,7 @@ end
 -- sound hints are matched against isTerminatorHunterChummy, and a player has none, so a player emitter would
 -- read as a buddy and be skipped. false says "not on anyone's side" and leaves every other check as it was
 local function listen( ply )
-    if not hasTerm or ply.glee_ahd20_listening then return end
+    if not hasTerm or not IsValid( ply ) or ply.glee_ahd20_listening then return end
 
     ply.glee_ahd20_listening = true
     ply.glee_ahd20_oldChummy = ply.isTerminatorHunterChummy
@@ -119,7 +101,7 @@ local function listen( ply )
 end
 
 local function stopListening( ply )
-    if not ply.glee_ahd20_listening then return end
+    if not IsValid( ply ) or not ply.glee_ahd20_listening then return end
 
     ply.glee_ahd20_listening = nil
     ply.SaveSoundHint = nil
@@ -138,67 +120,13 @@ local function stopListening( ply )
 
 end
 
-timer.Create( "glee_ahd20_wearers", 0.5, 0, function()
-    table.Empty( wearers )
-    for _, ply in ipairs( player.GetAll() ) do
-        local wep
-        for _, worn in ipairs( ply:GetWeapons() ) do
-            if worn:GetClass() == listenClass then
-                wep = worn
-                break
+-- put on: the wearable calls this on the server as the goggles go on, see glee_wearing/sh_wearing.lua
+function SWEP.SetupWear( wear )
+    local ply = wear.wearer
+    listen( ply )
+    wear:OnRemove( function() stopListening( ply ) end )
 
-            end
-        end
-        if wep then
-            wearers[ply] = wep
-            listen( ply )
-
-        else
-            stopListening( ply )
-
-        end
-    end
-end )
-
--- the classes the alerter passes on itself, see its EntityEmitSound hook. anything with one of these behind
--- it is left to it, so the same sound never gets sent twice
-local function termHandles( ent )
-    if not hasTerm then return false end
-
-    local class = ent:GetClass()
-    if string.StartWith( class, "item" ) or string.StartWith( class, "prop" )
-        or string.StartWith( class, "player" ) or string.StartWith( class, "func" ) then
-        return true
-
-    end
-    return ent:IsNPC() or ent:IsNextBot() or ent:IsWeapon()
+    -- the ears have no hook of their own, so this only lets the wear notice it has been taken off
+    wear:Hook( "Think", function() end )
 
 end
-
-hook.Add( "EntityEmitSound", "glee_ahd20_ears", function( soundData )
-    if next( wearers ) == nil then return end
-
-    local ent = soundData.Entity
-    if IsValid( ent ) and termHandles( ent ) then return end
-
-    local loudness = ( soundData.SoundLevel or 75 ) * ( soundData.Volume or 1 )
-    if loudness <= 0 then return end
-
-    -- everything else the server plays: props, dropped items, bullet holes, the world's own noises
-    local source = soundData.Pos
-    if not source or source:IsZero() then
-        if not IsValid( ent ) then return end
-        source = ent:GetPos()
-
-    end
-
-    local range = carryRange( loudness ) * hearingBoost
-    local key = cellKey( source )
-
-    for ply, wep in pairs( wearers ) do
-        if worthSending( ply, source, range ) then
-            sendTo( ply, key, source, range )
-
-        end
-    end
-end )
