@@ -356,7 +356,9 @@ end
 -- the dots go out as one vertex coloured mesh rather than a surface.DrawRect each: with many objects a full
 -- plan puts thousands on the screen in a frame, and that many queued draws overflows the engine's render
 -- queue ("Render queue too large, flushing!"), stuttering the frame and sometimes crashing when the view
--- changes. one mesh is one draw whatever the count
+-- changes. one mesh is one draw whatever the count, but the engine's index buffer holds 32768 16-bit indices
+-- and a quad is six of them, so more than 5461 quads in one mesh is "too many indices for index buffer"
+local dotBatch = 4096 -- quads per mesh, safely under that limit
 local dotList = {} -- which dots fell on the screen this frame
 
 local function emitDot( x, y, size, color, alpha )
@@ -622,14 +624,19 @@ local function drawGround( scale )
 
     if shown > 0 then
         render.SetColorMaterial()
-        mesh.Begin( MATERIAL_QUADS, shown )
-        for k = 1, shown do
-            local i = dotList[k]
-            emitDot( dotX[i], dotY[i], size, markSky[i] and skyColor or markColor, markAlpha )
+        local first = 1
+        while first <= shown do
+            local last = math.min( first + dotBatch - 1, shown )
+            mesh.Begin( MATERIAL_QUADS, last - first + 1 )
+            for k = first, last do
+                local i = dotList[k]
+                emitDot( dotX[i], dotY[i], size, markSky[i] and skyColor or markColor, markAlpha )
+
+            end
+            mesh.End()
+            first = last + 1
 
         end
-        mesh.End()
-
     end
 end
 
@@ -704,15 +711,20 @@ local function drawGroundTop( scale, shiftY )
 
     if shown > 0 then
         render.SetColorMaterial()
-        mesh.Begin( MATERIAL_QUADS, shown )
-        for k = 1, shown do
-            local i = dotList[k]
-            emitDot( mapDotX[i], mapDotY[i], size, markSky[i] and skyColor or markColor,
-                mapAlpha * fadeOf( mapDotZ[i] ) )
+        local first = 1
+        while first <= shown do
+            local last = math.min( first + dotBatch - 1, shown )
+            mesh.Begin( MATERIAL_QUADS, last - first + 1 )
+            for k = first, last do
+                local i = dotList[k]
+                emitDot( mapDotX[i], mapDotY[i], size, markSky[i] and skyColor or markColor,
+                    mapAlpha * fadeOf( mapDotZ[i] ) )
+
+            end
+            mesh.End()
+            first = last + 1
 
         end
-        mesh.End()
-
     end
 end
 
