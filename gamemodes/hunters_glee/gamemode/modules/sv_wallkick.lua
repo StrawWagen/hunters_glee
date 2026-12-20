@@ -46,7 +46,7 @@ hook.Add( "KeyPress", "WallKickKeyPress", function( ply, key )
     if ply:Health() <= 0 then return end
     if ply:GetObserverMode() ~= OBS_MODE_NONE then return end
 
-    
+
     if ply:IsOnGround() or ply.WallKickJumpedAlready then return end
     
     // If we've jumped, then start the process
@@ -78,6 +78,7 @@ hook.Add( "KeyPress", "WallKickKeyPress", function( ply, key )
             local accumulatedNormal = Vector( 0, 0, 0 )
             local hit = false
             local hitCount = 0
+            local exclude = table.Add(ply:GetChildren(),{ply})
             for i = 0, ( traceCount - 1 ) do
 
                 // Our traces are from the bottom of the player to partway up their full height
@@ -86,13 +87,12 @@ hook.Add( "KeyPress", "WallKickKeyPress", function( ply, key )
                 local tr = util.TraceLine( {
                     start = traceStartPos,
                     endpos = traceStartPos + ( ply:GetRight() * traceDistance * dir ),
-                    filter = function(ent)
-                        return ent ~= ply and ent:GetCollisionGroup() ~= 11 -- Do not kick off yourself or a weapon
-                    end
+                    filter = exclude,
                 } )
                 
-                
+
                 if tr.Hit and not tr.HitSky then
+
                     hit = true
                     accumulatedNormal = accumulatedNormal + tr.HitNormal
                     hitCount = hitCount + 1
