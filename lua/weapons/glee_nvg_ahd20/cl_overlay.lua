@@ -84,9 +84,9 @@ end
 
 
 -- The display pass ----------------------------------------------------------
--- the lens is a display, not a window: what was gathered in the world is projected onto the screen on a
--- slow pass, and the screen keeps those pixels until the next one. nothing follows the world in
--- between, so turning the head steps the picture instead of sliding it under a fixed marker.
+-- the lens is a display, not a window: what was gathered in the world is stamped onto the screen once, at
+-- the pixels it first landed on, and kept there while it lives. moving the wearer or the view does not drag
+-- a blip around the lens, so a marker stays put instead of sliding with the camera.
 
 local displayEvery = 0.1 -- seconds between passes
 local displayAt = 0
@@ -94,14 +94,18 @@ local drawnDir = Vector() -- scratch, a contact's bearing
 
 local function refreshContacts()
     for _, contact in pairs( contacts ) do
-        local distance = haptic.lensOf( contact.pos, drawnDir )
+        -- only a blip that has never landed is projected; once stamped it keeps its pixels
+        if not contact.stamped then
+            local distance = haptic.lensOf( contact.pos, drawnDir )
 
-        if distance then
-            contact.displayX, contact.displayY = faceToScreen( drawnDir )
+            if distance then
+                local x, y = faceToScreen( drawnDir )
+                if x then
+                    contact.displayX, contact.displayY = x, y
+                    contact.stamped = true
 
-        else
-            contact.displayX = nil
-
+                end
+            end
         end
     end
 end

@@ -69,8 +69,8 @@ function haptic.lensOf( pos, outDir )
 end
 
 -- key is the patch of world the sound was in, so one box per cell and a moving thing leaves a trail of them
--- source is where the sound came from, in the world; the display pass projects it onto the lens, so it
--- holds its place as the wearer walks and turns. range is how far it carries, in units
+-- source is where the sound came from, in the world; the display pass stamps it onto the screen once and
+-- leaves it there, so the blip does not move when the wearer walks or turns. range is how far it carries, in units
 local function recordSound( key, source, range, size )
     if range < closest then return end
 
@@ -86,6 +86,12 @@ local function recordSound( key, source, range, size )
     if not contact then
         contact = {}
         contacts[key] = contact
+
+    elseif contact.retireAt and now >= contact.retireAt + contact.fadeTime then
+        -- the old one is gone from the lens: this sighting takes its own place on the screen
+        contact.stamped = nil
+        contact.displayX = nil
+        contact.displayY = nil
 
     end
 
