@@ -8,11 +8,11 @@
 local hasTerm = not not ( terminator_Extras and terminator_Extras.RegisterListener )
 
 -- everything the ears catch is heard this much farther than the alerter itself would hear it
-local hearingBoost = 10
+local hearingBoost = 30
 
 -- a hint with no entity behind it (sound.Play) carries no reach on record; this is the alerter's reach for a
 -- default-level sound, before the boost
-local noEmitterRange = 650
+local noEmitterRange = 1000
 
 -- louder sounds make bigger blips
 local function blipSize( range )
