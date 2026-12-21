@@ -86,6 +86,102 @@ local function saveSoundHint( listener, source, valuable, emitter )
 
 end
 
+-- The alerter checks each listener's distance against the sound's own reach before calling any listener, so
+-- a listener outside that reach is never told: the boost above can only stretch a sound that already got
+-- through, and distant footsteps stay unheard no matter how big it gets. These hooks watch the same sound
+-- sources the alerter does and run the boosted reach check themselves.
+local squareVarQuiet = 1.5
+local squareVarLoud = 1.65
+
+local function reachFromLevel( level )
+    local square = level >= 80 and squareVarLoud or squareVarQuiet
+    return math.Clamp( level ^ square, 5, 18000 )
+
+end
+
+local function boostToWearers( source, baseRange, emitter )
+    if not source or not baseRange then return end
+    local range = baseRange * hearingBoost
+    if range < closest then return end
+
+    for _, ply in ipairs( player.GetAll() ) do
+        if IsValid( ply ) and ply.glee_ahd20_listening and ply ~= emitter
+            and worthSending( ply, source, range ) then
+            sendTo( ply, cellKey( source ), source, range )
+
+        end
+    end
+end
+
+local heardClasses = {}
+
+local function classHeard( entity )
+    local class = entity:GetClass()
+    local heard = heardClasses[class]
+    if heard ~= nil then return heard end
+
+    heard = string.StartWith( class, "item" ) or string.StartWith( class, "prop" )
+        or string.StartWith( class, "player" ) or string.StartWith( class, "func" )
+        or ( entity.IsNPC and entity:IsNPC() ) or ( entity.IsNextBot and entity:IsNextBot() )
+        or ( entity.IsWeapon and entity:IsWeapon() )
+    heardClasses[class] = heard
+    return heard
+
+end
+
+hook.Add( "EntityEmitSound", "glee_ahd20_ears", function( soundDat )
+    local entity = soundDat.Entity
+    if not IsValid( entity ) or not classHeard( entity ) then return end
+
+    local level = ( soundDat.SoundLevel or 0 ) * ( soundDat.Volume or 1 )
+    if level <= 0 then return end
+
+    boostToWearers( entity:GetPos(), reachFromLevel( level ), entity )
+
+end )
+
+hook.Add( "Term_SoundPlayHook", "glee_ahd20_ears", function( name, pos, level, _, volume )
+    if not name or not pos then return end
+
+    boostToWearers( pos, reachFromLevel( ( level or 75 ) * ( volume or 1 ) ) )
+
+end )
+
+local bulletRanges = {
+    weapon_pistol = 7000,
+    weapon_357 = 12000,
+    weapon_smg1 = 7000,
+    weapon_ar2 = 12000,
+    weapon_shotgun = 8000,
+}
+
+hook.Add( "PostEntityFireBullets", "glee_ahd20_ears", function( entity, data )
+    if not IsValid( entity ) then return end
+
+    local weapon = entity.GetActiveWeapon and entity:GetActiveWeapon()
+    local range = IsValid( weapon ) and bulletRanges[weapon:GetClass()]
+
+    if not range then
+        local damage = data.Damage > 0 and math.Round( data.Damage ) or 60
+        local num = data.Num or 1
+        if num > 1 then num = math.Clamp( data.Num / 2, 1, math.huge ) end
+
+        range = math.Clamp( damage * num * 200, 3000, 10000 )
+
+    end
+    boostToWearers( data.Trace.StartPos, range, entity )
+
+end )
+
+hook.Add( "Term_SoundEmitHint", "glee_ahd20_ears", function( hint, pos, volume, _, owner )
+    local combat = bit.band( hint, SOUND_COMBAT ) > 0
+    local danger = bit.band( hint, SOUND_DANGER ) > 0
+    if not combat and not danger then return end
+
+    boostToWearers( pos, ( volume or 0 ) * 5, owner )
+
+end )
+
 -- a player can be a listener, same as a bot: RegisterListener only asks for a valid entity
 -- sound hints are matched against isTerminatorHunterChummy, and a player has none, so a player emitter would
 -- read as a buddy and be skipped. false says "not on anyone's side" and leaves every other check as it was
