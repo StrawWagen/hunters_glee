@@ -95,7 +95,6 @@ local drawnDir = Vector() -- scratch, a contact's bearing
 local function refreshContacts()
     for _, contact in pairs( contacts ) do
         local distance = haptic.lensOf( contact.pos, drawnDir )
-        contact.displayDistance = distance
 
         if distance then
             contact.displayX, contact.displayY = faceToScreen( drawnDir )
@@ -192,11 +191,6 @@ local function drawContact( contact, scale, screenW, screenH )
     surface.SetDrawColor( color.r, color.g, color.b, color.a * hudAlpha * fade )
     drawBrackets( x0, y0, w, h, line, arm )
 
-    -- for its distance, see drawDistances
-    -- the drawn box's middle, so the label moves with it
-    contact.boxCenterX, contact.boxCenterY, contact.boxFade = x0 + w * 0.5, y0 + h * 0.5, fade
-    contact.boxBottom = y0 + h
-
 end
 
 local function drawContacts( scale )
@@ -205,36 +199,6 @@ local function drawContacts( scale )
     for _, contact in pairs( contacts ) do
         drawContact( contact, scale, screenW, screenH )
 
-    end
-end
-
-
--- The distances --------------------------------------------------------------
--- under each box, how far off its sound was, in units. the loud sound that was heard from across the map
--- reads its number, so the two together say where it was: this bearing, this far
-
-local textFont = "small"
-local textColor = Color( 0, 0, 0 ) -- scratch, the role's colour is copied in each time
-local distanceGap = 4 -- under the box, in 1080p pixels
-
-local function drawDistances( scale )
-    local frame = FrameNumber()
-    local color = style:Color( deviceRole )
-    local font = style:Font( textFont )
-
-    for _, contact in pairs( contacts ) do
-        local distance = contact.displayDistance
-        if contact.shownFrame == frame and distance then
-            local label = math.floor( distance ) .. "u"
-            local w = style:Measure( label, textFont )
-            -- text only lands on whole pixels, so it's snapped here rather than left to SimpleText's own
-            local x = math.Round( contact.boxCenterX - w * 0.5 )
-            local y = math.Round( contact.boxBottom + distanceGap * scale )
-
-            textColor:SetUnpacked( color.r, color.g, color.b, color.a * hudAlpha * contact.boxFade )
-            draw.SimpleText( label, font, x, y, textColor )
-
-        end
     end
 end
 
@@ -410,7 +374,6 @@ local function drawOverlay( wep, wearer )
     if wep:GetGroundBlips() then haptic.drawGround( scale ) end
 
     drawContacts( scale )
-    drawDistances( scale )
 
 end
 
