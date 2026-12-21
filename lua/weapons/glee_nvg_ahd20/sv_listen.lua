@@ -14,7 +14,9 @@ local hearingBoost = 30
 -- default-level sound, before the boost
 local noEmitterRange = 1000
 
--- louder sounds make bigger blips
+-- louder sounds make bigger blips, sized from the sound's own reach before the hearing boost: the boost
+-- stretches how far the ears listen, not the sound itself, and scaling the blip by the boosted range pinned
+-- every one of them to the cap
 local function blipSize( range )
     return math.Clamp( range / 2500, 0.6, 1.6 )
 
@@ -35,7 +37,7 @@ end
 local lastSent = setmetatable( {}, { __mode = "k" } )
 local sendEvery = 0.1
 
-local function sendTo( ply, key, source, range )
+local function sendTo( ply, key, source, range, baseRange )
     local heardAt = lastSent[ply]
     if not heardAt then
         heardAt = {}
@@ -52,7 +54,7 @@ local function sendTo( ply, key, source, range )
         net.WriteString( key )
         net.WriteVector( source )
         net.WriteFloat( range )
-        net.WriteFloat( blipSize( range ) )
+        net.WriteFloat( blipSize( baseRange or range ) )
     net.Send( ply )
 
 end
@@ -73,16 +75,17 @@ local function saveSoundHint( listener, source, valuable, emitter )
     if not source then return end
 
     -- the alerter wrote what it worked out for this sound on the emitter, just before this call
-    local range
+    local baseRange
     if IsValid( emitter ) then
         local last = emitter.term_LastSoundEmit
-        range = last and last.range
+        baseRange = last and last.range
 
     end
-    range = ( range or noEmitterRange ) * hearingBoost
+    baseRange = baseRange or noEmitterRange
 
+    local range = baseRange * hearingBoost
     if not worthSending( listener, source, range ) then return end
-    sendTo( listener, cellKey( source ), source, range )
+    sendTo( listener, cellKey( source ), source, range, baseRange )
 
 end
 
@@ -107,7 +110,7 @@ local function boostToWearers( source, baseRange, emitter )
     for _, ply in ipairs( player.GetAll() ) do
         if IsValid( ply ) and ply.glee_ahd20_listening and ply ~= emitter
             and worthSending( ply, source, range ) then
-            sendTo( ply, cellKey( source ), source, range )
+            sendTo( ply, cellKey( source ), source, range, baseRange )
 
         end
     end
