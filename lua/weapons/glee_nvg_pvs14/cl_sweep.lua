@@ -191,6 +191,9 @@ local maxHits = 64 -- per contact. past it, the oldest hits are written over
 
 -- a hit lasts until the sweep comes back round to its point, hit there again or not, then fades out over this
 local retireFade = 0.3 -- seconds
+-- and never retires sooner than this after it was hit, however short the sweep: a narrow cone at low resolution
+-- sweeps in a fraction of a frame, and without a floor a detection could drop before it was drawn once
+local holdTime = 2 -- seconds
 
 -- [ent] = {
 --     seen = the last hit
@@ -208,6 +211,8 @@ local raysFired = 0 -- every ray since the goggles were put on, the clock hits r
 -- how many rays a hit fades over once retired, at the rate it was fired at, set each pulse
 -- kept on each hit, so a change of rate mid fade doesn't jump every fade on screen
 local fadeRays = 1
+-- how many rays it must stay up for at least, at the same rate, set each pulse
+local holdRays = 1
 
 -- what to call it. the gamemode's names when it's running, so a doppelganger reads as who it's wearing
 local function nameOf( ent )
@@ -258,10 +263,12 @@ end
 
 -- localDir is the bearing the ray went out on, local to the eyes, so its blip sits on the lens like the sweep's
 -- bare, nothing else was on the line, see pulse
--- retireRay is raysFired when the sweep next reaches this hit's point, the hit retires then
+-- retireRay is raysFired when the sweep next reaches this hit's point, or the end of holdTime if that's later:
+-- the hit retires then
 -- beeps once per target, until it's gone unhit for detectLife
 local function recordHit( ent, localDir, bare, retireRay )
     local now = CurTime()
+    retireRay = math.max( retireRay, raysFired + holdRays )
     local contact = contacts[ent]
 
     if not contact then
@@ -347,6 +354,7 @@ local function pulse( me, wep )
     updateSlowed( wep )
     local rate = currentRate( wep )
     fadeRays = rate * retireFade
+    holdRays = rate * holdTime
     raysOwed = raysOwed + rate * FrameTime()
     local perFrame = math.min( math.floor( raysOwed ), count )
     raysOwed = math.min( raysOwed - perFrame, 1 ) -- past a whole sweep in one frame is dropped, not owed
