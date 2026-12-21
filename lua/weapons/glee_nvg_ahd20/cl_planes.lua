@@ -543,6 +543,11 @@ function runBuild( marks, skies, markTotal )
         end
     end
 
+    -- the covered flags go into a table of their own and are swapped in with the planes below: the drawing
+    -- reads covered every frame, and a walk that wrote into the live set dropped the dots before the planes
+    -- replacing them had landed
+    local nextCovered = {}
+
     for i = 1, markTotal do
         breathe()
 
@@ -551,16 +556,16 @@ function runBuild( marks, skies, markTotal )
 
         -- a mark over a plane that isn't on it is another floor in the same column, and keeps its dot
         if rect and math.abs( markZ[i] - ( rect.a * markX[i] + rect.b * markY[i] + rect.c ) ) <= maxResidual then
-            covered[i] = true
-
-        else
-            covered[i] = nil
+            nextCovered[i] = true
 
         end
     end
-    coveredCount = markTotal
 
     -- the set is whole: put it where the drawing reads from
+    for i = 1, coveredCount do covered[i] = nil end
+    covered = nextCovered
+    GleePlanes.covered = covered
+    coveredCount = markTotal
     local drawn = GleePlanes.planes
     for i = 1, planeCount do drawn[i] = nextPlanes[i] end
     for i = planeCount + 1, GleePlanes.count do drawn[i] = nil end

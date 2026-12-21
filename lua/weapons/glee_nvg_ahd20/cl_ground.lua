@@ -329,6 +329,7 @@ local planePolyBack = {
 -- texture, so its mesh and grain read as the lens' phosphor rather than as something painted underneath
 local planeMat = Material( "vgui/hud/ahd20_plane.png", "noclamp smooth" )
 if planeMat:IsError() then planeMat = Material( "vgui/white" ) end
+local whiteMat = Material( "vgui/white" )
 
 -- a polygon is only textured where its corners carry u, v: without them every corner reads the same texel and
 -- the fill comes out flat. one tile per this many pixels keeps the grain the same size on screen however far
@@ -411,7 +412,12 @@ local mapMargin = 64 -- the black runs past the screen's edge, so the flip's sli
 
 local function sampleScreen()
     local count = markCount
-    if count == 0 then return end
+    if count == 0 then
+        sampledPlaneVersion = planes.version
+        sampledPlaneCount = 0
+        return
+
+    end
 
     refreshPlanes()
 
@@ -609,6 +615,10 @@ local function drawGround( scale )
         end
     end
 
+    -- the plane pass leaves its grain bound; every surface.DrawRect after this (the contacts' squares and
+    -- brackets) would be textured with it instead of solid colour
+    surface.SetMaterial( whiteMat )
+
     -- only the dots that landed on the screen are collected, and they go out as one mesh, see emitDot
     local shown = 0
     for i = 1, count do
@@ -648,6 +658,7 @@ end
 
 -- shiftY is GleeFlipOffset's slide, so the black still covers the screen while the goggles are flipping
 local function drawGroundTop( scale, shiftY )
+    surface.SetMaterial( whiteMat )
     surface.SetDrawColor( 0, 0, 0, mapBackdrop )
     surface.DrawRect( -mapMargin, -shiftY - mapMargin, ScrW() + mapMargin * 2, ScrH() + mapMargin * 2 )
 
@@ -692,6 +703,8 @@ local function drawGroundTop( scale, shiftY )
 
             end
         end
+
+        surface.SetMaterial( whiteMat )
     end
 
     local size = math.max( 1, math.Round( mapDotPixels * scale ) )
@@ -736,3 +749,4 @@ haptic.stopScanSound = stopScanSound
 haptic.drawGround = drawGround
 haptic.drawGroundTop = drawGroundTop
 haptic.sampleScreen = sampleScreen
+haptic.planesStale = function() return planes.version ~= sampledPlaneVersion end

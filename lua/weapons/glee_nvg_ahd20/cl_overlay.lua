@@ -384,7 +384,9 @@ local function drawOverlay( wep, wearer )
 
     -- the only place anything is read off the world: the lens and both maps hold their pixels
     local now = CurTime()
-    if now >= displayAt then
+    -- a new plane set is projected at once rather than waiting for the pass: the covered dots are already
+    -- gone with the commit, and leaving the planes to the next pass blinked them off for up to a tenth of a second
+    if now >= displayAt or haptic.planesStale() then
         displayAt = now + displayEvery
         refreshContacts()
         haptic.sampleScreen()
