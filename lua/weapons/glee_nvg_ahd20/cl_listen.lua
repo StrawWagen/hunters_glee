@@ -20,7 +20,7 @@ local closest = 100 -- sounds this close are the wearer's own, or right on top o
 
 -- the same sound reads bigger the nearer it is heard: full size at the closest the ears catch it, shrinking to
 -- this share at the very edge of its reach
-local nearSize = 1.2
+local nearSize = 1.3
 local farSize = 0.6
 
 -- [the place's key] = {
@@ -115,7 +115,7 @@ local function recordSound( key, source, range, size )
     -- bigger the nearer it is heard
     local closeness = 1 - ( distance - closest ) / math.max( range - closest, 1 )
     closeness = math.Clamp( closeness, 0, 1 )
-    contact.size = math.Clamp( size * ( farSize + ( nearSize - farSize ) * closeness ), 0.2, 2 )
+    contact.size = math.Clamp( size * ( farSize + ( nearSize - farSize ) * closeness ), 0.2, 6 )
 
 end
 

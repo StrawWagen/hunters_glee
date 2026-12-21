@@ -16,9 +16,16 @@ local noEmitterRange = 1000
 
 -- louder sounds make bigger blips, sized from the sound's own reach before the hearing boost: the boost
 -- stretches how far the ears listen, not the sound itself, and scaling the blip by the boosted range pinned
--- every one of them to the cap
+-- every one of them to the cap. the footstep-to-explosion span is wide, so the scale is a square root: a
+-- step stays tiny while a blast at the top of the reach comes out several times its size
+local blipSizeFloor = 0.6
+local blipSizeSpan = 2.8 -- added to the floor at full reach
+local blipSizeNearReach = 400 -- reach below this is all floor
+local blipSizeFullReach = 18000 -- reach at or above this is all span
+
 local function blipSize( range )
-    return math.Clamp( range / 2500, 0.6, 1.6 )
+    local share = math.Clamp( ( range - blipSizeNearReach ) / ( blipSizeFullReach - blipSizeNearReach ), 0, 1 )
+    return blipSizeFloor + blipSizeSpan * math.sqrt( share )
 
 end
 
