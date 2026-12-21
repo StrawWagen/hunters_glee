@@ -212,8 +212,8 @@ end
 -- plan's own floor axes and rides with the map as the wearer turns, instead of staying put on the screen as
 -- the lens' stamps do. same square and brackets, sized from the sound's own size so a blast out-reads a step
 
-local topBlipPixels = 2.5 -- 1080p pixels across one unit of a contact's size
-
+-- the same square as on the lens, measured in lens cells, so a loud sound reads as big on the plan as it does
+-- in front of the wearer
 local function drawTopDownContacts( scale )
     local screenW, screenH = ScrW(), ScrH()
     local color = style:Color( deviceRole )
@@ -223,7 +223,7 @@ local function drawTopDownContacts( scale )
         local fade = retiredFade( contact )
         if fade > 0 then
             local x, y = haptic.mapOnPlan( contact.pos )
-            local size = wholePixels( topBlipPixels * ( contact.size or 1 ) * scale )
+            local size = cellsToPx( hitSize * ( contact.size or 1 ) )
             local half = size * 0.5
             local reach = half + boxPad * scale + 1
 
@@ -404,6 +404,10 @@ local function drawOverlay( wep, wearer )
 
     local scale = style:ScaledExact( 1 )
 
+    -- straight ahead: the reference every square's size is measured against
+    local axisX, axisY = projectDirection( 1, 0, 0 )
+    measureCell( axisX, axisY )
+
     -- the wheel's Top Down: the survey's dots from above, on black, with the sound blips over them
     if topDownShowing( wep ) then
         haptic.drawGroundTop( scale, wep:GleeFlipOffset() )
@@ -411,10 +415,6 @@ local function drawOverlay( wep, wearer )
         return
 
     end
-
-    -- straight ahead: the reference every square's size is measured against
-    local axisX, axisY = projectDirection( 1, 0, 0 )
-    measureCell( axisX, axisY )
 
     -- the floor of the picture, so it goes under everything else
     if wep:GetGroundBlips() then haptic.drawGround( scale ) end
