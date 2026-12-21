@@ -365,14 +365,21 @@ local dotList = {} -- which dots fell on the screen this frame
 local function emitDot( x, y, size, color, alpha )
     local x0, y0 = math.floor( x - size * 0.5 ), math.floor( y - size * 0.5 )
     local x1, y1 = x0 + size, y0 + size
+    local r, g, b, a = color.r, color.g, color.b, color.a * alpha
 
-    mesh.Color( color.r, color.g, color.b, color.a * alpha )
+    -- every vertex carries its own colour: the mesh library holds no vertex state between AdvanceVertex calls,
+    -- so a colour set once per quad leaves the other three vertices with whatever the buffer had, which reads
+    -- as a dot flashing random colours
+    mesh.Color( r, g, b, a )
     mesh.Position( x0, y0, 0 )
     mesh.AdvanceVertex()
+    mesh.Color( r, g, b, a )
     mesh.Position( x1, y0, 0 )
     mesh.AdvanceVertex()
+    mesh.Color( r, g, b, a )
     mesh.Position( x1, y1, 0 )
     mesh.AdvanceVertex()
+    mesh.Color( r, g, b, a )
     mesh.Position( x0, y1, 0 )
     mesh.AdvanceVertex()
 
