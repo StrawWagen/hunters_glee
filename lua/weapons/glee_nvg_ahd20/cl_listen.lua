@@ -18,6 +18,11 @@ local fadeTime = 0.4 -- seconds, and over this long it fades out
 
 local closest = 100 -- sounds this close are the wearer's own, or right on top of them
 
+-- the same sound reads bigger the nearer it is heard: full size at the closest the ears catch it, shrinking to
+-- this share at the very edge of its reach
+local nearSize = 1.2
+local farSize = 0.6
+
 -- [the place's key] = {
 --     seen = the last time it was heard
 --     beepedAt = when it last beeped
@@ -106,8 +111,11 @@ local function recordSound( key, source, range, size )
     contact.retireAt = now + holdTime
     contact.fadeTime = fadeTime
 
-    -- louder sounds make bigger squares, so a rifle reads heavier than a footstep
-    contact.size = size
+    -- louder sounds make bigger squares, so a rifle reads heavier than a footstep, and the same sound reads
+    -- bigger the nearer it is heard
+    local closeness = 1 - ( distance - closest ) / math.max( range - closest, 1 )
+    closeness = math.Clamp( closeness, 0, 1 )
+    contact.size = math.Clamp( size * ( farSize + ( nearSize - farSize ) * closeness ), 0.2, 2 )
 
 end
 
