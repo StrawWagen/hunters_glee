@@ -1,7 +1,7 @@
 -- The audio goggles' overlay, included by cl_init.lua.
--- a screen stuck to the wearer's face: a square on every sound heard, a box round it, and how far off it was.
--- under all of that, the ground map the survey has built, and the wheel can trade the whole picture for that
--- map alone, seen from above.
+-- a screen stuck to the wearer's face: a square on every sound heard and a box round it. under all of that,
+-- the ground map the survey has built, and the wheel can trade the whole picture for that map alone, seen
+-- from above with the sound blips over it.
 -- drawn from DrawGleeVision in cl_init.lua, inside the goggles' own picture and before the vignette
 
 local haptic = SWEP.Haptic
@@ -17,7 +17,7 @@ local deviceRole = "text"
 
 -- two strengths for the whole overlay: the squares, and everything else
 -- the squares are fainter, where they overlap they add up, and a crowd of them outshone the box
-local hudAlpha = 0.6 -- the boxes and the text
+local hudAlpha = 0.6 -- the boxes
 local squareAlpha = 0.18 -- a sound's square
 
 -- every size here is in 1080p pixels, times the style's scale, but the squares', which are in grid cells
@@ -32,7 +32,7 @@ end
 -- Where things land on screen ------------------------------------------------
 -- everything is local to the eyes, and the screen is stuck to them, so a direction goes straight onto it
 -- never out into the world and back with ToScreen, floats at map coordinates come back a hundredth of a pixel off
--- whenever you move, and that's enough to flip which pixel the text rounds to, it jiggled
+-- whenever you move, and that's enough to flip which pixel a marker rounds to, it jiggled
 
 -- filled every frame by setView, and read by cl_ground.lua for the map's own marks
 local screen = { midX = 0, midY = 0, focal = 1, w = 0, h = 0 }
@@ -182,8 +182,6 @@ local function drawContact( contact, scale, screenW, screenH )
     surface.SetDrawColor( color.r, color.g, color.b, color.a * squareAlpha * fade )
     surface.DrawRect( math.floor( x - half ), math.floor( y - half ), size, size )
 
-    contact.shownFrame = FrameNumber()
-
     -- each edge rounded on its own, so the box lands whole on its pixels instead of its far edges twitching
     local x0 = math.Round( midX - reach )
     local y0 = math.Round( midY - reach )
@@ -210,10 +208,8 @@ end
 -- The contacts from above ----------------------------------------------------
 -- the same sound blips on the Top Down plan: a sound is a place in the world, so it is put back through the
 -- plan's own floor axes and rides with the map as the wearer turns, instead of staying put on the screen as
--- the lens' stamps do. same square and brackets, sized from the sound's own size so a blast out-reads a step
-
--- the same square as on the lens, measured in lens cells, so a loud sound reads as big on the plan as it does
--- in front of the wearer
+-- the lens' stamps do. the square is measured in lens cells like the one on the lens, so a blast out-reads a
+-- step on the plan as well
 local function drawTopDownContacts( scale )
     local screenW, screenH = ScrW(), ScrH()
     local color = style:Color( deviceRole )
@@ -249,10 +245,10 @@ end
 
 
 -- Top Down -------------------------------------------------------------------
--- the wheel's switch: the survey's dots and nothing else, on black, seen from straight above and turned with
--- the wearer. any key pressed while it's up puts it away, except the ones that move them, so the plan can be
--- read while walking: the client asks the server to clear the switch, and stops drawing at once, so the way
--- out doesn't wait on the round trip.
+-- the wheel's switch: the survey's dots on black, seen from straight above and turned with the wearer, with
+-- the sound blips over them. any key pressed while it's up puts it away, except the ones that move them, so
+-- the plan can be read while walking: the client asks the server to clear the switch, and stops drawing at
+-- once, so the way out doesn't wait on the round trip.
 
 local topArmTime = 0.3 -- seconds after it comes up before a key counts, so a press at the pick can't close it
 local topArmedAt = 0

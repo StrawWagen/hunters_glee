@@ -1,7 +1,7 @@
 
 -- Audio vision. A dim light from the eyes lights the dark and the colours come up stronger and redder.
--- Instead of rays it listens: every sound near the wearer is marked where it was heard, with how far off it was
--- in units, and louder sounds carry farther. And it surveys the ground ahead of it, leaving a permanent mark on
+-- Instead of rays it listens: every sound near the wearer is marked where it was heard, louder sounds carry
+-- farther and read as bigger blips. And it surveys the ground ahead of it, leaving a permanent mark on
 -- every surface flat enough to stand on, kept on the weapon for whoever wears them next. See cl_listen.lua and
 -- cl_ground.lua.
 -- Its wheel adds the survey, the map they draw, that map alone from above, and wiping it, to the goggles' own.
@@ -38,11 +38,11 @@ function SWEP.CellOf( pos )
 end
 
 SWEP.GleeNVG = {
-    lamp = 0.08, -- the eyes' own light, dim: was 0.6 when tuned, now well under a seventh of it
+    lamp = 0.08, -- the eyes' own light, very dim
     lampColor = Color( 70, 70, 100 ),
     lampFarZ = 1200, -- a short throw, it only lights what's close
     gain = 1, -- no brightening, just the colour pass below
-    saturation = 1.2, -- a touch stronger colours, not the full 1.5
+    saturation = 1.2, -- stronger colours
     tint = Color( 230, 230, 255 ),
     vignette = { start = 0.5, finish = 0.95, aspect = "full", roundness = 4 }, -- one tube, a monocular
 }

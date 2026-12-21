@@ -417,6 +417,23 @@ local mapFadeRange = 256 -- how far up or down, in units, until a mark is as dar
 local mapBackdrop = 204 -- the black's alpha: 20% see-through, so the room reads faintly under the plan
 local mapMargin = 64 -- the black runs past the screen's edge, so the flip's slide can't open a gap
 
+-- the plan's axes from the floor's forward and right taken off the yaw alone: the map doesn't pitch when they
+-- look up or down. returned as forward x, forward y, right x, right y and pixels per unit
+local function planAxes()
+    local fx, fy = haptic.eyeForward.x, haptic.eyeForward.y
+    local flat = math.sqrt( fx * fx + fy * fy )
+    if flat < 0.001 then
+        local yaw = math.rad( LocalPlayer():EyeAngles().yaw )
+        fx, fy = math.cos( yaw ), math.sin( yaw )
+        flat = 1
+
+    end
+    fx, fy = fx / flat, fy / flat
+    local perUnit = math.min( haptic.screen.w, haptic.screen.h ) * 0.5 / mapRange
+    return fx, fy, fy, -fx, perUnit
+
+end
+
 local function sampleScreen()
     local count = markCount
     if count == 0 then
@@ -516,19 +533,8 @@ local function sampleScreen()
         end
     end
 
-    -- the plan's dots, from the floor's forward and right taken off the yaw alone: the map doesn't pitch
-    -- when they look up or down
-    local mfx, mfy = fx, fy
-    local flat = math.sqrt( mfx * mfx + mfy * mfy )
-    if flat < 0.001 then
-        local yaw = math.rad( LocalPlayer():EyeAngles().yaw )
-        mfx, mfy = math.cos( yaw ), math.sin( yaw )
-        flat = 1
-
-    end
-    mfx, mfy = mfx / flat, mfy / flat
-    local rx, ry = mfy, -mfx -- the wearer's right, on the floor
-    local perUnit = math.min( screenW, screenH ) * 0.5 / mapRange
+    -- the plan's dots
+    local mfx, mfy, rx, ry, perUnit = planAxes()
 
     for i = 1, count do
         local mx, my, mz = marks[i]:Unpack()
@@ -660,8 +666,9 @@ end
 
 -- The map from above ----------------------------------------------------------
 -- the wheel's Top Down: every mark as a dot on black, seen from straight above, with the way the wearer faces
--- up the screen. nothing else is drawn: no lens, no contacts, no text, and the picture behind is covered
--- rather than mixed with. the dots keep the map's own colours, blue under open sky and yellow under a roof.
+-- up the screen. no lens and no text, and the picture behind is covered rather than mixed with. the dots keep
+-- the map's own colours, blue under open sky and yellow under a roof. the sound blips are drawn over this
+-- by cl_overlay.lua.
 
 -- shiftY is GleeFlipOffset's slide, so the black still covers the screen while the goggles are flipping
 local function drawGroundTop( scale, shiftY )
@@ -752,19 +759,8 @@ end
 -- where a world point lands on the plan from above right now: the same floor axes and scale the map's own
 -- dots are projected through, so a sound's blip sits on the floor it was heard on and turns with the wearer
 local function mapOnPlan( pos )
-    local eye = haptic.eyePos
-    local fx, fy = haptic.eyeForward.x, haptic.eyeForward.y
-    local flat = math.sqrt( fx * fx + fy * fy )
-    if flat < 0.001 then
-        local yaw = math.rad( LocalPlayer():EyeAngles().yaw )
-        fx, fy = math.cos( yaw ), math.sin( yaw )
-        flat = 1
-
-    end
-    fx, fy = fx / flat, fy / flat
-    local rx, ry = fy, -fx
-    local perUnit = math.min( haptic.screen.w, haptic.screen.h ) * 0.5 / mapRange
-    local ox, oy = pos.x - eye.x, pos.y - eye.y
+    local fx, fy, rx, ry, perUnit = planAxes()
+    local ox, oy = pos.x - haptic.eyePos.x, pos.y - haptic.eyePos.y
     return haptic.screen.midX + ( ox * rx + oy * ry ) * perUnit,
         haptic.screen.midY - ( ox * fx + oy * fy ) * perUnit
 

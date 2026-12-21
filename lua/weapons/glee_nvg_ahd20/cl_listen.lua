@@ -9,7 +9,7 @@ local haptic = SWEP.Haptic
 
 
 -- Contacts -------------------------------------------------------------------
--- one per place heard, holding where in the world it was and how far off it was then
+-- one per place heard, holding where in the world it was heard and when it was last heard
 -- a sound stays on the lens for holdTime after it was last heard, then fades out over fadeTime
 
 local detectLife = 10 -- a target counts as new again after this long without being heard
@@ -26,9 +26,8 @@ local farSize = 0.6
 -- [the place's key] = {
 --     seen = the last time it was heard
 --     beepedAt = when it last beeped
---     distance = the last sound's, in units
---     pos = where in the world it was heard; the display pass projects it onto the lens
---     size = how big its square is drawn, from how loud the last sound was
+--     pos = where in the world it was heard; the display pass stamps it onto the screen once
+--     size = how big its square is drawn, from how loud the last sound was and how close it was then
 --     retireAt, fadeTime = when this sound leaves the lens
 --     and cl_overlay.lua keeps what it's drawn as on it
 -- }
@@ -95,8 +94,6 @@ local function recordSound( key, source, range, size )
     elseif contact.retireAt and now >= contact.retireAt + contact.fadeTime then
         -- the old one is gone from the lens: this sighting takes its own place on the screen
         contact.stamped = nil
-        contact.displayX = nil
-        contact.displayY = nil
 
     end
 
