@@ -207,6 +207,47 @@ local function drawContacts( scale )
 end
 
 
+-- The contacts from above ----------------------------------------------------
+-- the same sound blips on the Top Down plan: a sound is a place in the world, so it is put back through the
+-- plan's own floor axes and rides with the map as the wearer turns, instead of staying put on the screen as
+-- the lens' stamps do. same square and brackets, sized from the sound's own size so a blast out-reads a step
+
+local topBlipPixels = 2.5 -- 1080p pixels across one unit of a contact's size
+
+local function drawTopDownContacts( scale )
+    local screenW, screenH = ScrW(), ScrH()
+    local color = style:Color( deviceRole )
+    local margin = 64
+
+    for _, contact in pairs( contacts ) do
+        local fade = retiredFade( contact )
+        if fade > 0 then
+            local x, y = haptic.mapOnPlan( contact.pos )
+            local size = wholePixels( topBlipPixels * ( contact.size or 1 ) * scale )
+            local half = size * 0.5
+            local reach = half + boxPad * scale + 1
+
+            if x + reach >= -margin and x - reach <= screenW + margin
+                and y + reach >= -margin and y - reach <= screenH + margin then
+                surface.SetDrawColor( color.r, color.g, color.b, color.a * 0.75 * fade )
+                surface.DrawRect( math.floor( x - half ), math.floor( y - half ), size, size )
+
+                local x0 = math.Round( x - reach )
+                local y0 = math.Round( y - reach )
+                local w = math.Round( x + reach ) - x0
+                local h = math.Round( y + reach ) - y0
+                local line = wholePixels( boxLine * scale )
+                local arm = math.max( line, math.floor( math.min( bracketMax * scale, math.min( w, h ) * bracketShare ) ) )
+
+                surface.SetDrawColor( color.r, color.g, color.b, color.a * hudAlpha * fade )
+                drawBrackets( x0, y0, w, h, line, arm )
+
+            end
+        end
+    end
+end
+
+
 -- Top Down -------------------------------------------------------------------
 -- the wheel's switch: the survey's dots and nothing else, on black, seen from straight above and turned with
 -- the wearer. any key pressed while it's up puts it away, except the ones that move them, so the plan can be
@@ -363,9 +404,10 @@ local function drawOverlay( wep, wearer )
 
     local scale = style:ScaledExact( 1 )
 
-    -- the wheel's Top Down: the survey's dots alone, from above, on black, and none of the rest
+    -- the wheel's Top Down: the survey's dots from above, on black, with the sound blips over them
     if topDownShowing( wep ) then
         haptic.drawGroundTop( scale, wep:GleeFlipOffset() )
+        drawTopDownContacts( scale )
         return
 
     end

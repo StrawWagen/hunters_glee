@@ -749,11 +749,34 @@ local function drawGroundTop( scale, shiftY )
 end
 
 
+-- where a world point lands on the plan from above right now: the same floor axes and scale the map's own
+-- dots are projected through, so a sound's blip sits on the floor it was heard on and turns with the wearer
+local function mapOnPlan( pos )
+    local eye = haptic.eyePos
+    local fx, fy = haptic.eyeForward.x, haptic.eyeForward.y
+    local flat = math.sqrt( fx * fx + fy * fy )
+    if flat < 0.001 then
+        local yaw = math.rad( LocalPlayer():EyeAngles().yaw )
+        fx, fy = math.cos( yaw ), math.sin( yaw )
+        flat = 1
+
+    end
+    fx, fy = fx / flat, fy / flat
+    local rx, ry = fy, -fx
+    local perUnit = math.min( haptic.screen.w, haptic.screen.h ) * 0.5 / mapRange
+    local ox, oy = pos.x - eye.x, pos.y - eye.y
+    return haptic.screen.midX + ( ox * rx + oy * ry ) * perUnit,
+        haptic.screen.midY - ( ox * fx + oy * fy ) * perUnit
+
+end
+
+
 -- What the other files use --------------------------------------------------
 
 haptic.groundThink = groundThink
 haptic.stopScanSound = stopScanSound
 haptic.drawGround = drawGround
 haptic.drawGroundTop = drawGroundTop
+haptic.mapOnPlan = mapOnPlan
 haptic.sampleScreen = sampleScreen
 haptic.planesStale = function() return planes.version ~= sampledPlaneVersion end
