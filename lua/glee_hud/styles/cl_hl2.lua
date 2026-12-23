@@ -5,6 +5,8 @@
     ask any style for is listed here. An unregistered style draws as this one.
 --]]-------------------------------------
 
+local smallSize = 22
+local mediumSize = 28
 local mediumLargeSize = 34
 
 terminator_Extras.glee_RegisterStyle( "hl2", {
@@ -16,11 +18,11 @@ terminator_Extras.glee_RegisterStyle( "hl2", {
 
     fonts = {
         tiny        = { size = 16, weight = 1000 }, -- two lines of it fit beside a mediumLarge line
-        small       = { size = 22, weight = 1000 },
+        small       = { size = smallSize, weight = 1000 },
         notice      = { size = 24, weight = 1000 }, -- the notice feed's, see cl_noticefeed.lua
         noticeDescription = { size = 20, weight = 1000 },
         noticeBadge = { size = 16, weight = 1000 }, -- at a notice icon's top left, like a weapon's slot
-        medium      = { size = 28, weight = 1000 },
+        medium      = { size = mediumSize, weight = 1000 },
         mediumLarge = { size = mediumLargeSize, weight = 2000, scanlines = 1 },
         placing     = { size = 40, weight = 1000 }, -- the readout while placing something
         hintUrgent  = { size = 40, weight = 2000 }, -- a hint that must never be missed, see cl_topleftinfo.lua
@@ -28,6 +30,9 @@ terminator_Extras.glee_RegisterStyle( "hl2", {
         -- A name is whatever the player typed, and the decorative faces lack the glyphs, so
         -- it names its own face. sizeMul 1 keeps it this size in a style that shrinks its face
         playerName = { size = mediumLargeSize, sizeMul = 1, font = "Trebuchet MS", weight = 1000 },
+        -- the same, for names in a line of medium or small text
+        playerNameMedium = { size = mediumSize, sizeMul = 1, font = "Trebuchet MS", weight = 1000 },
+        playerNameSmall = { size = smallSize, sizeMul = 1, font = "Trebuchet MS", weight = 1000 },
 
         -- the engine's own, sized by resolution band in ClientScheme.res
         targetID = "TargetID",

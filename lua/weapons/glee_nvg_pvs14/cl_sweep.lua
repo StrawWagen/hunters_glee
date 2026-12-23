@@ -196,6 +196,7 @@ local retireFade = 0.3 -- seconds
 --     seen = the last hit
 --     beepedAt = when it last beeped
 --     name = worked out once, on first contact
+--     nameIsNick = whether name is one someone typed, see nameOf
 --     hits, hitCount, hitTotal = see recordHit
 --     retireRay, fadeRays = its newest hit's
 --     and cl_overlay.lua keeps its eased box on it
@@ -267,6 +268,7 @@ local function recordHit( ent, localDir, bare, retireRay )
     if not contact then
         contact = {
             name = nameOf( ent ),
+            nameIsNick = isfunction( ent.Nick ), -- the test GetNameOfBot and nameOf go by
             hits = {},
             hitCount = 0,
             hitTotal = 0,

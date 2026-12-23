@@ -450,6 +450,7 @@ end
 -- side by side, stacked up on the narrowest cone, where a line would stick out past it either side
 
 local textFont = "small"
+local nickFont = "playerNameSmall" -- a name someone typed, see contact.nameIsNick
 local textGap = 12 -- off the cone's outermost ring, and off the screen's edge
 local textSeparator = "     "
 local textColor = Color( 0, 0, 0 ) -- scratch, the role's colour is copied in each time
@@ -469,10 +470,11 @@ end
 local pieceW, pieceH = {}, {}
 
 -- pieces[1] to pieces[count], the whole row's width and height
-local function measureRow( pieces, count, stacked )
+-- fonts[i] is each piece's font role, nil for all of them in textFont
+local function measureRow( pieces, count, stacked, fonts )
     local totalW, totalH = 0, 0
     for i = 1, count do
-        local w, h = style:Measure( pieces[i], textFont )
+        local w, h = style:Measure( pieces[i], fonts and fonts[i] or textFont )
         pieceW[i], pieceH[i] = w, h
         if stacked then
             totalW, totalH = math.max( totalW, w ), totalH + h
@@ -493,12 +495,12 @@ end
 
 -- the row measureRow just measured, centred on x, top at y
 -- alphas[i] is each piece's share of the faintness, nil for all of it
+-- fonts[i] as measureRow's
 -- each piece's left edge goes in startX[i], its bottom right corner in endX[i], endY[i]
 local startX, endX, endY = {}, {}, {}
 
-local function drawRow( pieces, count, stacked, totalW, x, y, alphas )
+local function drawRow( pieces, count, stacked, totalW, x, y, alphas, fonts )
     local color = style:Color( deviceRole )
-    local font = style:Font( textFont )
     local gap = not stacked and style:Measure( textSeparator, textFont ) or 0
     -- text only lands on whole pixels, so it's snapped here, before the ends are kept
     -- left to draw.SimpleText, it rounds its own way, and the lines off the ends jiggle against it
@@ -510,7 +512,7 @@ local function drawRow( pieces, count, stacked, totalW, x, y, alphas )
         local pieceX = stacked and math.Round( x - w * 0.5 ) or left
 
         textColor:SetUnpacked( color.r, color.g, color.b, color.a * hudAlpha * ( alphas and alphas[i] or 1 ) )
-        draw.SimpleText( pieces[i], font, pieceX, y, textColor )
+        draw.SimpleText( pieces[i], style:Font( fonts and fonts[i] or textFont ), pieceX, y, textColor )
         startX[i], endX[i], endY[i] = pieceX, pieceX + w, y + h
 
         if stacked then
@@ -560,13 +562,15 @@ end
 -- over the cone, one per name, however many share it, alphabetical so they keep their places
 -- each underlined, a line from the underline's end down to the middle of every box going by it
 
-local names, nameAlphas = {}, {}
+local names, nameAlphas, nameFonts = {}, {}, {}
 local nameIndex = {} -- [name] = its place in names, this frame
+local nameIsNick = {} -- [name] = true if it's one someone typed, this frame
 
 local function drawNames( wep, x, highest, scale )
     local frame = FrameNumber()
     local count = 0
     table.Empty( nameIndex )
+    table.Empty( nameIsNick )
 
     -- only the boxes drawContact drew this frame
     for _, contact in pairs( contacts ) do
@@ -574,6 +578,7 @@ local function drawNames( wep, x, highest, scale )
             count = count + 1
             names[count] = contact.name
             nameIndex[contact.name] = count
+            nameIsNick[contact.name] = contact.nameIsNick
 
         end
     end
@@ -587,6 +592,7 @@ local function drawNames( wep, x, highest, scale )
     for i = 1, count do
         nameIndex[names[i]] = i
         nameAlphas[i] = 0
+        nameFonts[i] = nameIsNick[names[i]] and nickFont or textFont
 
     end
 
@@ -600,9 +606,9 @@ local function drawNames( wep, x, highest, scale )
     end
 
     local stacked = isStacked( wep )
-    local totalW, totalH = measureRow( names, count, stacked )
+    local totalW, totalH = measureRow( names, count, stacked, nameFonts )
     local y = math.max( highest - textClearance( scale ) - totalH, textGap * scale )
-    drawRow( names, count, stacked, totalW, x, y, nameAlphas )
+    drawRow( names, count, stacked, totalW, x, y, nameAlphas, nameFonts )
 
     local color = style:Color( deviceRole )
 

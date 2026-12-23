@@ -23,6 +23,7 @@
 local GAMEMODE = GAMEMODE or GM
 
 local FONT = "medium"
+local NAME_FONT = "playerNameMedium" -- a plain face, a dead talker's row is in soulthought's
 local DESCRIPTION_FONT = "noticeDescription"
 local HOLD_TIME = 1.5 -- seconds a row stays after they stop, so the pauses between words don't bounce the stack
 local FADE_SPEED = 510 -- alpha lost per second, out of 255
@@ -119,7 +120,6 @@ end
 
 local function newRow( index )
     local box = vgui.Create( "glee_voicebox", GetAutoHidingHUDPanel() )
-    box:SetFont( FONT )
     box:SetDescriptionFont( DESCRIPTION_FONT )
     box:SetFadeSpeed( FADE_SPEED )
     box:SetDoFadeDelays( false )
@@ -134,6 +134,7 @@ local function newRow( index )
         loudness = 0,
         talkingSince = nil, -- your row's, see serverAgrees
         text = nil, -- what the box was last given, so it isn't rewrapped every frame
+        font = nil, -- the same, FONT or NAME_FONT
         situation = nil, -- your row's key in MESSAGES
         kind = nil, -- and in ICONS, "talking" or "chat"
         style = nil,
@@ -309,6 +310,14 @@ local function setText( row, text )
 
 end
 
+local function setFont( row, font )
+    if font == row.font then return end
+
+    row.font = font
+    row.box:SetFont( font )
+
+end
+
 -- yours, who hears you, talking wins over a message
 local function showMine( row, me, speaking, talking )
     local box = row.box
@@ -329,6 +338,7 @@ local function showMine( row, me, speaking, talking )
     local situation = situationOf( me )
     local lines = MESSAGES[situation][kind]
 
+    setFont( row, FONT )
     box:SetIcon( icon( ICONS[kind] ), draw.GetFontHeight( box:GetResolvedFont() ) )
     setText( row, lines[1] )
     box:SetDescription( lines[2] )
@@ -341,6 +351,7 @@ local function showTheirs( row, ply )
     box:SetAvatar( ply )
     box:SetIcon( nil )
     box:SetDescription( nil )
+    setFont( row, NAME_FONT )
     setText( row, IsValid( ply ) and ply:Nick() or UNKNOWN_NAME )
 
 end
