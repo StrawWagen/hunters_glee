@@ -78,6 +78,7 @@ hook.Add( "KeyPress", "WallKickKeyPress", function( ply, key )
             local accumulatedNormal = Vector( 0, 0, 0 )
             local hit = false
             local hitCount = 0
+            local exclude = table.Add( ply:GetChildren(), {ply} )
             for i = 0, ( traceCount - 1 ) do
 
                 // Our traces are from the bottom of the player to partway up their full height
@@ -86,7 +87,7 @@ hook.Add( "KeyPress", "WallKickKeyPress", function( ply, key )
                 local tr = util.TraceLine( {
                     start = traceStartPos,
                     endpos = traceStartPos + ( ply:GetRight() * traceDistance * dir ),
-                    filter = ply,
+                    filter = exclude,
                 } )
                 
                 
