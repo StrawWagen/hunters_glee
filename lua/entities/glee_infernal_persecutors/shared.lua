@@ -244,7 +244,7 @@ function ENT:Place()
     end
 
     GAMEMODE:AddMischievousness( self.player, 10, "summoned infernal hecklers" )
-    local guiltyPlacement = self.PersistGuiltAdded and self.PersistGuiltAdded > 0 and not GAMEMODE:PartialClassInSpawnPool( "terminator_nextbot_infernalskeleton_big" )
+    local guiltyPlacement = self.PersistGuiltAdded and self.PersistGuiltAdded > 0 and not GAMEMODE:PartialClassIsInSpawnPool( "terminator_nextbot_infernalskeleton_big" )
     if guiltyPlacement then
         GAMEMODE:AddItemGuilt( self.player, self.PersistGuiltAdded, "Your guilt grows..." )
 
