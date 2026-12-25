@@ -22,7 +22,6 @@ local slopsGlee = {
     chanceToBeVotable = 1,
     maxSpawnCount = "default*3",
     roundEndSound = "hunters_glee/slop/tv/wheelfortune/1.mp3",
-    roundStartSound = "hunters_glee/music/VACANT/red_rolling_scoreball.ogg",
 
     importedMiserySpawns = {
         { name = "hunters_glee_loreacc_nightmare" },
