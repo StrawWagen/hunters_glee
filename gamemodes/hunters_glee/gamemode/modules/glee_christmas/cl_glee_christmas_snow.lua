@@ -32,19 +32,32 @@ terminator_Extras.glee_SnowGround = terminator_Extras.glee_SnowGround or {
 }
 local ground = terminator_Extras.glee_SnowGround
 
+-- GetTexture hands back a texture named "error" when the material has none, and its IsError() is false
+local function getTextureOrNil( mat, param )
+    local texture = mat:GetTexture( param )
+    if not texture or texture:GetName() == "error" then return end
+
+    return texture
+
+end
+
 local function snowMaterial( mat )
     local name = mat:GetName()
     if not ground.originals[name] then
         ground.originals[name] = {
             mat = mat,
-            basetexture = mat:GetTexture( "$basetexture" ),
-            basetexture2 = mat:GetTexture( "$basetexture2" ),
+            basetexture = getTextureOrNil( mat, "$basetexture" ),
+            basetexture2 = getTextureOrNil( mat, "$basetexture2" ),
             color2 = mat:GetVector( "$color2" ),
         }
     end
 
     mat:SetTexture( "$basetexture", "nature/snowfloor002a" )
-    mat:SetTexture( "$basetexture2", "nature/snowfloor002a" )
+    -- only blends have a second texture, giving one to anything else turns displacements invisible
+    if ground.originals[name].basetexture2 then
+        mat:SetTexture( "$basetexture2", "nature/snowfloor002a" )
+
+    end
     mat:SetVector( "$color2", snowTint )
 
 end
