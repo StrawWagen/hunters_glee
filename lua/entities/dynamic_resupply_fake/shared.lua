@@ -11,6 +11,9 @@ ENT.Spawnable   = true
 ENT.AdminOnly    = game.IsDedicated()
 ENT.Category    = "Hunter's Glee"
 
+-- what it can drop, one entry gets picked
+-- count, optional, how many of it to drop
+-- weight, optional, how likely it is next to the others, 1 if not set, 0.5 is half as likely
 -- can't just set a table per-based entity, thanks garry
 function ENT:commonCreationOptions()
     local tbl = {
@@ -68,6 +71,24 @@ local function randomInSphere( radius )
 
 end
 
+local function pickOption( options )
+    local totalWeight = 0
+    for _, option in ipairs( options ) do
+        totalWeight = totalWeight + ( option.weight or 1 )
+
+    end
+
+    local roll = math.Rand( 0, totalWeight )
+    for _, option in ipairs( options ) do
+        roll = roll - ( option.weight or 1 )
+        if roll <= 0 then return option end
+
+    end
+
+    return options[#options] -- float error can leave a sliver of the roll
+
+end
+
 function ENT:Initialize()
     if SERVER then
         self:SetNoDraw( true )
@@ -80,7 +101,7 @@ function ENT:Initialize()
 
         end
 
-        local selected = table.Random( toCreate )
+        local selected = pickOption( toCreate )
 
         local count = selected.count or 1
         local class = selected.class
