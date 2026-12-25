@@ -152,8 +152,22 @@ local manhackCount = 5
 local manhackLifetime = 240 -- same as the manhack crate's
 local beartrapCount = 8
 local beartrapRingRadius = 55 -- tight enough that any step out snaps one
+local glandBurnTime = 30 -- longer than it takes to blow, so it can't burn out and leave a dud
+local glandPileCount = 10
 local coalCount = { min = 1, max = 6 } -- by severity, they're big lumps
 local upOffset = Vector( 0, 0, 20 )
+
+local function spawnGland( pos )
+    local bomb = ents.Create( "termhunt_bombbig" )
+    if not IsValid( bomb ) then return end
+
+    bomb:SetPos( pos + upOffset )
+    bomb:SetAngles( AngleRand() )
+    bomb:Spawn()
+
+    return bomb
+
+end
 
 -- weight.min is how likely it is at severityGuilt.min, weight.max at severityGuilt.max
 -- minGuilt, optional, it's never picked at or below this many days of guilt
@@ -261,6 +275,32 @@ local punishments = {
             tnt:SetAngles( Angle( 0, math.random( -180, 180 ), 0 ) )
             tnt:Spawn()
 
+        end,
+    },
+    { -- a big gland bomb, already burning, it goes off once the fire's eaten through its health
+        weight = { min = 1, max = 3 },
+        punish = function( pos )
+            local bomb = spawnGland( pos )
+            if not IsValid( bomb ) then return end
+
+            bomb:Ignite( glandBurnTime )
+
+        end,
+    },
+    { -- a whole box of them, scattered, not burning, very rare
+        weight = { min = 0.1, max = 0.5 },
+        minGuilt = 35, -- VERY_GUILTY, see sh_guilt.lua
+        punish = function( pos )
+            for _ = 1, glandPileCount do
+                local bomb = spawnGland( pos )
+                if not IsValid( bomb ) then return end
+
+                local phys = bomb:GetPhysicsObject()
+                if IsValid( phys ) then
+                    phys:SetVelocity( VectorRand() * 200 + Vector( 0, 0, 250 ) )
+
+                end
+            end
         end,
     },
     { -- a rumbler
