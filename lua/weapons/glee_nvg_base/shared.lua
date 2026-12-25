@@ -49,7 +49,6 @@ SWEP.GleeNVG = {}
 -- goggles that draw into the world itself define SWEP:DrawGleeWorld( wearer ), clientside
 -- it's drawn after everything else in the world, so it's in the picture the vision starts from. see glee_nvg_t7_deep
 
-
 --[[---------------------------------------------------------
     SWEP:CurrentVignette
     @desc The vignette drawn this frame. Goggles with a setting for it override this, see glee_nvg_t7.
