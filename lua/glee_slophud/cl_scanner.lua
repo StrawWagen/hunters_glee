@@ -1,6 +1,6 @@
 
 -- What the Slop HUD bargain says about everyone else
--- names on players, hunters and loot crates marked through walls, and something over the head of whoever's talking
+-- names on players, hunters, loot crates and presents marked through walls, and something over the head of whoever's talking
 --
 -- Slop HUD, https://steamcommunity.com/sharedfiles/filedetails/?id=3701867447
 -- by https://steamcommunity.com/profiles/76561198836492014
@@ -39,6 +39,10 @@ local lootCrateModel = "models/items/item_item_crate.mdl" -- a manhack crate is 
 local lootCrateLabel = "LOOT CRATE"
 local lootCrateBangs = { 1, 12 } -- how many !s, each crate keeps its own
 local lootCrateArrow = "\\/"
+
+-- gleemas presents, they shout the same way
+local presentClass = "glee_christmas_present"
+local presentLabel = "WRAPPED JOY!!!!!!!!"
 
 -- it shouts like the no ammo text, same font and movement, much smaller, see cl_noammo.lua
 local lootFont = "glee_slop_lootcrate"
@@ -125,15 +129,20 @@ local function drawRow( layout, x, y, now, flashing )
     end
 end
 
--- x, y is the crate, the label is over it with the arrow under that
-local function drawLootCrate( x, y, bangs )
+local function crateLabel( bangs )
+    return lootCrateLabel .. string.rep( "!", bangs )
+
+end
+
+-- x, y is the loot, the label is over it with the arrow under that
+local function drawLootLabel( x, y, text )
     local now = CurTime()
     local flashing = terminator_Extras.glee_FlashingLightsOn() -- without it, the same colours held still
 
     -- gaps in it, hard cuts
     if flashing and math.floor( now * lootBlinksPerSecond ) % 4 == 3 then return end
 
-    local label = layoutOf( lootCrateLabel .. string.rep( "!", bangs ) )
+    local label = layoutOf( text )
     local arrow = layoutOf( lootCrateArrow )
 
     local pulse = 1 + math.abs( math.sin( now * lootPulsePerSecond ) ) * lootPulseAmount
@@ -283,9 +292,11 @@ return function( slop )
     -- every hunter in range, marked through the walls
     -- and when you're scared enough, a few that aren't there
     -- loot crates are found by the same scan, and are as easily made up
+    -- presents are too, but those are always real
 
     local threats = {}
     local lootCrates = {}
+    local presents = {}
     local skulls = {}
     local crateBangs = setmetatable( {}, { __mode = "k" } )
     local nextThreatScan = 0
@@ -305,6 +316,7 @@ return function( slop )
         nextThreatScan = CurTime() + threatScanInterval
         threats = {}
         lootCrates = {}
+        presents = {}
         skulls = {}
 
         for _, ent in ipairs( ents.FindInSphere( slop.owner:GetPos(), scanRadius ) ) do
@@ -315,6 +327,9 @@ return function( slop )
                 local class = ent:GetClass()
                 if class == skullPickupClass then
                     skulls[#skulls + 1] = ent
+
+                elseif class == presentClass then
+                    presents[#presents + 1] = ent
 
                 elseif class == lootCrateClass or ( class == "prop_physics" and string.lower( ent:GetModel() or "" ) == lootCrateModel ) then
                     lootCrates[#lootCrates + 1] = ent
@@ -355,9 +370,17 @@ return function( slop )
             local screen = ent:WorldSpaceCenter():ToScreen()
             if screen.visible then
                 crateBangs[ent] = crateBangs[ent] or math.random( lootCrateBangs[1], lootCrateBangs[2] )
-                drawLootCrate( screen.x, screen.y, crateBangs[ent] )
+                drawLootLabel( screen.x, screen.y, crateLabel( crateBangs[ent] ) )
 
             end
+
+        end
+
+        for _, ent in ipairs( presents ) do
+            if not IsValid( ent ) then continue end
+
+            local screen = ent:WorldSpaceCenter():ToScreen()
+            if screen.visible then drawLootLabel( screen.x, screen.y, presentLabel ) end
 
         end
 
@@ -386,7 +409,7 @@ return function( slop )
 
         end
 
-        if CurTime() <= falseLootUntil then drawLootCrate( falseLootX, falseLootY, falseLootBangs ) end
+        if CurTime() <= falseLootUntil then drawLootLabel( falseLootX, falseLootY, crateLabel( falseLootBangs ) ) end
 
     end
 

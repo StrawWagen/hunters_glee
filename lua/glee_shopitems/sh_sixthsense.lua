@@ -185,7 +185,7 @@ addSenseRule( "smg_grenades", { classes = { "item_ammo_smg1_grenade" }, type = a
 addSenseRule( "rpg_rounds", { classes = { "item_rpg_round" }, type = ammoFor( "weapon_rpg" ), size = 50 } )
 
 addSenseRule( "pickup", {
-    classes = { "termhunt_skull_pickup", "termhunt_score_pickup", "item_item_crate" },
+    classes = { "termhunt_skull_pickup", "termhunt_score_pickup", "item_item_crate", "glee_christmas_present" },
     type = SENSE_LOOT,
     size = 50,
 } )

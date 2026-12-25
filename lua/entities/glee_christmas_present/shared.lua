@@ -28,13 +28,11 @@ if CLIENT then
         },
     }
 
-    function ENT:Initialize()
-        terminator_Extras.AttachMyExtraModels( self, self.MyExtraModels )
-
-    end
-
-    function ENT:OnReloaded()
-        terminator_Extras.AttachMyExtraModels( self, self.MyExtraModels )
+    -- drawn by hand, not attached
+    -- attached ribbons got left at the map's origin, when their present was dormant or hadn't drawn yet
+    function ENT:Draw( flags )
+        self:DrawModel( flags )
+        terminator_Extras.DrawMyExtraModels( self, self.MyExtraModels, flags )
 
     end
 
@@ -140,8 +138,10 @@ local function summonInfernal( class, pos )
 
 end
 
+local infernalFireLifetime = 3 -- about as long as the persecutors' burns
+
 local function infernalBurst( pos )
-    terminator_Extras.DoPFXAtPos( "fire_large_01", pos )
+    terminator_Extras.DoPFXAtPos( "fire_large_01", pos, infernalFireLifetime )
     sound.Play( "ambient/fire/gascan_ignite1.wav", pos, 90, 75 )
 
 end

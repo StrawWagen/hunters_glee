@@ -62,7 +62,14 @@ if engine.ActiveGamemode() == "hunters_glee" then
 end
 
 if SERVER then
-    function terminator_Extras.DoPFXAtPos( effString, pos )
+    --[[---------------------------------------------------------
+        terminator_Extras.DoPFXAtPos
+        @desc Plays a particle effect at a position, for every client that can see it.
+        @param effString: The particle system's name.
+        @param pos: Where to play it.
+        @param lifetime: Optional, seconds until it stops. Looping effects, like the engine's fires, burn until the map changes without it.
+    ---------------------------------------------------------]]
+    function terminator_Extras.DoPFXAtPos( effString, pos, lifetime )
         if not precached then doPrecache() end
         timer.Simple( 0, function()
             local recipFilter = RecipientFilter()
@@ -71,6 +78,7 @@ if SERVER then
                 net.WriteUInt( TYPE_ATPOS, 4 )
                 net.WriteString( effString )
                 net.WriteVector( pos )
+                net.WriteFloat( lifetime or 0 )
             net.Send( recipFilter )
 
         end )
@@ -177,7 +185,20 @@ else
             local effString = net.ReadString()
             local pos = net.ReadVector()
 
-            ParticleEffect( effString, pos, Angle( 0, 0, 0 ) )
+            local lifetime = net.ReadFloat()
+
+            if lifetime <= 0 then
+                ParticleEffect( effString, pos, Angle( 0, 0, 0 ) )
+                return
+
+            end
+
+            local pfx = CreateParticleSystemNoEntity( effString, pos )
+            timer.Simple( lifetime, function()
+                if not IsValid( pfx ) then return end
+                pfx:StopEmission()
+
+            end )
 
         elseif readType == TYPE_EFFECT then
             local effName = net.ReadString()

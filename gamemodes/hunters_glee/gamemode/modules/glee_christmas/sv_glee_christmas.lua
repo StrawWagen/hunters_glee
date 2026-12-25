@@ -92,8 +92,8 @@ cvars.AddChangeCallback( "huntersglee_christmas", rollSnow, "glee_christmas_snow
 
 -- Spawns
 
-local loosePresentsPeak = 25 -- most loose presents on the map at once, on Christmas Day
-local presentRefillPeak = 60 -- seconds before an opened present is replaced, on Christmas Day, longer as the days go by
+local loosePresentsPeak = 50 -- most loose presents on the map at once, on Christmas Day
+local presentRefillPeak = 30 -- seconds before an opened present is replaced, on Christmas Day, longer as the days go by
 
 -- maxCount is how many are kept on the map, not a total, an opened present gets replaced
 -- so the refill delay is what really decides how many come out of a round
@@ -113,9 +113,9 @@ local function treeCount( day, intensity )
     if day < christmasDay - 10 then return 0 end
     if day < christmasDay - 5 then return math.random( 1, 2 ) end
     if day < christmasDay then return math.random( 2, 3 ) end
-    if day == christmasDay then return math.random( 4, 5 ) end
+    if day == christmasDay then return math.random( 8, 10 ) end
 
-    return math.max( 1, math.Round( 5 * intensity ) )
+    return math.max( 1, math.Round( 10 * intensity ) )
 
 end
 
