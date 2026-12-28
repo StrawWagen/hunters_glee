@@ -107,8 +107,8 @@ if CLIENT then
 end
 
 ENT.CoroutineThresh = terminator_Extras.baseCoroutineThresh / 75
-ENT.ThreshMulIfDueling = 4 -- thresh is multiplied by this amount if we're closer than DuelEnemyDist
-ENT.ThreshMulIfClose = 2 -- if we're closer than DuelEnemyDist * 2
+ENT.ThreshMulIfDueling = 3 -- thresh is multiplied by this amount if we're closer than DuelEnemyDist
+ENT.ThreshMulIfClose = 1.5 -- if we're closer than DuelEnemyDist * 2
 ENT.MaxPathingIterations = 2500
 
 ENT.JumpHeight = 150
@@ -509,273 +509,272 @@ end
 local leapCooldown = { 4, 8 } -- seconds, after a leap at the enemy
 local leapRecheck = 0.5 -- seconds, after a leap we couldn't make
 
-function ENT:DoCustomTasks( defaultTasks )
-    self.TaskList = {
-        ["shooting_handler"] = defaultTasks["shooting_handler"],
-        ["enemy_handler"] = defaultTasks["enemy_handler"],
+ENT.MyTasksReplaceBase = true
+ENT.MyTasks = {
+    ["shooting_handler"] = true,
+    ["enemy_handler"] = true,
 
-        ["movement_handler"] = {
-            StartsOnInitialize = true,
+    ["movement_handler"] = {
+        StartsOnInitialize = true,
 
-            BehaveUpdateMotion = function( self, data )
-                local myTbl = entMeta.GetTable( self )
-                local myNav = myTbl.GetCurrentNavArea( self, myTbl )
-                if not IsValid( myNav ) then
-                    local goDir = myTbl.loco:GetVelocity()
-                    local speed = goDir:Length()
-                    if speed < 10 then
-                        goDir = VectorRand()
-
-                    else
-                        goDir.x = goDir.x / speed
-                        goDir.y = goDir.y / speed
-                        goDir.z = goDir.z / speed
-
-                    end
-
-                    local goPos = self:GetPos() + goDir * 100
-
-                    myTbl.GotoPosSimple( self, myTbl, goPos, 35, true )
-
-                elseif self.IsSeeEnemy then
-                    self:TaskComplete( "movement_handler" )
-                    self:StartTask( "movement_duelenemy", "i found an enemy" )
+        BehaveUpdateMotion = function( self, data )
+            local myTbl = entMeta.GetTable( self )
+            local myNav = myTbl.GetCurrentNavArea( self, myTbl )
+            if not IsValid( myNav ) then
+                local goDir = myTbl.loco:GetVelocity()
+                local speed = goDir:Length()
+                if speed < 10 then
+                    goDir = VectorRand()
 
                 else
-                    self:TaskComplete( "movement_handler" )
-                    self:StartTask( "movement_wander", "i dont see an enemy" )
+                    goDir.x = goDir.x / speed
+                    goDir.y = goDir.y / speed
+                    goDir.z = goDir.z / speed
 
                 end
-            end,
-        },
-        ["movement_duelenemy"] = {
-            BehaveUpdateMotion = function( self, data )
-                local myTbl = entMeta.GetTable( self )
 
-                if myTbl.term_Dead then return end
+                local goPos = self:GetPos() + goDir * 100
 
-                local enemy = myTbl.GetEnemy( self )
+                myTbl.GotoPosSimple( self, myTbl, goPos, 35, true )
 
-                if IsValid( enemy ) and enemy:Alive() then
-                    local gotoPos
-                    local fodder = myTbl.IsFodder
-                    if myTbl.NothingOrBreakableBetweenEnemy then
-                        gotoPos = entMeta.GetPos( enemy )
-                        data.LastPosSeenEnemy = gotoPos
-                        if not fodder then
-                            local enemVelFlattened = enemy:GetVelocity()
-                            enemVelFlattened.z = 0
-                            gotoPos = gotoPos + enemVelFlattened / ( myTbl.DistToEnemy * 0.008 )
+            elseif self.IsSeeEnemy then
+                self:TaskComplete( "movement_handler" )
+                self:StartTask( "movement_duelenemy", "i found an enemy" )
 
-                        end
-                    elseif data.LastPosSeenEnemy then
-                        gotoPos = data.LastPosSeenEnemy
-                        if vecMeta.DistToSqr( entMeta.GetPos( self ), gotoPos ) < 150^2 then
-                            data.LastPosSeenEnemy = nil
-                            data.ClosestToTrail = nil -- headed somewhere new
+            else
+                self:TaskComplete( "movement_handler" )
+                self:StartTask( "movement_wander", "i dont see an enemy" )
 
-                        end
-                    else
-                        gotoPos = myTbl.EnemyLastPos
+            end
+        end,
+    },
+    ["movement_duelenemy"] = {
+        BehaveUpdateMotion = function( self, data )
+            local myTbl = entMeta.GetTable( self )
 
-                    end
+            if myTbl.term_Dead then return end
 
-                    if lostTheTrail( self, myTbl, data, gotoPos ) then
-                        self:TaskComplete( "movement_duelenemy" )
-                        self:StartTask( "movement_wander", { HuntPos = myTbl.EnemyLastPos, HuntUntil = CurTime() + math.Rand( 20, 40 ) }, "they got away, searching" )
-                        return
+            local enemy = myTbl.GetEnemy( self )
+
+            if IsValid( enemy ) and enemy:Alive() then
+                local gotoPos
+                local fodder = myTbl.IsFodder
+                if myTbl.NothingOrBreakableBetweenEnemy then
+                    gotoPos = entMeta.GetPos( enemy )
+                    data.LastPosSeenEnemy = gotoPos
+                    if not fodder then
+                        local enemVelFlattened = enemy:GetVelocity()
+                        enemVelFlattened.z = 0
+                        gotoPos = gotoPos + enemVelFlattened / ( myTbl.DistToEnemy * 0.008 )
 
                     end
+                elseif data.LastPosSeenEnemy then
+                    gotoPos = data.LastPosSeenEnemy
+                    if vecMeta.DistToSqr( entMeta.GetPos( self ), gotoPos ) < 150^2 then
+                        data.LastPosSeenEnemy = nil
+                        data.ClosestToTrail = nil -- headed somewhere new
 
-                    myTbl.SkeleChaseTo( self, myTbl, gotoPos )
-                    if myTbl.Term_Leaps and not fodder and not myTbl.Term_LeapMinimizesHeight and self:IsOnGround() and myTbl.DistToEnemy < myTbl.DuelEnemyDist then
-                        self:Anger( 5 )
-                        local cur = CurTime()
-                        if ( data.NextLeap or 0 ) < cur and self:GetVelocity():Length() <= myTbl.MoveSpeed then
-                            local leapt = myTbl.JumpToPos( self, enemy:GetPos() ) -- jump directly to enemy's pos
-                            if leapt then
-                                data.NextLeap = cur + math.Rand( leapCooldown[1], leapCooldown[2] )
-
-                            else
-                                data.NextLeap = cur + leapRecheck
-
-                            end
-                        end
                     end
-                elseif myTbl.TimeSinceEnemySpotted( self, myTbl ) > math.Rand( 3, 4 ) then
+                else
+                    gotoPos = myTbl.EnemyLastPos
+
+                end
+
+                if lostTheTrail( self, myTbl, data, gotoPos ) then
                     self:TaskComplete( "movement_duelenemy" )
-                    self:StartTask( "movement_handler", "lost enemy for too long" )
-
-                end
-            end,
-            ShouldRun = function( self, data )
-                return self:IsAngry()
-
-            end,
-        },
-        ["movement_wander"] = {
-            OnStart = function( self, data )
-                data.WanderPos = nil
-                data.LastWanderPos = nil
-                data.NextWanderChooseTime = 0
-                data.LookAtVec = Vector( 0, 0, 0 )
-                data.NextLookAt = 0
-
-            end,
-            BehaveUpdateMotion = function( self, data )
-                local myTbl = self:GetTable()
-
-                if myTbl.IsSeeEnemy then
-                    self:TaskComplete( "movement_wander" )
-                    self:StartTask( "movement_handler", "i see an enemy" )
+                    self:StartTask( "movement_wander", { HuntPos = myTbl.EnemyLastPos, HuntUntil = CurTime() + math.Rand( 20, 40 ) }, "they got away, searching" )
                     return
 
                 end
 
-                -- find a random nearby pos on navmesh to wander to
-                -- avoid returning to LastWanderArea > 75% of the time
+                myTbl.SkeleChaseTo( self, myTbl, gotoPos )
+                if myTbl.Term_Leaps and not fodder and not myTbl.Term_LeapMinimizesHeight and self:IsOnGround() and myTbl.DistToEnemy < myTbl.DuelEnemyDist then
+                    self:Anger( 5 )
+                    local cur = CurTime()
+                    if ( data.NextLeap or 0 ) < cur and self:GetVelocity():Length() <= myTbl.MoveSpeed then
+                        local leapt = myTbl.JumpToPos( self, enemy:GetPos() ) -- jump directly to enemy's pos
+                        if leapt then
+                            data.NextLeap = cur + math.Rand( leapCooldown[1], leapCooldown[2] )
+
+                        else
+                            data.NextLeap = cur + leapRecheck
+
+                        end
+                    end
+                end
+            elseif myTbl.TimeSinceEnemySpotted( self, myTbl ) > math.Rand( 3, 4 ) then
+                self:TaskComplete( "movement_duelenemy" )
+                self:StartTask( "movement_handler", "lost enemy for too long" )
+
+            end
+        end,
+        ShouldRun = function( self, data )
+            return self:IsAngry()
+
+        end,
+    },
+    ["movement_wander"] = {
+        OnStart = function( self, data )
+            data.WanderPos = nil
+            data.LastWanderPos = nil
+            data.NextWanderChooseTime = 0
+            data.LookAtVec = Vector( 0, 0, 0 )
+            data.NextLookAt = 0
+
+        end,
+        BehaveUpdateMotion = function( self, data )
+            local myTbl = self:GetTable()
+
+            if myTbl.IsSeeEnemy then
+                self:TaskComplete( "movement_wander" )
+                self:StartTask( "movement_handler", "i see an enemy" )
+                return
+
+            end
+
+            -- find a random nearby pos on navmesh to wander to
+            -- avoid returning to LastWanderArea > 75% of the time
+
+            coroutine_yield()
+
+            local needsNewPathGoal = not data.CurrentTaskGoalPos
+            needsNewPathGoal = needsNewPathGoal or entMeta.GetPos( self ):Distance2D( data.CurrentTaskGoalPos ) < 35
+            needsNewPathGoal = needsNewPathGoal or ( myTbl.GetCurrentSpeed( self ) < 10 and CurTime() > data.NextWanderChooseTime )
+
+            coroutine_yield()
+
+            if needsNewPathGoal then
+                local myPos = self:GetPos()
+                local chosenPos
+                local chosenArea
+
+                local allies = myTbl.GetNearbyAllies( self )
 
                 coroutine_yield()
 
-                local needsNewPathGoal = not data.CurrentTaskGoalPos
-                needsNewPathGoal = needsNewPathGoal or entMeta.GetPos( self ):Distance2D( data.CurrentTaskGoalPos ) < 35
-                needsNewPathGoal = needsNewPathGoal or ( myTbl.GetCurrentSpeed( self ) < 10 and CurTime() > data.NextWanderChooseTime )
+                for _, ally in ipairs( allies ) do
+                    coroutine_yield()
+                    if not IsValid( ally ) then continue end
+                    if not ally.IsSeeEnemy then continue end
 
-                coroutine_yield()
+                    local alliesPos = ally:GetPos()
+                    if alliesPos:DistToSqr( myPos ) < 150^2 then continue end -- already with them, keep moving
+                    if not self:ClearOrBreakable( myPos, alliesPos ) then continue end
 
-                if needsNewPathGoal then
-                    local myPos = self:GetPos()
-                    local chosenPos
-                    local chosenArea
+                    chosenPos = alliesPos
+                    chosenArea = ally:GetCurrentNavArea()
+                    break
 
-                    local allies = myTbl.GetNearbyAllies( self )
+                end
+
+                if not chosenPos then
 
                     coroutine_yield()
+                    local myNav = myTbl.GetCurrentNavArea( self, myTbl )
+                    if not IsValid( myNav ) then
+                        self:TaskComplete( "movement_wander" )
+                        self:StartTask( "movement_handler", "i ended up somewhere wrong!" )
+                        return
 
-                    for _, ally in ipairs( allies ) do
+                    end
+                    local finalAreasToCheck = myTbl.GetSimpleGoalAreas( myNav )
+                    coroutine_yield()
+
+                    local lastArea = data.LastWanderArea
+                    local currsDistToLast
+                    if IsValid( lastArea ) then
+                        currsDistToLast = myNav:GetCenter():Distance( lastArea:GetCenter() )
+
+                    end
+                    local hunting = data.HuntPos and data.HuntUntil > CurTime()
+                    local myDistToHunt = hunting and myPos:Distance( data.HuntPos )
+
+                    local canStandRn = myTbl.CanStandUp( self, myTbl )
+                    for _ = 1, 20 do
+                        if #finalAreasToCheck <= 0 then break end -- math.random( 1, 0 ) errors
                         coroutine_yield()
-                        if not IsValid( ally ) then continue end
-                        if not ally.IsSeeEnemy then continue end
 
-                        local alliesPos = ally:GetPos()
-                        if alliesPos:DistToSqr( myPos ) < 150^2 then continue end -- already with them, keep moving
-                        if not self:ClearOrBreakable( myPos, alliesPos ) then continue end
+                        local area = table.remove( finalAreasToCheck, math.random( 1, #finalAreasToCheck ) )
+                        if not IsValid( area ) then continue end
+                        if currsDistToLast then
+                            local distToLast = area:GetCenter():Distance( lastArea:GetCenter() )
+                            if distToLast < currsDistToLast * math.Rand( 0.9, 1 ) then continue end
 
-                        chosenPos = alliesPos
-                        chosenArea = ally:GetCurrentNavArea()
+                        end
+
+                        local areasCenter = area:GetCenter()
+                        if hunting then
+                            local distToHunt = areasCenter:Distance( data.HuntPos )
+                            if distToHunt > huntRadius and distToHunt > myDistToHunt then continue end
+
+                        end
+
+                        if not canWanderTo( self, myTbl, area, canStandRn ) then continue end
+
+                        chosenPos = areasCenter
+                        chosenArea = area
+                        --debugoverlay.Line( self:WorldSpaceCenter(), chosenPos, 5, Color( 0, 255, 0 ), true )
                         break
 
                     end
 
-                    if not chosenPos then
-
-                        coroutine_yield()
-                        local myNav = myTbl.GetCurrentNavArea( self, myTbl )
-                        if not IsValid( myNav ) then
-                            self:TaskComplete( "movement_wander" )
-                            self:StartTask( "movement_handler", "i ended up somewhere wrong!" )
-                            return
-
-                        end
-                        local finalAreasToCheck = myTbl.GetSimpleGoalAreas( myNav )
-                        coroutine_yield()
-
-                        local lastArea = data.LastWanderArea
-                        local currsDistToLast
-                        if IsValid( lastArea ) then
-                            currsDistToLast = myNav:GetCenter():Distance( lastArea:GetCenter() )
-
-                        end
-                        local hunting = data.HuntPos and data.HuntUntil > CurTime()
-                        local myDistToHunt = hunting and myPos:Distance( data.HuntPos )
-
-                        local canStandRn = myTbl.CanStandUp( self, myTbl )
-                        for _ = 1, 20 do
-                            if #finalAreasToCheck <= 0 then break end -- math.random( 1, 0 ) errors
+                    -- boxed in, any neighbor beats standing here
+                    if not chosenPos and IsValid( myNav ) then
+                        for _, area in RandomPairs( myNav:GetAdjacentAreas() ) do
                             coroutine_yield()
-
-                            local area = table.remove( finalAreasToCheck, math.random( 1, #finalAreasToCheck ) )
                             if not IsValid( area ) then continue end
-                            if currsDistToLast then
-                                local distToLast = area:GetCenter():Distance( lastArea:GetCenter() )
-                                if distToLast < currsDistToLast * math.Rand( 0.9, 1 ) then continue end
-
-                            end
-
-                            local areasCenter = area:GetCenter()
-                            if hunting then
-                                local distToHunt = areasCenter:Distance( data.HuntPos )
-                                if distToHunt > huntRadius and distToHunt > myDistToHunt then continue end
-
-                            end
-
                             if not canWanderTo( self, myTbl, area, canStandRn ) then continue end
 
-                            chosenPos = areasCenter
+                            chosenPos = area:GetCenter()
                             chosenArea = area
-                            --debugoverlay.Line( self:WorldSpaceCenter(), chosenPos, 5, Color( 0, 255, 0 ), true )
                             break
 
                         end
-
-                        -- boxed in, any neighbor beats standing here
-                        if not chosenPos and IsValid( myNav ) then
-                            for _, area in RandomPairs( myNav:GetAdjacentAreas() ) do
-                                coroutine_yield()
-                                if not IsValid( area ) then continue end
-                                if not canWanderTo( self, myTbl, area, canStandRn ) then continue end
-
-                                chosenPos = area:GetCenter()
-                                chosenArea = area
-                                break
-
-                            end
-                        end
-                    end
-
-                    if chosenPos then
-                        data.NextWanderChooseTime = CurTime() + math.Rand( 2, 5 )
-                        data.CurrentTaskGoalPos = chosenPos
-                        data.LastWanderArea = chosenArea
-
                     end
                 end
 
-                if data.CurrentTaskGoalPos then
-                    -- measured from our hull, so it has to be well under the 35 above or we stop before we "arrive"
-                    myTbl.GotoPosSimple( self, myTbl, data.CurrentTaskGoalPos, 5, true )
+                if chosenPos then
+                    data.NextWanderChooseTime = CurTime() + math.Rand( 2, 5 )
+                    data.CurrentTaskGoalPos = chosenPos
+                    data.LastWanderArea = chosenArea
 
-                    if data.NextLookAt > CurTime() then return end
-                    data.NextLookAt = CurTime() + math.Rand( 0.05, 0.2 )
+                end
+            end
 
-                    local lookJitterScale = 25
-                    if self:IsReallyAngry() then
-                        lookJitterScale = 75
+            if data.CurrentTaskGoalPos then
+                -- measured from our hull, so it has to be well under the 35 above or we stop before we "arrive"
+                myTbl.GotoPosSimple( self, myTbl, data.CurrentTaskGoalPos, 5, true )
 
-                    elseif self:IsAngry() then
-                        lookJitterScale = 50
+                if data.NextLookAt > CurTime() then return end
+                data.NextLookAt = CurTime() + math.Rand( 0.05, 0.2 )
 
-                    end
+                local lookJitterScale = 25
+                if self:IsReallyAngry() then
+                    lookJitterScale = 75
 
-                    data.LookAtVec:SetUnpacked(
-                        data.CurrentTaskGoalPos.x + math.random( -lookJitterScale, lookJitterScale ),
-                        data.CurrentTaskGoalPos.y + math.random( -lookJitterScale, lookJitterScale ),
-                        data.CurrentTaskGoalPos.z + math.random( -lookJitterScale, lookJitterScale )
-                    )
-                    self:justLookAt( data.LookAtVec )
-                    myTbl.lastShootingType = "infernalskeleton_wander"
+                elseif self:IsAngry() then
+                    lookJitterScale = 50
 
                 end
 
-            end,
-            ShouldRun = function( self, data )
-                return self:IsReallyAngry()
-
-            end,
-            ShouldWalk = function( self, data )
-                return not self:IsAngry()
+                data.LookAtVec:SetUnpacked(
+                    data.CurrentTaskGoalPos.x + math.random( -lookJitterScale, lookJitterScale ),
+                    data.CurrentTaskGoalPos.y + math.random( -lookJitterScale, lookJitterScale ),
+                    data.CurrentTaskGoalPos.z + math.random( -lookJitterScale, lookJitterScale )
+                )
+                self:justLookAt( data.LookAtVec )
+                myTbl.lastShootingType = "infernalskeleton_wander"
 
             end
-        },
-    }
-end
+
+        end,
+        ShouldRun = function( self, data )
+            return self:IsReallyAngry()
+
+        end,
+        ShouldWalk = function( self, data )
+            return not self:IsAngry()
+
+        end
+    },
+}

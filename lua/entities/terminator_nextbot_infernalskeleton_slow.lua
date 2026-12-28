@@ -8,8 +8,8 @@ ENT.PrintName = "Infernal Ambler"
 ENT.Spawnable = false
 
 ENT.CoroutineThresh = terminator_Extras.baseCoroutineThresh / 100
-ENT.ThreshMulIfDueling = 2.5 -- thresh is multiplied by this amount if we're closer than DuelEnemyDist
-ENT.ThreshMulIfClose = 1.5 -- if we're closer than DuelEnemyDist * 2
+ENT.ThreshMulIfDueling = 2 -- thresh is multiplied by this amount if we're closer than DuelEnemyDist
+ENT.ThreshMulIfClose = 1 -- if we're closer than DuelEnemyDist * 2
 ENT.IsFodder = true
 ENT.IgniteOnHit = false
 ENT.InfernalSkeletonDeathPcf = "glee_infernal_skeleton_death_ambler"
