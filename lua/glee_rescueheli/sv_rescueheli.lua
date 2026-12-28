@@ -15,6 +15,7 @@ local wayfindingHull = 250
 
 rescueHeli.FlightCfg = {
     speedLimit = 4000,
+    brakeRate = 1.5,
     closeToObstacleSpeedLimit = 250,
     tooFarFromGround = 1250,
     tooCloseToGround = 300,

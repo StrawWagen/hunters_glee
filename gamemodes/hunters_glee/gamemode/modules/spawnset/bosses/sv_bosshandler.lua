@@ -21,8 +21,10 @@ function GM:HandleBossDetection( spawnSet )
 
     for _, spawn in ipairs( spawnSet.spawns ) do
         if spawn.isBoss == false then continue end -- explicit opt-out
-        if spawn.difficultyCost > bestCost then
-            bestCost = spawn.difficultyCost
+        if spawn.cargo then continue end -- it drops them off and leaves, it's who it brings
+        local cost = spawn.difficultyCost or 0 -- cargo can leave it out
+        if cost > bestCost then
+            bestCost = cost
             bestSpawn = spawn
 
         end

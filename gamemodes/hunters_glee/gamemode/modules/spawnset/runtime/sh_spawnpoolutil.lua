@@ -22,6 +22,10 @@ if SERVER then
         spawnSet.partialClassCache = {}
         for _, spawn in ipairs( spawnSet.spawns ) do
             spawnSet.spawnPool[spawn.class] = true
+            -- what it really is once it's out, see SpawnAndSetupSpawnEntry
+            local engineClass = scripted_ents.GetMember( spawn.class, "EngineClass" )
+            if engineClass then spawnSet.spawnPool[engineClass] = true end
+
         end
 
         sendPoolTo( spawnSet, player.GetAll() )

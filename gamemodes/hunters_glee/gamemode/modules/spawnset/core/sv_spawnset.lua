@@ -105,6 +105,13 @@ function GM:IsValidSpawnSet( spawnSet )
 
         end
 
+        -- the carrier's side of it, see cargoArgs in sv_hunterspawner
+        if spawn.cargo and not scripted_ents.GetMember( spawn.class, "DropshipHolds" ) then
+            yapErr( spawnSet, ".spawns " .. name .. " has .cargo, but " .. spawn.class .. " can't carry any" )
+            return
+
+        end
+
         if not isRollable( spawn.minCount ) then yapErr( spawnSet, ".spawns " .. name .. " invalid .minCount" ) return end
         if not isRollable( spawn.maxCount ) then yapErr( spawnSet, ".spawns " .. name .. " invalid .maxCount" ) return end
 
@@ -131,7 +138,9 @@ function GM:IsValidSpawnSet( spawnSet )
 
         end
 
-        if not isRollable( spawn.difficultyCost ) then yapErr( spawnSet, ".spawns " .. name .. " invalid .difficultyCost" ) return end
+        -- cargo's paid for by whatever brings it
+        local needsCost = spawn.spawnType ~= "cargo" or spawn.difficultyCost ~= nil
+        if needsCost and not isRollable( spawn.difficultyCost ) then yapErr( spawnSet, ".spawns " .. name .. " invalid .difficultyCost" ) return end
 
         if spawn.cooldown ~= nil and not isRollable( spawn.cooldown ) then yapErr( spawnSet, ".spawns " .. name .. " invalid .cooldown" ) return end
 

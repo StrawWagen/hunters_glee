@@ -173,7 +173,19 @@ end
 -- sv_hunterspawner only acts on these, so an unknown spawnType would register fine and never spawn
 local validSpawnTypes = {
     hunter = true,
+    cargo = true, -- never picked for a wave, it only comes in another entry's .cargo
 }
+
+-- { { name = another entry's, count = 4 }, ... }, count's rolled like any number field, nil's 1
+-- the baker has already checked the names, see bakedCargo
+local function isCargo( dat )
+    for _, item in ipairs( dat ) do
+        if not isRollable( item.count ) then return false, "has an invalid .count for " .. item.name end
+
+    end
+    return true
+
+end
 
 -- never rolled, each checked by its validator
 local unrolledSpawnFieldValidators = {
@@ -189,6 +201,7 @@ local unrolledSpawnFieldValidators = {
     hordeSpawn = boolCheck,
     slots = isTableOfStrings, -- eg { "miniboss" }, see .slotSizes on the spawnset
     canSpawnOnMap = functionCheck, -- function( spawnEntry ), false and the entry never spawns on this map, see sv_spawnsetmapcheck
+    cargo = isCargo, -- the entries it brings, for a .class that carries things, eg brutal_combine_units' dropship, see cargoArgs in sv_hunterspawner
     areaFilter = functionCheck, -- function( spawnEntry, area ), false and the entry won't spawn in that area
 }
 

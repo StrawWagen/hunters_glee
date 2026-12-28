@@ -546,7 +546,7 @@ local mySpawnSet = {
             name = "hunter",                           -- Unique spawn identifier
             prettyName = "A Hunter",                   -- Display name
             class = "terminator_nextbot_snail",        -- Entity class to spawn
-            spawnType = "hunter",                      -- Spawn algorithm type, only "hunter" is supported
+            spawnType = "hunter",                      -- spawns in waves
             difficultyCost = { 10, 15 },               -- Cost range (random)
             countClass = "terminator_nextbot_snail*",  -- Pattern for counting (* = wildcard)
             minCount = { 1 },                          -- Always maintain this many
@@ -630,6 +630,25 @@ Imported entries go after the misery's own `.spawns`, in the order they're liste
 A misery needs `.spawns`, `.importedMiserySpawns`, or both.
 Two entries with the same name is an error, even when they come from different miseries. Rename an imported one with an override.
 `NULL` only means something in overrides, it drops the entry or unsets the field, like it was never written.
+
+An imported dropship can bring anything the misery has, its `cargo` is looked up once every import is in.
+
+```lua
+    importedMiserySpawns = {
+        { name = "zambies_glee" },
+        {
+            name = "combine_dropships",                 -- brutal_combine_units', just a dropship and who rides in it
+            overrides = {
+                combine_dropship = {
+                    cargo = {
+                        { name = "some_zombie", count = { 4, 6 } }, -- one of zambies_glee's entries
+                    },
+                },
+            },
+        },
+    },
+```
+
 `optional = true` on an import skips it when that misery isn't installed, eg one from another addon.
 `needsEveryMisery = true` on the misery itself makes it quietly not load instead, when any misery it borrows or imports from isn't installed.
 
@@ -853,7 +872,7 @@ Sounds must be in a subfolder of `sound/`, so a sound's path always has a `/`.
 | `name` | ✅ | Unique identifier for this spawn entry |
 | `prettyName` | ✅ | Display name |
 | `class` | ✅ | Entity class to spawn |
-| `spawnType` | ✅ | Spawning algorithm type, only supports `"hunter"` presently |
+| `spawnType` | ✅ | `"hunter"` spawns in waves. `"cargo"` never does, it only comes in another entry's `cargo`, and doesn't need a `difficultyCost` |
 | `difficultyCost` | ✅ | Budget cost to spawn, spawns are checked from highest to lowest cost. Paces how many arrive each wave, see How a wave is built |
 | `difficultyNeeded` | ❌ | Difficulty threshold needed to start spawning, good if you want difficult enemies to all start spawning suddenly. 100 is roughly 10 minutes, sooner if waves get wiped |
 | `difficultyStopAfter` | ❌ | Difficulty threshold to stop spawning past, the mirror of `difficultyNeeded`, for enemies that should drop out of the pool later on |
@@ -871,6 +890,7 @@ Sounds must be in a subfolder of `sound/`, so a sound's path always has a `/`.
 |-------|-------------|
 | `cooldown` | Seconds this has to stay gone before it spawns again. A wave can still spawn several, but no more until they've all died or despawned, then the cooldown starts |
 | `slots` | Slots this takes up, eg `{ "miniboss" }`. Only spawns while every one of its slots has room, see the spawnset's `slotSizes` |
+| `cargo` | Other entries this brings with it, by name, eg `{ { name = "combine_soldier", count = 4 } }`, for classes that carry things, like the combine dropship. They get out as full hunters, with everything their own entry says. This entry's `difficultyCost` pays for all of them, their cost, difficulty and `maxCount` are ignored. An override that drops a rider leaves it out, and a carrier with nobody left is dropped too. `optional = true` for a rider that might not be installed |
 | `spawnSameZ` | Prefer spawning at roughly the same height as a player |
 | `spawnAbove` | Prefer spawning above the highest player |
 | `spawnBelow` | Prefer spawning below the lowest player |

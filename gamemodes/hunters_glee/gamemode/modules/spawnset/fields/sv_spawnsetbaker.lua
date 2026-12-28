@@ -41,11 +41,12 @@ end
 -- prerequisites holds each import's misery, already baked, by the import's index
 -- nil for an optional import that isn't installed
 -- imported entries get .importedEntryOriginalSource, the misery that wrote them, rotatingWaves groups by it
+-- returns them, and dropped, [name] = true, every entry an override dropped
 local function mergedSpawns( rawSet, prerequisites )
     local ownSpawns = rawSet.spawns
     local imports = rawSet.importedMiserySpawns
     if ownSpawns == nil and imports == nil then
-        if rawSet.template then return {} end
+        if rawSet.template then return {}, {} end
         yapErr( rawSet, "needs .spawns, .importedMiserySpawns, or both" )
         return
 
@@ -54,6 +55,7 @@ local function mergedSpawns( rawSet, prerequisites )
     if imports ~= nil and not istable( imports ) then yapErr( rawSet, "has invalid .importedMiserySpawns, expected a list like { { name = \"default\" } }" ) return end
 
     local spawns = {}
+    local dropped = {}
     -- [entry name] = { via = the misery it came in through, origin = the misery that wrote it }
     local cameFrom = {}
 
@@ -102,7 +104,7 @@ local function mergedSpawns( rawSet, prerequisites )
             importedNames[entryName] = true
 
             local override = overrides[entryName]
-            if rawequal( override, NULL ) then continue end
+            if rawequal( override, NULL ) then dropped[entryName] = true continue end
             if override ~= nil and not istable( override ) then
                 yapErr( rawSet, ".importedMiserySpawns " .. importName .. " overrides " .. entryName .. " with something that isn't NULL or a table" )
                 return
@@ -158,7 +160,54 @@ local function mergedSpawns( rawSet, prerequisites )
         end
     end
 
-    return spawns
+    return spawns, dropped
+
+end
+
+-- checks every entry's .cargo, once they're all in, so it can name anything the misery ends up with, imported or not
+-- a rider an override dropped is left out, and an entry with no riders left goes with them
+-- returns the entries that are left, nil when it failed
+local function bakedCargo( rawSet, spawns, dropped )
+    local byName = {}
+    for _, entry in ipairs( spawns ) do
+        if istable( entry ) and isstring( entry.name ) then byName[entry.name] = entry end
+
+    end
+
+    local kept = {}
+    for _, entry in ipairs( spawns ) do
+        local cargo = istable( entry ) and entry.cargo
+        if not cargo then table.insert( kept, entry ) continue end
+
+        local asking = ".spawns " .. tostring( entry.name ) .. " .cargo"
+        if not istable( cargo ) or #cargo <= 0 then yapErr( rawSet, asking .. " needs to be a list like { { name = \"another_entry\", count = 4 } }" ) return end
+
+        -- a new list, the file's own is shared with every misery importing it
+        local riders = {}
+        for ind, item in ipairs( cargo ) do
+            if not istable( item ) or not isstring( item.name ) then yapErr( rawSet, asking .. " entry " .. ind .. " needs a .name" ) return end
+
+            local rider = byName[item.name]
+            if not rider then
+                if dropped[item.name] or item.optional then continue end
+                yapErr( rawSet, asking .. " has " .. item.name .. ", but this misery has no .spawns entry with that name" )
+                return
+
+            end
+            if rider.cargo then yapErr( rawSet, asking .. " has " .. item.name .. ", which has .cargo of its own" ) return end
+
+            local count = item.count
+            if count == nil then count = 1 end
+            table.insert( riders, { name = item.name, count = count } )
+
+        end
+        if #riders <= 0 then continue end
+
+        entry.cargo = riders
+        table.insert( kept, entry )
+
+    end
+    return kept
 
 end
 
@@ -361,7 +410,9 @@ local function bakeMisery( rawSet )
     end
 
     -- own .spawns, then imported ones
-    local spawns = mergedSpawns( rawSet, prerequisites )
+    local spawns, dropped = mergedSpawns( rawSet, prerequisites )
+    if not spawns then return end
+    spawns = bakedCargo( rawSet, spawns, dropped )
     if not spawns then return end
     baked.spawns = spawns
 

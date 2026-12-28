@@ -1,7 +1,6 @@
 local rescueHeli = terminator_Extras.glee_RescueHeli
 local gleeVehicles = terminator_Extras.gleeVehicles
 local navigator = terminator_Extras.bigFliersNavigator
-local thinking = terminator_Extras.bigVehicleThinking
 
 local vecZero = Vector( 0, 0, 0 )
 
@@ -59,14 +58,12 @@ function rescueHeli.Spawn( spawnPos, faceDir, targetPos )
     }
     heli.glee_RescueHeliState = state
 
-    -- fly towards valuable sounds when wandering
-    terminator_Extras.RegisterListener( heli )
-    function heli:SaveSoundHint( source, valuable, emitterEnt )
-        if not valuable then return end
-        if IsValid( emitterEnt ) and not emitterEnt:IsPlayer() then return end
-        state.lastHeardSoundPos = source
-
-    end
+    -- fly towards valuable sounds when wandering, SaveSoundHint and validSoundHint, see terminator-hunter's terminator_sharedbrain/sv_hearing.lua
+    local heliTbl = heli:GetTable()
+    terminator_Extras.SharedBrain.Include( heliTbl, "hearing" )
+    heliTbl.CanHearStuff = true
+    heliTbl.OnlyHearsValuableSounds = true
+    heli:InitializeListening( heliTbl )
 
     heli:Fire( "EnableDeadlyShooting", 1, 0.1 )
 
@@ -132,6 +129,9 @@ function rescueHeli.Spawn( spawnPos, faceDir, targetPos )
 
     end )
 
+    -- DisabledThinking, the engine's ai convars, see terminator-hunter's terminator_sharedbrain/sv_thinking.lua
+    terminator_Extras.SharedBrain.Include( heli:GetTable(), "thinking" )
+
     local timerName = "glee_rescuehelithink_" .. heli:GetCreationID()
     timer.Create( timerName, 1, 0, function()
         if not IsValid( heli ) then
@@ -139,7 +139,7 @@ function rescueHeli.Spawn( spawnPos, faceDir, targetPos )
             return
         end
         -- ai_disabled, it hangs where it is like every npc, its steering kept measuring, so the pause doesn't read as being stuck after
-        if thinking.AiDisabled() then
+        if heli:DisabledThinking() then
             heli:SetLocalVelocity( vecZero )
             navigator.UpdateVelocity( heli )
             return

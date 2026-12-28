@@ -77,6 +77,10 @@ function GM:RolledSpawnSet( asRegistered )
             roll( spawn, field, spawnSet )
 
         end
+        for _, item in ipairs( spawn.cargo or {} ) do
+            roll( item, "count", spawnSet )
+
+        end
     end
 
     -- let consumers ( eg the spawner ) attach their own runtime fields to the rolled set

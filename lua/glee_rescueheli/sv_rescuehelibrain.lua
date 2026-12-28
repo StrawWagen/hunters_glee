@@ -333,20 +333,20 @@ function rescueHeli.Think( self )
 
             end
         -- go towards last sound hint
-        elseif state.lastHeardSoundPos then
-            currentTargPosName = "lastHeardSoundPos"
+        elseif self:validSoundHint() then
             state.currentHeliTask = "rescue_approachSoundHint"
 
             heliLookForFlares( self, state )
 
-            idealMovePos = state.lastHeardSoundPos + vecUp200 + VectorRand() * 200
+            local heardAt = self.lastHeardSoundHint.source
+            idealMovePos = heardAt + vecUp200 + VectorRand() * 200
 
-            local distToHint = myPos:Distance( state.lastHeardSoundPos )
-            if self:VisibleVec( state.lastHeardSoundPos ) and distToHint < 1500 then
-                state.lastHeardSoundPos = nil
+            local distToHint = myPos:Distance( heardAt )
+            if self:VisibleVec( heardAt ) and distToHint < 1500 then
+                self.lastHeardSoundHint = nil
 
             elseif distToHint < 800 then
-                state.lastHeardSoundPos = nil
+                self.lastHeardSoundHint = nil
 
             end
 
@@ -459,6 +459,10 @@ function rescueHeli.Think( self )
         local lostProgress = navigator.Steer( self, idealMovePos, skysTheLimit )
         if lostProgress and currentTargPosName then
             state[currentTargPosName] = nil
+
+        -- what it heard is the heli's own, not its state's, see terminator-hunter's terminator_sharedbrain/sv_hearing.lua
+        elseif lostProgress and state.currentHeliTask == "rescue_approachSoundHint" then
+            self.lastHeardSoundHint = nil
 
         elseif lostProgress and wandering then
             navigator.RestartWander( self )

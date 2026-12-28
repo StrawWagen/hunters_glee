@@ -66,6 +66,7 @@ local function findUnsuitedSpawnsets()
 
         local anyCanSpawn
         for _, spawnEntry in ipairs( spawns ) do
+            if spawnEntry.spawnType == "cargo" then continue end -- it needs something else to bring it
             if GAMEMODE:CanEntrySpawnOnMap( spawnEntry ) then
                 anyCanSpawn = true
                 break

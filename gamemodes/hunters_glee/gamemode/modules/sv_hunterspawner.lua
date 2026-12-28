@@ -62,6 +62,7 @@ hook.Add( "glee_spawnset_rolled", "glee_spawner_runtimefields", function( spawnS
     local groups = {}
     local seenGroups = {}
     for _, spawnEntry in ipairs( spawnSet.spawns ) do
+        if spawnEntry.spawnType == "cargo" then continue end -- a group of only these would waste its turn
         local group = groupOf( spawnSet, spawnEntry )
         if seenGroups[group] then continue end
 
@@ -127,7 +128,7 @@ resetWave()
 
 hook.Add( "glee_post_new_spawnset", "glee_resetwave_onnew_spawnset", function() resetWave() end )
 
--- simple counter
+-- simple counter, whoever's still aboard something counts, or more get sent while they're in the air
 local function aliveHuntersCount()
     local aliveTermsCount = 0
     local hunters = GAMEMODE.glee_Hunters
@@ -140,6 +141,10 @@ local function aliveHuntersCount()
         if hunter.glee_SpawnsetThatMadeMe ~= currentSpawnsetsName then continue end
 
         aliveTermsCount = aliveTermsCount + 1
+        if hunter.glee_CargoLeft then
+            aliveTermsCount = aliveTermsCount + #hunter.glee_CargoLeft
+
+        end
 
     end
     return aliveTermsCount
@@ -186,6 +191,10 @@ local function tallyAliveAndQueued()
         local spawnEntry = hunter.glee_SpawnEntry
         if spawnEntry then
             tally( spawnEntry )
+
+        end
+        for _, riderEntry in ipairs( hunter.glee_CargoLeft or {} ) do
+            tally( riderEntry )
 
         end
     end
@@ -239,23 +248,33 @@ local function slotSize( spawnSet, slot, minutes, difficulty )
 end
 
 -- the entries this wave picks from
+-- never cargo, something else brings those
 -- with rotatingWaves, only the group whose turn it is, and the turn passes on every call
 local function waveSpawns( spawnSet )
-    local spawns = spawnSet.spawns
     local spawner = spawnSet.spawner
     local groups = spawner.groups
-    if not spawnSet.rotatingWaves or #groups <= 0 then return spawns end
-
-    local group = groups[spawner.groupTurn]
-    spawner.groupTurn = spawner.groupTurn % #groups + 1
-
-    local inGroup = {}
-    for _, spawnEntry in ipairs( spawns ) do
-        if groupOf( spawnSet, spawnEntry ) ~= group then continue end
-        table.insert( inGroup, spawnEntry )
+    local group
+    if spawnSet.rotatingWaves and #groups > 0 then
+        group = groups[spawner.groupTurn]
+        spawner.groupTurn = spawner.groupTurn % #groups + 1
 
     end
-    return inGroup
+
+    local picked = {}
+    for _, spawnEntry in ipairs( spawnSet.spawns ) do
+        if spawnEntry.spawnType == "cargo" then continue end
+        if group and groupOf( spawnSet, spawnEntry ) ~= group then continue end
+        table.insert( picked, spawnEntry )
+
+    end
+    return picked
+
+end
+
+-- what to count for .minCount and .maxCount, a class living on an engine npc is that npc once it's out
+local function countClassOf( spawnEntry )
+    local class = spawnEntry.class
+    return spawnEntry.countClass or scripted_ents.GetMember( class, "EngineClass" ) or class
 
 end
 
@@ -526,7 +545,7 @@ hook.Add( "glee_sv_validgmthink_active", "glee_spawnhunters_datadriven", functio
 
                 end
 
-                local countClass = spawnEntry.countClass or spawnEntry.class
+                local countClass = countClassOf( spawnEntry )
                 local count = classCounts[countClass]
                 if not count then
                     count = #ents.FindByClass( countClass ) -- cache it
@@ -700,7 +719,6 @@ function GM:SpawnWaveSpawnIn()
 
         if IsValid( hunter ) then
             debugPrint( "spawned", hunter, currSpawnEntry.name, currSpawnEntry.prettyName )
-            hunter:SetNWString( "glee_PrettyName", currSpawnEntry.prettyName or "" )
             self.currentSpawning = nil -- spawn next one pls
             self.waveWasAlive = aliveHuntersCount()
 
@@ -907,10 +925,57 @@ hook.Add( "terminator_event_spawned", "glee_capture_eventspawns", function( _, s
 end )
 
 
+-- what the carrier of spawnEntry's .cargo is handed, its class reads these in its BigVehicleSetup
+--   squad, { { name = class, count = 4, spawnEntry = theirs }, ... }
+--   spawnRider( rider, pos ), it calls this as each one gets out, rider's their row of squad, returns the hunter or nil
+-- nil if it has no cargo
+local function cargoArgs( carrier, spawnEntry, spawningData )
+    if not spawnEntry.cargo then return end
+
+    local entriesByName = {}
+    for _, entry in ipairs( GAMEMODE.CurrSpawnSet.spawns ) do
+        entriesByName[entry.name] = entry
+
+    end
+
+    local squad = {}
+    local left = {} -- their entries, one each, till they're out
+    for _, item in ipairs( spawnEntry.cargo ) do
+        local riderEntry = entriesByName[item.name]
+        local count = math.Round( item.count )
+        if not riderEntry or count <= 0 then continue end
+
+        table.insert( squad, { name = riderEntry.class, count = count, spawnEntry = riderEntry } )
+        for _ = 1, count do
+            table.insert( left, riderEntry )
+
+        end
+    end
+    carrier.glee_CargoLeft = left
+
+    local setName = GAMEMODE.CurrSpawnSetName
+    local function spawnRider( rider, pos )
+        table.RemoveByValue( left, rider.spawnEntry )
+        return GAMEMODE:SpawnAndSetupSpawnEntry( rider.spawnEntry, {
+            spawnPos = pos,
+            spawnAng = Angle( 0, carrier:GetAngles().y, 0 ),
+            spawnArea = spawningData.spawnArea,
+            -- the misery changed while they were in the air, they don't count toward the new one
+            fromMiseryWave = spawningData.fromMiseryWave and GAMEMODE.CurrSpawnSetName == setName,
+        } )
+
+    end
+
+    return { squad = squad, spawnRider = spawnRider }
+
+end
+
 --[[---------------------------------------------------------
     GM:SpawnAndSetupSpawnEntry
     @desc Spawns a hunter from a spawnset .spawns style entry, runs its pre/post funcs, and registers it.
       GAMEMODE:SpawnAndSetupSpawnEntry( { name = "my_hunter", class = "terminator_nextbot" }, { spawnPos = pos, spawnAng = ang } )
+      A .class with an ENT.EngineClass, eg brutal_combine_units' terminator_bcdropship, is made on its engine npc.
+      .cargo gets out on its own later, each of them through here too.
     @param spawnEntry: The entry to spawn, needs a .name and .class.
     @param spawningData: .spawnPos and .spawnAng, where it goes.
       .spawnArea, optional, the nav area it spawned in. Kills by it make that area a preferred spawn.
@@ -926,9 +991,14 @@ function GM:SpawnAndSetupSpawnEntry( spawnEntry, spawningData )
     if not data.spawnAng then ErrorNoHaltWithStack( "No .spawnAng" ) return end
 
     local class = spawnEntry.class
+    local engineClass = scripted_ents.GetMember( class, "EngineClass" )
 
-    local hunter = ents.Create( class )
+    local hunter = ents.Create( engineClass or class )
     if not IsValid( hunter ) then return end
+
+    -- see Engine bodies in terminator-hunter's terminator_bigvehicle_base.lua
+    local bodies = terminator_Extras.bigVehicleBodies
+    if engineClass then bodies.PreSpawn( hunter, class ) end
 
     -- preSpawnedFuncs can move this
     local spawnPos = Vector( data.spawnPos )
@@ -946,12 +1016,22 @@ function GM:SpawnAndSetupSpawnEntry( spawnEntry, spawningData )
     hunter.glee_SpawnEntry = spawnEntry
     hunter.glee_SpawnArea = data.spawnArea -- so we can prefer to spawn enemies from this area, if this bot ends up killing someone!
 
+    if engineClass then
+        ProtectedCall( function() bodies.Become( hunter, class, cargoArgs( hunter, spawnEntry, data ) ) end )
+
+    end
+
     -- before registering, the stale removal reads its max health then, and these can set it
     if spawnEntry.postSpawnedFuncs then
         for _, func in ipairs( spawnEntry.postSpawnedFuncs ) do
             ProtectedCall( func, spawnEntry, hunter )
 
         end
+    end
+
+    if spawnEntry.prettyName then
+        hunter:SetNWString( "glee_PrettyName", spawnEntry.prettyName )
+
     end
 
     -- networked, GetBotScaryness runs clientside too
