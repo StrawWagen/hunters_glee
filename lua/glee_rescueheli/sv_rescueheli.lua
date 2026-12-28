@@ -30,6 +30,7 @@ rescueHeli.FlightCfg = {
 rescueHeli.SkyCorridorCfg = {
     corridorHull = rescueHeli.ObstacleHull,
     minHull = wayfindingHull,
+    liftHeight = 800, -- spawned on the ground, off the spawn menu, how high over it counts as there
     debugConVar = rescueHeli.Debugging,
 }
 

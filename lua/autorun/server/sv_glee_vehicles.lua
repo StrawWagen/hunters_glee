@@ -204,7 +204,18 @@ function gleeVehicles.TryBoard( host, ply )
 
 end
 
--- escapes whoever can, drops everyone else out where they sat, then removes the host
+-- outside the gamemode there's no escaping, so riders are killed silently instead, they're gone, they respawn
+-- hook glee_vehicle_blockescapekill( ply, host ), return anything to do your own thing with them
+local function escapeWithoutGlee( ply, host )
+    if hook.Run( "glee_vehicle_blockescapekill", ply, host ) ~= nil then return end
+    if not ply:Alive() then return end
+    ply:KillSilent()
+
+end
+
+-- in glee, escapes whoever can, and drops everyone else out where they sat
+-- anywhere else, see escapeWithoutGlee
+-- then removes the host
 function gleeVehicles.Depart( host )
     local vehicleData = host.glee_Vehicle
     if vehicleData.departed then return end
@@ -216,6 +227,7 @@ function gleeVehicles.Depart( host )
         local rider = seat:GetDriver()
         if IsValid( rider ) then
             rider:ExitVehicle()
+            if not GAMEMODE.IsReallyHuntersGlee then escapeWithoutGlee( rider, host ) end
 
         end
     end

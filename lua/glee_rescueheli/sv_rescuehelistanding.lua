@@ -11,7 +11,9 @@ end
 function rescueHeli.MakeFeudWith( heli, thing )
     if not IsValid( heli ) then return end
     if not IsValid( thing ) then return end
-    heli:AddEntityRelationship( thing, D_HT, 99 )
+    -- never lower than it was, a heavy's is higher, see terminator-hunter's terminator_bigfliers/sv_heavytargets.lua
+    local disposition, priority = heli:Disposition( thing )
+    if disposition ~= D_HT or ( priority or 0 ) < 99 then heli:AddEntityRelationship( thing, D_HT, 99 ) end
     if not thing.AddEntityRelationship then return end
     thing:AddEntityRelationship( heli, D_HT, 999 )
 

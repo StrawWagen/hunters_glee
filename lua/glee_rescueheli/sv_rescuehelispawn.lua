@@ -2,8 +2,6 @@ local rescueHeli = terminator_Extras.glee_RescueHeli
 local gleeVehicles = terminator_Extras.gleeVehicles
 local navigator = terminator_Extras.bigFliersNavigator
 
-local vecZero = Vector( 0, 0, 0 )
-
 -- heli model is from 2293373301, which got it from Codename CURE
 local heliModel = "models/glee/combine_helicopter_glee.mdl"
 local heliArmModel = "models/props_trainstation/mount_connection001a.mdl"
@@ -38,19 +36,14 @@ local heli_TryAndRescueDuration = 120
 -- try and find people for 2 minutes
 -- afterwards we switch to flying towards any skybox we can find, or where we spawned
 
-function rescueHeli.Spawn( spawnPos, faceDir, targetPos )
-    local heli = ents.Create( "npc_helicopter" )
-    if not IsValid( heli ) then return end
-
-    heli:SetPos( spawnPos )
-    heli:SetAngles( faceDir:Angle() )
+-- its class's BigVehicleSetup, it's already where it enters the map
+function rescueHeli.Setup( heli, targetPos )
+    navigator.EnterFrom( heli, heli:GetPos(), targetPos )
 
     -- the brain's
     local state = {
-        currentHeliGoal = "rescue",
-        currentHeliTask = "rescue_flyToFlare",
         originalRescuePos = targetPos,
-        rescueHeliArrivedFromPos = spawnPos,
+        arrivedFromPos = heli:GetPos(),
         giveUpAndRunAwayTime = CurTime() + heli_TryAndRescueDuration,
         nextAngerEverything = CurTime() + 10,
         nextMissileFire = 0,
@@ -58,26 +51,18 @@ function rescueHeli.Spawn( spawnPos, faceDir, targetPos )
     }
     heli.glee_RescueHeliState = state
 
-    -- fly towards valuable sounds when wandering, SaveSoundHint and validSoundHint, see terminator-hunter's terminator_sharedbrain/sv_hearing.lua
-    local heliTbl = heli:GetTable()
-    terminator_Extras.SharedBrain.Include( heliTbl, "hearing" )
-    heliTbl.CanHearStuff = true
-    heliTbl.OnlyHearsValuableSounds = true
-    heli:InitializeListening( heliTbl )
-
     heli:Fire( "EnableDeadlyShooting", 1, 0.1 )
 
     heli.isGleeRescueHeli = true
     heli.glee_NoLagCleanup = true
+    heli.DoNotDuplicate = true -- a dupe would have half a state on it
     heli:SetNWBool( "isGleeRescueHeli", true )
-
-    heli:Spawn()
 
     local mins, maxs = heli:GetCollisionBounds()
 
     heli:SetModel( heliModel )
     heli:SetCollisionBounds( mins, maxs )
-    heli:Activate()
+    heli:Activate() -- again, it looks up where its gun and spotlight are on the model
 
     -- missile hardpoint support
     local mountingRight = terminator_Extras.AttachParentedDetail( heli, heliArmModel, Vector( 44.5, -83.2, -17.8 ), Angle( 0, -89.9, 164 ) )
@@ -107,6 +92,7 @@ function rescueHeli.Spawn( spawnPos, faceDir, targetPos )
     end
 
     rescueHeli.SetupStanding( heli )
+    rescueHeli.SetupCrashing( heli )
 
     navigator.Attach( heli, rescueHeli.FlightCfg, targetPos )
 
@@ -125,43 +111,28 @@ function rescueHeli.Spawn( spawnPos, faceDir, targetPos )
     hook.Add( "OnNPCKilled", heli, function( self, npc )
         if npc ~= self then return end
 
+        -- they're riding it down, see sv_rescuehelicrash.lua
+        if rescueHeli.IsCrashing( self ) then return end
+
+        rescueHeli.Scramble( self )
         gleeVehicles.KillRiders( self )
 
     end )
 
-    -- DisabledThinking, the engine's ai convars, see terminator-hunter's terminator_sharedbrain/sv_thinking.lua
-    terminator_Extras.SharedBrain.Include( heli:GetTable(), "thinking" )
+    -- one that doesn't rescue is out forever, it can't stop a real one being called
+    if heli.RescuesPlayers then terminator_Extras.glee_CurrentRescueHeli = heli end
 
-    local timerName = "glee_rescuehelithink_" .. heli:GetCreationID()
-    timer.Create( timerName, 1, 0, function()
-        if not IsValid( heli ) then
-            timer.Remove( timerName )
-            return
-        end
-        -- ai_disabled, it hangs where it is like every npc, its steering kept measuring, so the pause doesn't read as being stuck after
-        if heli:DisabledThinking() then
-            heli:SetLocalVelocity( vecZero )
-            navigator.UpdateVelocity( heli )
-            return
+end
 
-        end
-
-        ProtectedCall( rescueHeli.Think, heli )
-
-    end )
-
-    terminator_Extras.glee_CurrentRescueHeli = heli
-
-    return heli
+-- heli enters the map at spawnPos, facing targetPos, where it goes first
+function rescueHeli.Spawn( spawnPos, targetPos )
+    return terminator_Extras.bigVehicleBodies.Spawn( "terminator_gleerescueheli", spawnPos, { targetPos = targetPos } )
 
 end
 
 concommand.Add( "glee_test_rescueheli", function( ply )
     if not ply:IsAdmin() then return end
     local spawnPos = ply:GetPos() + Vector( 0, 0, 50 )
-    local faceDir = -ply:GetForward()
-    local targetPos = spawnPos + faceDir * 500
-
-    rescueHeli.Spawn( spawnPos, faceDir, targetPos )
+    rescueHeli.Spawn( spawnPos, spawnPos - ply:GetForward() * 500 )
 
 end )

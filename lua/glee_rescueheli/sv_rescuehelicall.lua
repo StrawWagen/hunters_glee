@@ -31,7 +31,6 @@ function rescueHeli.Call( spawnPos, goalPos, caller )
     local diffBump
     local permaDiffBump
 
-    local faceDir = terminator_Extras.dirToPos( spawnPos, goalPos )
     local firstWait = 3
     local secondWait = 10
 
@@ -85,7 +84,7 @@ function rescueHeli.Call( spawnPos, goalPos, caller )
         end
         if repsLeft == 0 then
             huntersGlee_AnnounceDramatic( player.GetAll(), 100, 10, "Rescue has entered the map..." )
-            rescueHeli.Spawn( spawnPos, faceDir, goalPos )
+            rescueHeli.Spawn( spawnPos, goalPos )
 
             if not diffBump then return end
             GAMEMODE:BumpRoundDifficulty( diffBump, "rescue_heli4" )

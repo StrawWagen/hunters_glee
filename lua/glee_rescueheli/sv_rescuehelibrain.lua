@@ -1,21 +1,25 @@
+-- the rescue heli's brain, tasks, run by terminator-hunter's task runner, see its terminator_sharedbrain/sv_tasks.lua
+-- rescue_handler reads who needs saving, and who needs shooting, every think, then one movement_ task flies it
+-- start at movement_handler, it picks someone up, or looks for someone to, until it's time to go
+-- enemies, steering, looking around and leaving are every flier's, see terminator-hunter's entities/terminator_bigflier_base.lua
+--
+-- its class's MyTasks, saving this file reaches the heli that's out, see Tasks.Refresh at the bottom
 local rescueHeli = terminator_Extras.glee_RescueHeli
 local gleeVehicles = terminator_Extras.gleeVehicles
-local navigator = terminator_Extras.bigFliersNavigator
-local heavyTargets = terminator_Extras.bigFliersHeavyTargets
+
+local tasks = rescueHeli.Tasks or {}
+rescueHeli.Tasks = tasks
+table.Empty( tasks )
 
 local debugging = rescueHeli.Debugging
 
 local heli_RopeOriginOffset = Vector( -7.1, 50.8, -40.5 )
 
-local obstacleMaxs = rescueHeli.ObstacleHull
-local obstacleMins = -obstacleMaxs
-
 local function heliManageRope( self, state )
-    local currGoal = state.currentHeliGoal
     local rapelling = IsValid( self.glee_RappelRopeStartProp )
 
-    -- goal is to rescue, valid target too
-    if currGoal == "rescue" and IsValid( state.currentRescueTarget ) then
+    -- still rescuing, valid target too
+    if not state.leaving and IsValid( state.currentRescueTarget ) then
         local nextRappelRope = state.nextRappelRope or 0
         if not rapelling and CurTime() >= nextRappelRope then
             local distToRescue = self:GetPos():Distance( state.currentRescueTarget:GetPos() )
@@ -32,7 +36,9 @@ local function heliManageRope( self, state )
     end
 end
 
-local function heliManageAngering( state )
+local function heliManageAngering( self, state )
+    -- or nothing on the map would ever calm down
+    if not self.RescuesPlayers then return end
     if CurTime() < state.nextAngerEverything then return end
     state.nextAngerEverything = CurTime() + 10
 
@@ -40,31 +46,29 @@ local function heliManageAngering( state )
 
 end
 
-local function heliManageMissileAttacking( self, state, enemy )
-    local nextFire = state.nextMissileFire
-    if CurTime() < nextFire then return end
+--[[------------------------------------
+    Its missiles
+--------------------------------------]]
 
+local friendsHoldFireWithin = 1250
+
+-- someone it likes, alive, near enough to get caught in it
+local function friendsAround( self, enemy )
+    for _, thing in ipairs( self:EveryoneWithin( enemy:GetPos(), friendsHoldFireWithin ) ) do
+        if thing ~= enemy and thing:Health() > 0 and self:Disposition( thing ) == D_LI then return true end
+
+    end
+    return false
+
+end
+
+local function heliManageMissileAttacking( self, state, enemy )
+    if CurTime() < state.nextMissileFire then return end
     if enemy:Health() <= 0 then return end
 
-    local hostilesAroundEnemy = 0
-    local friendliesAroundEnemy = 0
-    for _, thing in ipairs( ents.FindInSphere( enemy:GetPos(), 1250 ) ) do
-        if not ( thing:IsPlayer() or thing:IsNPC() or thing:IsNextBot() ) then continue end
-        local dispToThing = self:Disposition( thing )
-        if dispToThing == D_HT then
-            hostilesAroundEnemy = hostilesAroundEnemy + 1
-
-        elseif dispToThing == D_LI then
-            friendliesAroundEnemy = friendliesAroundEnemy + 1
-
-        end
-    end
-
-    if friendliesAroundEnemy > 0 then return end
-
-    local stronk = heavyTargets.IsHeavy( enemy )
-    -- shoot if lots of enemies, or enemy is tanky
-    if not stronk and hostilesAroundEnemy < 2 then return end
+    -- worth it first, then whether it's safe
+    if not self:WorthABigShot( enemy ) then return end
+    if friendsAround( self, enemy ) then return end
 
     local missiles = state.missiles
     if not missiles or #missiles == 0 then return end
@@ -127,18 +131,26 @@ local function heliLookForFlares( self, state )
     end
 end
 
-function rescueHeli.Think( self )
-    local state = self.glee_RescueHeliState
+--[[------------------------------------
+    Reading the rescue
+--------------------------------------]]
+
+-- picks who to go get, on the state
+--   currentRescueTarget, nil when there's nobody it can get to
+--   lastSawARescueTargetPos, where the last one was
+local function heliManageRescueTarget( self, state )
+    -- nobody to go get, it still checks out flares
+    if not self.RescuesPlayers or self:IgnoringPlayers() then
+        state.currentRescueTarget = nil
+        state.lastSwitchRescueTarget = 0
+        state.lastSawARescueTargetPos = nil
+        return
+
+    end
+
     local rescueTarget = state.currentRescueTarget
     local lastSwitchRescueTarget = state.lastSwitchRescueTarget or 0
     local myPos = self:GetPos()
-    local ourVel = navigator.UpdateVelocity( self )
-
-    -- keep everyone's standing current; divine_chosen can be gained or lost mid round
-    for _, ply in player.Iterator() do
-        rescueHeli.UpdatePlayerRelationship( self, ply )
-
-    end
 
     local validRescueTarget = IsValid( rescueTarget ) and rescueTarget:Alive()
     local visibleRescueTarget = validRescueTarget and self:Visible( rescueTarget )
@@ -155,318 +167,267 @@ function rescueHeli.Think( self )
     if badRescueTarget then
         state.currentRescueTarget = nil
         state.lastSwitchRescueTarget = 0
-        rescueTarget = nil
 
     end
-    if trySwitchRescueTarget then
-        local closestDist = math.huge
+    if not trySwitchRescueTarget then return end
+
+    local closest
+    local closestDist = math.huge
+    for _, ply in player.Iterator() do
+        if not ply:Alive() then continue end
+        if rescueHeli.WontRescue( self, ply ) then continue end
+        local plysPos = ply:GetShootPos()
+        local dist = myPos:Distance( plysPos )
+        if dist > closestDist then continue end
+        if not terminator_Extras.PosCanSeeComplex( myPos, plysPos, self ) then continue end
+        if gleeVehicles.IsRiding( ply, self ) then continue end
+
+        closest = ply
+        closestDist = dist
+
+    end
+    if not closest then return end
+    state.currentRescueTarget = closest
+    state.lastSwitchRescueTarget = CurTime()
+
+end
+
+tasks.rescue_handler = {
+    StartsOnInitialize = true,
+    BehaveUpdatePriority = function( self )
+        local state = self.glee_RescueHeliState
+        -- keep everyone's standing current; divine_chosen can be gained or lost mid round
         for _, ply in player.Iterator() do
-            if not ply:Alive() then continue end
-            if rescueHeli.WontRescue( self, ply ) then continue end
-            local plysPos = ply:GetShootPos()
-            local dist = myPos:Distance( plysPos )
-            if dist > closestDist then continue end
-            if not terminator_Extras.PosCanSeeComplex( myPos, plysPos, self ) then continue end
-            if gleeVehicles.IsRiding( ply, self ) then continue end
-
-            rescueTarget = ply
-            closestDist = dist
+            rescueHeli.UpdatePlayerRelationship( self, ply )
 
         end
-        if IsValid( rescueTarget ) then
-            state.currentRescueTarget = rescueTarget
-            state.lastSwitchRescueTarget = CurTime()
+        heliManageRescueTarget( self, state )
+        heliManageRope( self, state )
+        heliManageAngering( self, state )
+
+    end,
+    -- whoever its gun's after, its nose follows the gun, and its missiles go where its nose points
+    -- nobody, and it's the brain's own pick, the gun gets told
+    PickEnemy = function( self )
+        local gunsEnemy = self:GetEnemy()
+        if not IsValid( gunsEnemy ) or not self:CouldBeEnemy( gunsEnemy ) then return end
+        if self:Visible( gunsEnemy ) then return gunsEnemy end
+
+    end,
+    EnemiesRead = function( self )
+        -- one its gun can't see is one it's not shooting at
+        local gunsEnemy = self:GetEnemy()
+        if IsValid( gunsEnemy ) then
+            local ignored = gunsEnemy:IsPlayer() and self:IgnoringPlayers()
+            if ignored or not self:Visible( gunsEnemy ) then self:SetEnemy( NULL ) end
 
         end
+
+        local enemy = self:GetBrainEnemy()
+        if not IsValid( enemy ) or not self.IsSeeEnemy then return end
+
+        if enemy.ReallyAnger and not enemy:IsAngry() then
+            enemy:ReallyAnger( 30 )
+
+        end
+        rescueHeli.MakeFeudWith( self, enemy )
+
+        local toEnemy = ( enemy:GetPos() - self:GetPos() ):GetNormalized()
+        if self:GetForward():Dot( toEnemy ) <= 0.97 then return end
+        heliManageMissileAttacking( self, self.glee_RescueHeliState, enemy )
+
+    end,
+}
+
+--[[------------------------------------
+    Time to go
+--------------------------------------]]
+
+local function announceLeaving( text )
+    huntersGlee_AnnounceDramatic( player.GetAll(), 502, 5, text )
+
+end
+
+-- whether there's anyone it'd take, and whether any of them aren't aboard yet
+local function whoNeedsRescuing( self )
+    local someoneRescuable = false
+    for _, ply in player.Iterator() do
+        if not ply:Alive() then continue end
+        if rescueHeli.WontRescue( self, ply ) then continue end
+        someoneRescuable = true
+        if not gleeVehicles.IsRiding( ply, self ) then return true, true end
+
     end
+    return someoneRescuable, false
 
-    local currEnemy = self:GetEnemy()
-    if IsValid( currEnemy ) then
-        if currEnemy.ReallyAnger and not currEnemy:IsAngry() then
-            currEnemy:ReallyAnger( 30 )
+end
+
+-- too hurt to stay, or shot down before it could go
+function rescueHeli.Scramble( heli )
+    if not heli.RescuesPlayers then return end
+
+    local state = heli.glee_RescueHeliState
+    if state.leaving then return end
+    state.leaving = true
+    announceLeaving( "Rescue op SCRAMBLED, too much resistance!" )
+
+end
+
+-- tells everyone why it's going, nil when it isn't
+local function reasonToLeave( self, state )
+    if not self.RescuesPlayers then return end
+
+    if CurTime() > state.giveUpAndRunAwayTime then
+        announceLeaving( "Rescue is leaving, it's been here too long..." )
+        if GAMEMODE.IsReallyHuntersGlee then
+            GAMEMODE:SendMusic( "tracks/heliLateLeave" )
 
         end
+        return "been here too long"
 
-        rescueHeli.MakeFeudWith( self, currEnemy )
-
-        local enemysPos = currEnemy:GetPos()
-
-        local visibleEnem = self:Visible( currEnemy )
-        local facingEnemy = self:GetForward():Dot( ( enemysPos - myPos ):GetNormalized() ) > 0.97
-
-        if not visibleEnem then
-            self:SetEnemy( NULL )
-
-        elseif facingEnemy then
-            heliManageMissileAttacking( self, state, currEnemy )
-
-        end
     end
-
-    -- after the relationship updates and feuds above, they'd knock it back down
-    heavyTargets.PrioritizeKnownHeavies( self )
-
-    local idealMovePos
-    local skysTheLimit
-    local currentTargPosName
-    local wandering
-
-    local currGoal = state.currentHeliGoal
-    -- fly towards originalRescuePos
-    -- then once we get close
-    -- start flying to rescue target
-    -- OR fly to where we last saw one
-    -- OR fly to sound hint
-    if currGoal == "rescue" then
-        local noPlayersNeedRescuing = true
-        local someoneRescuable = nil
-        for _, ply in player.Iterator() do
-            if not ply:Alive() then continue end
-            if rescueHeli.WontRescue( self, ply ) then continue end
-            someoneRescuable = true
-
-            if gleeVehicles.IsRiding( ply, self ) then continue end
-            noPlayersNeedRescuing = false
-            break
-
-        end
-        -- bail
-        if CurTime() > state.giveUpAndRunAwayTime then
-            state.currentHeliTask = "rescue_switchToEscape"
-            state.currentHeliGoal = "escape"
-            huntersGlee_AnnounceDramatic( player.GetAll(), 502, 5, "Rescue is leaving, it's been here too long..." )
-            if GAMEMODE.IsReallyHuntersGlee then
-                GAMEMODE:SendMusic( "tracks/heliLateLeave" )
-
-            end
-        elseif self:Health() < self:GetMaxHealth() * 0.5 then
-            state.currentHeliTask = "rescue_switchToEscape"
-            state.currentHeliGoal = "escape"
-            huntersGlee_AnnounceDramatic( player.GetAll(), 502, 5, "Rescue op SCRAMBLED, too much resistance!" )
-
-        elseif noPlayersNeedRescuing then
-            state.currentHeliTask = "rescue_switchToEscape"
-            state.currentHeliGoal = "escape"
-            if someoneRescuable then
-                huntersGlee_AnnounceDramatic( player.GetAll(), 502, 5, "Rescue is departing!\nAll souls aboard!" )
-                local function isAboard( ply )
-                    return gleeVehicles.IsRiding( ply, self )
-
-                end
-                if GAMEMODE.IsReallyHuntersGlee and GAMEMODE:IsBoonable( isAboard ) then
-                    GAMEMODE:SendMusic( "tracks/heliLeaveAllSoulsBoonSoon" )
-
-                end
-
-            else
-                huntersGlee_AnnounceDramatic( player.GetAll(), 502, 5, "Rescue is departing!\nThere's nobody left to save..." )
-
-            end
-        elseif gleeVehicles.AllSeatsFull( self ) then
-            state.currentHeliTask = "rescue_switchToEscape"
-            state.currentHeliGoal = "escape"
-            huntersGlee_AnnounceDramatic( player.GetAll(), 502, 5, "Rescue is pulling out!\nIt's full..." )
-
-        elseif IsValid( rescueTarget ) and rescueTarget:GetNWEntity( "glee_RappelSourceEnt", NULL ) == self then
-            state.currentHeliTask = "rescue_waitForRescueTargetToRappel"
-            idealMovePos = myPos
-
-        -- approach rescue target!
-        elseif IsValid( rescueTarget ) then
-            state.currentHeliTask = "rescue_approachRescueTarget"
-
-            local rescueTargetsPos = rescueTarget:GetPos()
-            local floorOfRescueTarget = terminator_Extras.getFloorTr( rescueTargetsPos ).HitPos
-            idealMovePos = floorOfRescueTarget + vecUp400
-
-            -- go way above them if they're on the ground, just a bit above if they're high up
-            idealMovePos.z = math.max( idealMovePos.z, rescueTargetsPos.z + 200 )
-
-        elseif state.originalRescuePos then
-            currentTargPosName = "originalRescuePos"
-            state.currentHeliTask = "rescue_flyToFlare"
-
-            local distToOriginalRescuePos = myPos:Distance( state.originalRescuePos )
-            if self:VisibleVec( state.originalRescuePos ) and distToOriginalRescuePos < 3000 then
-                state.originalRescuePos = nil
-
-            elseif distToOriginalRescuePos < 1500 then
-                state.originalRescuePos = nil
-
-            else
-                idealMovePos = state.originalRescuePos
-
-            end
-
-        -- fly towards last place we saw a rescue target
-        elseif state.lastSawARescueTargetPos then
-            currentTargPosName = "lastSawARescueTargetPos"
-            state.currentHeliTask = "rescue_approachLastSeenRescueTarget"
-
-            heliLookForFlares( self, state )
-
-            local distToLastSaw = myPos:Distance( state.lastSawARescueTargetPos )
-            if self:VisibleVec( state.lastSawARescueTargetPos ) and distToLastSaw < 1500 then
-                state.lastSawARescueTargetPos = nil
-
-            elseif distToLastSaw < 800 then
-                state.lastSawARescueTargetPos = nil
-
-            else
-                idealMovePos = state.lastSawARescueTargetPos + vecUp200 + VectorRand() * 200
-
-            end
-        -- a flare was shot up, and we saw it, check it out!
-        elseif state.lastSawAFlarePos then
-            currentTargPosName = "lastSawAFlarePos"
-            state.currentHeliTask = "rescue_approachLastSeenFlare"
-
-            local distToFlare = myPos:Distance( state.lastSawAFlarePos )
-            if self:VisibleVec( state.lastSawAFlarePos ) and distToFlare < 1500 then
-                state.lastSawAFlarePos = nil
-
-            elseif distToFlare < 800 then
-                state.lastSawAFlarePos = nil
-
-            else
-                idealMovePos = state.lastSawAFlarePos + vecUp200 + VectorRand() * 200
-
-            end
-        -- go towards last sound hint
-        elseif self:validSoundHint() then
-            state.currentHeliTask = "rescue_approachSoundHint"
-
-            heliLookForFlares( self, state )
-
-            local heardAt = self.lastHeardSoundHint.source
-            idealMovePos = heardAt + vecUp200 + VectorRand() * 200
-
-            local distToHint = myPos:Distance( heardAt )
-            if self:VisibleVec( heardAt ) and distToHint < 1500 then
-                self.lastHeardSoundHint = nil
-
-            elseif distToHint < 800 then
-                self.lastHeardSoundHint = nil
-
-            end
-
-        -- nothing to go on, hang around where players have been
-        else
-            wandering = true
-            state.currentHeliTask = "rescue_wander"
-
-            heliLookForFlares( self, state )
-
-            idealMovePos = navigator.WanderPos( self )
-
-        end
-    -- fly towards any skybox surfaces next to us
-    -- if no skybox surfaces, fly towards where we spawned
-    elseif currGoal == "escape" then
-        local escapePos
-        local nearestSkyboxPos = state.nearestSkyboxPos
-        local nearestSkyboxDir = state.nearestSkyboxDir
-        local attempts = 12
-        local trStruc = {
-            start = myPos,
-            endpos = nil,
-            mask = MASK_NPCSOLID_BRUSHONLY,
-            mins = Vector( obstacleMins, obstacleMins, obstacleMins / 4 ),
-            maxs = Vector( obstacleMaxs, obstacleMaxs, obstacleMaxs / 4 ),
-
-        }
-
-        -- first dir is towards where we're going
-        local dir = ourVel:GetNormalized()
-        local offset
-
-        for _ = 1, attempts do
-            offset = dir * 40000
-            trStruc.endpos = myPos + offset
-
-            local trResult = util.TraceHull( trStruc )
-
-            -- followup ones are random directions
-            dir = VectorRand()
-            dir.z = math.Rand( -0.25, 0.25 ) -- dont look upwards
-            dir:Normalize()
-
-            if not trResult.HitSky then continue end
-
-            local myDistToNew = myPos:Distance( trResult.HitPos )
-            if navigator.RayHitsTriggerPush( myPos, offset ) then -- STRONGLY avoid trigger_push(es)
-                myDistToNew = myDistToNew * 10
-
-            end
-
-            if not nearestSkyboxPos or myDistToNew < myPos:Distance( nearestSkyboxPos ) then
-                if debugging:GetBool() then
-                    debugoverlay.Line( myPos, trResult.HitPos, 1, Color( 255, 255, 0 ), true )
-
-                end
-                nearestSkyboxPos = trResult.HitPos
-                state.nearestSkyboxPos = nearestSkyboxPos
-                nearestSkyboxDir = trResult.Normal
-                state.nearestSkyboxDir = nearestSkyboxDir
-
-            end
-        end
-        if nearestSkyboxPos then
-            if debugging:GetBool() then
-                debugoverlay.Line( myPos, nearestSkyboxPos, 1, Color( 255, 100, 0 ) )
-
-            end
-            state.currentHeliTask = "rescue_flyToBestSkybox"
-
-            idealMovePos = nearestSkyboxPos + nearestSkyboxDir * 2000
-            escapePos = nearestSkyboxPos
-            skysTheLimit = true
-
-        else
-            local arrivedFromPos = state.rescueHeliArrivedFromPos
-            if debugging:GetBool() then
-                debugoverlay.Line( myPos, arrivedFromPos, 1, Color( 100, 255, 0 ) )
-
-            end
-            state.currentHeliTask = "rescue_flyToWhereWeArrived"
-
-            idealMovePos = Vector( arrivedFromPos.x, arrivedFromPos.y, arrivedFromPos.z )
-            escapePos = idealMovePos
-
-        end
-
-        if escapePos then
-            local distAdd = ourVel:Length() / 1.5 -- at 1000 speed, add 750
-            local startAddingDistSpeed = 400
-            distAdd = math.max( 0, distAdd - startAddingDistSpeed )
-            distAdd = distAdd + ( navigator.GetUnstuckDist( self ) * 4 ) -- if stuck and not moving, add more dist
-            if myPos:Distance( escapePos ) < 300 + distAdd then
-                gleeVehicles.Depart( self )
-
-            end
-        end
-    end
-
-    heliManageRope( self, state )
-    heliManageAngering( state )
-
-    if debugging:GetBool() then
-        debugoverlay.Text( myPos, state.currentHeliTask, 1 )
+    if self:Health() < self:GetMaxHealth() * 0.5 then
+        rescueHeli.Scramble( self )
+        return "too much resistance"
 
     end
 
-    if idealMovePos then
-        local lostProgress = navigator.Steer( self, idealMovePos, skysTheLimit )
-        if lostProgress and currentTargPosName then
-            state[currentTargPosName] = nil
+    -- it's not here for anyone, so it stays till its time's up
+    if self:IgnoringPlayers() then return end
 
-        -- what it heard is the heli's own, not its state's, see terminator-hunter's terminator_sharedbrain/sv_hearing.lua
-        elseif lostProgress and state.currentHeliTask == "rescue_approachSoundHint" then
-            self.lastHeardSoundHint = nil
+    local someoneRescuable, someoneLeft = whoNeedsRescuing( self )
+    if not someoneRescuable then
+        announceLeaving( "Rescue is departing!\nThere's nobody left to save..." )
+        return "nobody left to save"
 
-        elseif lostProgress and wandering then
-            navigator.RestartWander( self )
+    end
+    if not someoneLeft then
+        announceLeaving( "Rescue is departing!\nAll souls aboard!" )
+        local function isAboard( ply )
+            return gleeVehicles.IsRiding( ply, self )
 
         end
+        if GAMEMODE.IsReallyHuntersGlee and GAMEMODE:IsBoonable( isAboard ) then
+            GAMEMODE:SendMusic( "tracks/heliLeaveAllSoulsBoonSoon" )
+
+        end
+        return "all souls aboard"
+
+    end
+    if gleeVehicles.AllSeatsFull( self ) then
+        announceLeaving( "Rescue is pulling out!\nIt's full..." )
+        return "full"
+
     end
 end
+
+-- every movement task but leaving asks this first
+local function timeToGo( self, data )
+    local state = self.glee_RescueHeliState
+    local reason = reasonToLeave( self, state )
+    if not reason then return end
+    state.leaving = true
+    self:TaskFailInto( data, "movement_leave", nil, reason )
+    return true
+
+end
+
+--[[------------------------------------
+    Flying
+--------------------------------------]]
+
+tasks.movement_handler = {
+    StartsOnInitialize = true,
+    OnStart = function( self, data )
+        if IsValid( self.glee_RescueHeliState.currentRescueTarget ) then
+            self:TaskCompleteInto( data, "movement_pickup", nil, "someone to pick up" )
+
+        else
+            self:TaskCompleteInto( data, "movement_search", nil, "nobody to pick up" )
+
+        end
+    end,
+}
+
+-- over them, still while they're on the rope
+tasks.movement_pickup = {
+    BehaveUpdateMotion = function( self, data )
+        if timeToGo( self, data ) then return end
+
+        local rescueTarget = self.glee_RescueHeliState.currentRescueTarget
+        if not IsValid( rescueTarget ) then
+            self:TaskCompleteInto( data, "movement_handler", nil, "lost them, or they're aboard" )
+
+        elseif rescueTarget:GetNWEntity( "glee_RappelSourceEnt", NULL ) == self then
+            self:DebugDoing( "pickup_waitForRappel" )
+            self:FlyTo( self:GetPos() )
+
+        else
+            self:DebugDoing( "pickup_approach" )
+            local rescueTargetsPos = rescueTarget:GetPos()
+            local floorOfRescueTarget = terminator_Extras.getFloorTr( rescueTargetsPos ).HitPos
+            local goal = floorOfRescueTarget + vecUp400
+
+            -- go way above them if they're on the ground, just a bit above if they're high up
+            goal.z = math.max( goal.z, rescueTargetsPos.z + 200 )
+            self:FlyTo( goal )
+
+        end
+    end,
+}
+
+-- somewhere someone could be, low, and never the same way twice, so it sees round things
+local function lowOver( pos )
+    return pos + vecUp200 + VectorRand() * 200
+
+end
+
+-- the flare that called it
+-- OR where it last saw someone
+-- OR a flare someone shot up since
+-- OR a sound, or it wanders
+tasks.movement_search = {
+    BehaveUpdateMotion = function( self, data )
+        if timeToGo( self, data ) then return end
+
+        local state = self.glee_RescueHeliState
+        if IsValid( state.currentRescueTarget ) then
+            self:TaskCompleteInto( data, "movement_pickup", nil, "found someone" )
+            return
+
+        end
+
+        if state.originalRescuePos then
+            self:DebugDoing( "search_flyToFlare" )
+            local calledTo = state.originalRescuePos
+            local gaveUp = self:FlyTo( calledTo )
+            if gaveUp or self:HasLookedAt( calledTo, 3000 ) then state.originalRescuePos = nil end
+            return
+
+        end
+
+        heliLookForFlares( self, state )
+
+        if state.lastSawARescueTargetPos then
+            self:DebugDoing( "search_lastSeen" )
+            local lastSaw = state.lastSawARescueTargetPos
+            local gaveUp = self:FlyTo( lowOver( lastSaw ) )
+            if gaveUp or self:HasLookedAt( lastSaw ) then state.lastSawARescueTargetPos = nil end
+
+        elseif state.lastSawAFlarePos then
+            self:DebugDoing( "search_lastFlare" )
+            local flarePos = state.lastSawAFlarePos
+            local gaveUp = self:FlyTo( lowOver( flarePos ) )
+            if gaveUp or self:HasLookedAt( flarePos ) then state.lastSawAFlarePos = nil end
+
+        else
+            local pos, lead = self:NextLead()
+            self:DebugDoing( "search_" .. lead )
+            local goal = lead == "wander" and pos or lowOver( pos )
+            self:LeadChecked( pos, lead, self:FlyTo( goal ) )
+
+        end
+    end,
+}
+
+terminator_Extras.Tasks.Refresh()
