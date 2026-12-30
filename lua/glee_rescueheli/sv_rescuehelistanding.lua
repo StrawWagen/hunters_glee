@@ -41,6 +41,10 @@ local function makeAlliesWith( heli, thing )
 end
 
 local heliHateAttackThreshold = 2 -- hate anyone who attacks us more times than this
+local heliArmor = 50 -- explosions, and energy, weaker than this do nothing
+local heliEngineShove = 500 -- the engine's own knockback, however hard the hit
+local heliShovePerDamage = 1.4 -- on top of that
+local heliMostShove = 900 -- the fastest hits can send it, several at once don't add up past this
 
 -- HasStatusEffect only exists on the glee gamemode, guard it for sandbox etc.
 local function heliPlayerHasEffect( ply, effect )
@@ -154,7 +158,28 @@ function rescueHeli.SetupStanding( heli )
             dmgInfo:ScaleDamage( 15 )
 
         elseif target == heli then
-            if not dmgInfo:IsExplosionDamage() then -- nuke force from non-explosive damage
+            -- energy's a strider's cannon, a combine ball
+            if dmgInfo:IsExplosionDamage() or dmgInfo:IsDamageType( DMG_DISSOLVE ) then
+                local damage = dmgInfo:GetDamage()
+                if damage >= heliArmor then
+                    -- the engine's heli only takes airboat damage, and rockets, and only blast damage knocks it back
+                    -- it turns most explosions away before they even get here, those have to be airboat damage from the start
+                    dmgInfo:SetDamageType( bit.bor( DMG_AIRBOAT, DMG_BLAST ) )
+
+                    -- already going that way faster than the most, it's left at the speed it was
+                    -- the engine's comes right after ours, so there has to be room left for it
+                    local dir = dmgInfo:GetDamageForce():GetNormalized()
+                    local vel = heli:GetVelocity()
+                    local speed = vel:Dot( dir )
+                    local mostSpeed = math.max( speed, heliMostShove ) - heliEngineShove
+                    local ours = math.min( damage * heliShovePerDamage, heliMostShove - heliEngineShove )
+
+                    -- SetVelocity on an npc replaces its velocity, so add ours to it
+                    heli:SetVelocity( vel + dir * ( math.min( speed + ours, mostSpeed ) - speed ) )
+
+                end
+
+            else -- nuke force from non-explosive damage
                 if dmgInfo:GetDamage() <= 10 then return end -- just give up if super weak non-explosive damage
                 dmgInfo:SetDamageForce( Vector( 0, 0, 0 ) )
 

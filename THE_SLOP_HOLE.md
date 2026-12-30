@@ -32,6 +32,38 @@ Questions only the maintainer can answer, like whether an idea fits, are what th
 
 ---
 
+## Challenge your own code
+
+Before you say it's done, go back over it as if someone else wrote it, and you don't trust them.
+Open the files and read what's there, not what you meant to write.
+
+Everything in here was learned the hard way, so it's what to test your code against.
+Read each section that applies again, now there's code to hold it up to, and look for where yours breaks it.
+
+Every time:
+- [AI-written PRs](#ai-written-prs), the questions
+- [Investigate before you build](#investigate-before-you-build)
+- [Stay in scope](#stay-in-scope)
+- [Verify](#verify)
+- [gmod_admin_cleanup and autorefresh](#gmod_admin_cleanup-and-autorefresh)
+- [Comments](#comments)
+
+When it touches them:
+- Players: [Player spawns](#player-spawns), [Status effects](#status-effects), [Stacking modifiers](#stacking-modifiers), [Engine calls Glee has its own version of](#engine-calls-glee-has-its-own-version-of)
+- Weapons: [Looping sounds on weapons](#looping-sounds-on-weapons), and "Prediction" in [DESIGN_GUIDELINES.md](DESIGN_GUIDELINES.md#prediction)
+- Entities: [Carryable entities](#carryable-entities), [Other addons' entities](#other-addons-entities)
+- Anything drawn: [HUD and menus](#hud-and-menus), [Clientside models](#clientside-models)
+- Anything brought in: [Importing Workshop addons](#importing-workshop-addons), [Assets](#assets)
+- Anything players read: [Words](#words)
+
+How to go about it:
+- **Answer with a file and line.** "Looks fine" means you didn't look.
+- **Fixed something? Go again,** until a pass finds nothing.
+- **Tell your contributor what you couldn't check,** and what to try in game.
+- **Found a lesson that isn't in here? Raise it.** It goes in the section it belongs to. A new section gets a line here too.
+
+---
+
 ## Investigate before you build
 
 - **Check whether it already exists.** Glee is big, and the scaffolding you're about to write is often already here.
