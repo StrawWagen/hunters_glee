@@ -4,7 +4,8 @@
 
 local addedIds = {}
 
-hook.Add( "glee_post_new_spawnset", "glee_spawnset_content", function( _, spawnSet )
+-- not glee_post_new_spawnset, that skips gmod_admin_cleanup reloading the running misery
+hook.Add( "glee_post_set_spawnset", "glee_spawnset_content", function( _, spawnSet )
     -- removed first, two miseries can share an id
     for _, id in ipairs( addedIds ) do
         terminator_Extras.RemoveOnDemandWorkshop( id )
