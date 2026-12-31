@@ -716,6 +716,8 @@ A `cl_` file with the same `name` gets its own `Activate`, for HUD and sounds.
 #### Set Helpers
 
 `GAMEMODE.setHelpers` holds shared building blocks, like `makeHardcore( self )` for `Activate`, or `postSpawnedOvercharge` for `.postSpawnedFuncs`.
+Hunters that grow or sit in place, instead of chasing people, want `postSpawnedNeverStale` so they don't get cleaned up for being boring.
+And `preSpawnedOnFloor` for `.preSpawnedFuncs`, so they don't spawn floating.
 
 ```lua
 function set:Activate()
@@ -878,7 +880,7 @@ Sounds must be in a subfolder of `sound/`, so a sound's path always has a `/`.
 | `firmPreferredEFlags` | `true` stops `preferredEFlags` from bending, the entry never spawns outside those areas, and is never picked on maps without them |
 | `canSpawnOnMap` | `function(spawnData)`, asked once a map, after the navmesh is categorized. Return false and the entry never spawns on this map, eg the map's too cramped for it. A misery none of whose entries can spawn is left out of the vote, and can't be nominated. If it's already active, one !rtm is enough to start a vote |
 | `areaFilter` | `function(spawnData, area)`, return false and the entry won't spawn in that nav area. Pair it with `canSpawnOnMap`, an entry no area passes holds up its wave until it's dropped |
-| `preSpawnedFuncs` | Functions called before hunter:SetPos() and hunter:Spawn() : `function(spawnData, npc, spawnPos)`. Change spawnPos to move where it spawns. From the spawner, it's 20 units above the nav area, hunters fall into place |
+| `preSpawnedFuncs` | Functions called before hunter:SetPos() and hunter:Spawn() : `function(spawnData, npc, spawnPos)`. Change spawnPos to move where it spawns. From the spawner, it's 20 units above the nav area, hunters fall into place. Use `setHelpers.preSpawnedOnFloor` for ones that don't fall |
 | `hordeSpawn` | Toggle last good area re-use for just this spawn. `false` opts out of the spawnset's `hordeSpawn` |
 | `scaryAsATerminator` | `true` makes players panic like it's a full hp terminator, for low hp npcs that are scarier than they look |
 | `removeAfterStillSeconds` | Removes the hunter once it's stayed within 50 units of one spot for this many seconds. Only counts while the round is active |

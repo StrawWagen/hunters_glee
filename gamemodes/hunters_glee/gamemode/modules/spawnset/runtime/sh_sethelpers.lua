@@ -252,5 +252,22 @@ function setHelpers.postSpawnedOvercharge( spawnDat, spawned )
     end
 end
 
+-- a .postSpawnedFuncs entry
+-- for hunters that never pick an enemy or chase anyone, like something that just grows
+-- the stale cleanup would think they're boring and remove them
+-- add .removeAfterStillSeconds if it's supposed to move, so stuck ones still go
+function setHelpers.postSpawnedNeverStale( _, spawned )
+    spawned.glee_NoEnemyToRemove = math.huge
+
+end
+
+-- a .preSpawnedFuncs entry
+-- for hunters that stay exactly where they spawn, instead of falling into place
+function setHelpers.preSpawnedOnFloor( _, _, spawnPos )
+    local floorPos = GAMEMODE:getFloor( spawnPos )
+    spawnPos:Set( floorPos )
+
+end
+
 
 gobbleHelperModules()

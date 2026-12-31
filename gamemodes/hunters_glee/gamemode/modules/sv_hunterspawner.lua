@@ -127,14 +127,45 @@ resetWave()
 
 hook.Add( "glee_post_new_spawnset", "glee_resetwave_onnew_spawnset", function() resetWave() end )
 
+--[[---------------------------------------------------------
+    GM:IsHunterAlive
+    @desc Is this hunter still alive?
+      Some addons' creatures never use the engine's health, their health and max health are always 0.
+      Those are alive until they're removed, so their corpses count too.
+    @param hunter: The hunter, can be NULL.
+    @return: bool
+--]]---------------------------------------------------------
+function GM:IsHunterAlive( hunter )
+    if not IsValid( hunter ) then return false end
+    if hunter:Health() > 0 then
+        hunter.glee_HasHadHealth = true -- some addons set health, but forget max health
+        return true
+
+    end
+    return hunter:GetMaxHealth() <= 0 and not hunter.glee_HasHadHealth
+
+end
+
+-- everything alive on the map that matches, not just what the spawner made
+-- hatched crawlers and split fungi count too
+local function aliveCountOfClass( countClass )
+    local count = 0
+    for _, ent in ipairs( ents.FindByClass( countClass ) ) do
+        if not GAMEMODE:IsHunterAlive( ent ) then continue end
+        count = count + 1
+
+    end
+    return count
+
+end
+
 -- simple counter
 local function aliveHuntersCount()
     local aliveTermsCount = 0
     local hunters = GAMEMODE.glee_Hunters
     local currentSpawnsetsName = GAMEMODE.CurrSpawnSetName
     for _, hunter in pairs( hunters ) do
-        if not IsValid( hunter ) then continue end
-        if hunter:Health() <= 0 then continue end
+        if not GAMEMODE:IsHunterAlive( hunter ) then continue end
 
         -- only count hunters from the current spawnset
         if hunter.glee_SpawnsetThatMadeMe ~= currentSpawnsetsName then continue end
@@ -150,8 +181,7 @@ end
 local function allAliveHuntersCount()
     local count = 0
     for _, hunter in pairs( GAMEMODE.glee_Hunters ) do
-        if not IsValid( hunter ) then continue end
-        if hunter:Health() <= 0 then continue end
+        if not GAMEMODE:IsHunterAlive( hunter ) then continue end
 
         count = count + 1
 
@@ -179,8 +209,7 @@ local function tallyAliveAndQueued()
 
     local currentSpawnsetsName = GAMEMODE.CurrSpawnSetName
     for _, hunter in pairs( GAMEMODE.glee_Hunters ) do
-        if not IsValid( hunter ) then continue end
-        if hunter:Health() <= 0 then continue end
+        if not GAMEMODE:IsHunterAlive( hunter ) then continue end
         if hunter.glee_SpawnsetThatMadeMe ~= currentSpawnsetsName then continue end
 
         local spawnEntry = hunter.glee_SpawnEntry
@@ -529,7 +558,7 @@ hook.Add( "glee_sv_validgmthink_active", "glee_spawnhunters_datadriven", functio
                 local countClass = spawnEntry.countClass or spawnEntry.class
                 local count = classCounts[countClass]
                 if not count then
-                    count = #ents.FindByClass( countClass ) -- cache it
+                    count = aliveCountOfClass( countClass ) -- cache it
                     classCounts[countClass] = count
 
                 end

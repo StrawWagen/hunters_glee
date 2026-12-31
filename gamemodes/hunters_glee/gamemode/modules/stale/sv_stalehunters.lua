@@ -51,7 +51,7 @@ function GM:ManageIfStale( hunter ) -- dont let fodder npcs do whatever they wan
     end
 
     hunter.glee_StaleNoEnemyCount = startingCount
-    hunter.glee_NoEnemyToRemove = noEnemyToRemove
+    hunter.glee_NoEnemyToRemove = hunter.glee_NoEnemyToRemove or noEnemyToRemove -- a misery can set its own first, see setHelpers.postSpawnedNeverStale
     hunter.glee_StaleKrangled = krangled
 
     hook.Add( "glee_hunter_nearbyaply", hunter, function( me, nearestHunter ) -- so they dont delete when they're nearby a ply, eg, they bought chameleon
