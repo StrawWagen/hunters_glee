@@ -844,7 +844,7 @@ Sounds must be in a subfolder of `sound/`, so a sound's path always has a `/`.
 | `grigoriArrivalSound` | Played when grigori arrives |
 | `secondGrigoriArrivalSound` | Played when the second grigori arrives |
 | `noMoreGrigoriSound` | Played when there are no more grigori |
-| `resourcesAdded` | Workshop ids every client downloads once this is the active misery, eg `{ "174117071" }`. The server needs them installed already. Don't `resource.AddWorkshop` them too, they'd download at join anyway |
+| `resourcesAdded` | Workshop ids every client downloads once this is the active misery, eg `{ "174117071", "2803406998" }`. The server needs them installed already. Don't `resource.AddWorkshop` them too, they'd download at join anyway |
 | `tutorialExit` | `true` puts it in the server's first ever vote, the way out of the tutorial misery. Leave this alone, it's for the stock miseries |
 
 </details>
