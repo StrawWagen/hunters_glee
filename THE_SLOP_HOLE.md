@@ -125,6 +125,43 @@ Autorefresh runs the saved file again, top to bottom, with everything already sp
 
 ---
 
+## Misery names
+
+Match a misery's `name` to its filename when you make it.
+Once it's shipped, the `name` never changes.
+
+Its escape multiplier is saved under that `name`, and so is who's seen it.
+Players get to exploit an inflated multiplier, or suffer a bad one.
+A rename throws that away, and that's boring.
+
+- **Don't "fix" an old `name` because it doesn't match its file.** Files get renamed, the `name` stays.
+- **The `name` belongs to how the misery plays, not to its file or its `prettyName`.**
+  Splitting one in two? The half that still plays like the original keeps the `name`.
+  The other half is a new misery, so it gets a `name` nobody's used, not even one that's been retired.
+- **Changing a misery from another addon? Make a new one that imports from it.** Reusing its `name` is an error.
+- **Before deciding what a `name` should be, read the commits that changed it.** All of the diff, the other miseries included.
+  "You!" used to be a crowd of doppelgangers, called `hunters_glee_doppelganger`.
+  The crowd got split off into "Us?", and "You!" became one easy boss, in the same file.
+  An agent saw the file's old `name`, and wanted to give it back to "You!".
+  That would've handed an easy boss the multiplier the crowd earned.
+
+---
+
+## Bosses and player count
+
+Making a boss harder on a full server? These all looked right, and weren't.
+
+- **Copying the 8 player cap from the hunter spawner.** That's for how many hunters a wave wants, it has nothing to do with bosses.
+  Bosses get flat extra health for every player after the first, with no cap.
+  On terminators that's `ENT.ExtraSpawnHealthPerPlayer`, for anything else copy how it works.
+- **Adding a second boss.** Killing either one lets everyone escape, so it's easier, not harder.
+- **Setting another addon's value once, as high as you want it.** Read everything that writes to it first.
+  The biomass's growth boost fades by itself, and gets cut back to 4 whenever it eats.
+  A starting boost of 12 is 4 after its first meal, so glee_biomass holds the boost up for longer instead.
+- **Raising its size limit.** The biomass's stages go by how full it is, so a bigger limit makes every stage come later.
+
+---
+
 ## HUD and menus
 
 Draw through the style system, never with hardcoded colors, fonts or sounds (rare exceptions are acceptable, but should be earned).

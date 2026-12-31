@@ -19,6 +19,14 @@ It's worth asking whether an idea pulls players away from the struggle to escape
 
 This matters most for contributions directly to Glee.
 
+### Miseries can be brutal
+
+A misery can be extremely hard to win, and Glee gladly makes room for ones that are.
+The more people die to one, the higher its escape multiplier climbs.
+So whoever finally beats it, gets paid for it.
+Don't soften one because it looks unwinnable, make it rarer.
+That's `chanceToBeVotable`, the percent chance it shows up in the vote. Most brutal ones sit at 0.5 or below.
+
 ### Treadmills in disguise
 
 Some ideas quietly sign us up for more work every time something else gets added.

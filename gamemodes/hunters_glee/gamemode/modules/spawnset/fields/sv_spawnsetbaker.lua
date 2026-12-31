@@ -429,7 +429,12 @@ function GM:BakeSpawnSets( rawSets )
     for _, rawSet in pairs( rawSets ) do
         if not istable( rawSet ) then ErrorNoHaltWithStack( "GLEE: Spawnset is not a table" ) continue end
         if not isstring( rawSet.name ) then ErrorNoHaltWithStack( "GLEE: Spawnset has invalid .name" ) continue end
-        if rawByName[rawSet.name] then permaPrint( "GLEE, overriding old " .. rawSet.name .. " spawnSet" ) end
+
+        local sameName = rawByName[rawSet.name]
+        if sameName then
+            ErrorNoHaltWithStack( "GLEE: Two miseries are named '" .. rawSet.name .. "', \"" .. tostring( sameName.prettyName ) .. "\" and \"" .. tostring( rawSet.prettyName ) .. "\", rename one" )
+
+        end
 
         rawByName[rawSet.name] = rawSet
 

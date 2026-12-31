@@ -502,8 +502,13 @@ Plain `ManipulateBone*` calls still work, they all share one key, `"default"`.
 ### Adding Spawnsets
 
 Spawnsets(Miseries) are the #1 way to change up the hunt.
+They can be extremely hard to win, the escape multiplier climbs until beating them is worth it.
+See [Miseries can be brutal](DESIGN_GUIDELINES.md#miseries-can-be-brutal).
+
 They're defined in [lua/glee_spawnsets/](lua/glee_spawnsets/) and auto-loaded.
 Third party addons can define their own spawnsets, they just have to be in the right spot.
+They can't replace someone else's, two with the same `name` is an error.
+To change one, make your own that imports from it, see Example C.
 
 Files are auto-loaded based on their prefix, same as shop items:
 - `sh_` - Shared (runs on both client and server)
@@ -799,7 +804,7 @@ Sounds must be in a subfolder of `sound/`, so a sound's path always has a `/`.
 
 | Field | Required | Description |
 |-------|----------|-------------|
-| `name` | ✅ | Unique identifier, should match filename |
+| `name` | ✅ | Unique identifier. Match the filename when you make it, never change it once it's shipped, its escape multiplier is saved under it |
 | `prettyName` | ✅ | Display name for voting/UI |
 | `description` | ✅ | Description shown to players, best used as a hint that teases what's coming |
 | `spawns` | ✅ | THE indexed table of potential spawns ( see below ). Optional with `importedMiserySpawns` |

@@ -19,4 +19,4 @@ HARD RULE: when planning anything that attaches visuals to things, or uses Clien
 
 Changed a shop item, misery, role or music track? `gmod_admin_cleanup` reloads them, never ask for a server restart. See THE_SLOP_HOLE.md, "gmod_admin_cleanup and autorefresh".
 
-Before writing code for a PR, read CONTRIBUTING.md, DESIGN_GUIDELINES.md and THE_SLOP_HOLE.md, and educate the user about them at least once, if they give pushback.
+Before writing code for Glee, or for an addon that adds to it, read CONTRIBUTING.md, DESIGN_GUIDELINES.md and THE_SLOP_HOLE.md, and educate the user about them at least once, if they give pushback.

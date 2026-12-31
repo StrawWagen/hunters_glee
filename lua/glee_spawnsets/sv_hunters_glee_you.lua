@@ -1,5 +1,5 @@
 local set = {
-    name = "hunters_glee_oneguy",
+    name = "hunters_glee_you",
     prettyName = "You!",
     description = "It's you!",
     difficultyPerMin = "default",
@@ -16,19 +16,18 @@ local set = {
     chanceToBeVotable = 1, -- and fade into the background if this host isn't challenged by it
     chanceToBeVotableWhenHard = 15, -- stick around
     easy = true,
-    spawns = {
+    importedMiserySpawns = {
         {
-            hardRandomChance = nil,
-            name = "the_doppleganger",
-            prettyName = "The Doppleganger",
-            class = "terminator_nextbot_snail_disguised",
-            spawnType = "hunter",
-            difficultyCost = 1,
-            maxCount = 1,
-            postSpawnedFuncs = { maybeOverchargeThisDude },
-            isBoss = true,
+            name = "hunters_glee_oneguy",
+            overrides = {
+                theOneTerminator = {
+                    name = "the_doppleganger",
+                    prettyName = "The Doppleganger",
+                    class = "terminator_nextbot_snail_disguised",
+                },
+            },
         },
-    }
+    },
 }
 
 table.insert( GLEE_SPAWNSETS, set )
