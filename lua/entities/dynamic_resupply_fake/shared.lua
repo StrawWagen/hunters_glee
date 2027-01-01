@@ -53,6 +53,7 @@ function ENT:rareCreationOptions()
         { class = "glee_nvg_t7" },
         { class = "glee_nvg_t7_deep" },
         { class = "glee_nvg_pvs14" },
+        { class = "glee_nvg_ahd20" },
         { class = "termhunt_weapon_hammer" },
 
     }
