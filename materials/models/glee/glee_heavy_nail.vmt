@@ -1,0 +1,8 @@
+"VertexLitGeneric"
+{
+	// Half-Life 2's rebar with red and blue swapped
+	"$baseTexture" "models/glee/glee_heavy_nail"
+	"$bumpmap" "models/weapons/v_crossbow/rebar_normal"
+	//"$envmap" "env_cubemap"
+	"$normalmapalphaenvmapmask" 1
+}

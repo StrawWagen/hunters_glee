@@ -1,0 +1,5 @@
+"VertexLitGeneric"
+{
+	"$baseTexture" "models/glee/physgun_beta/w_physics"
+	"$selfillum" "0"
+}

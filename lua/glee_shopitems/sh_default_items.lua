@@ -603,6 +603,30 @@ local items = {
 
         end,
     },
+    ["prototype_physgun"] = {
+        name = "[REPLACE ONCE NAME IS FINALIZED]",
+        desc = "A prototype physgun, too weak for anything alive.\nFires heavy nails that hold far better than the Nailer's.",
+        shCost = 0,
+        shSkullCost = 4,
+        cooldown = 0.5,
+        tags = { "ITEMS", "Weapon", "Utility", "SkullCost" },
+        purchaseTimes = {
+            GAMEMODE.ROUND_INACTIVE,
+            GAMEMODE.ROUND_ACTIVE,
+        },
+        weight = 940,
+        shPurchaseCheck = shopHelpers.aliveCheck,
+        svOnPurchaseFunc = function( purchaser )
+            shopHelpers.purchaseWeapon( purchaser, {
+                class = "glee_prototype_physgun",
+                confirmSoundWeight = 4,
+                ammoType = "GLEE_STRONG_NAILS",
+                purchaseClips = 0,
+                resupplyClips = 1,
+
+            } )
+        end,
+    },
     ["grigorigun"] = {
         name = "Annabelle",
         desc = "IT KNOWS WHEN YOU MISS...",

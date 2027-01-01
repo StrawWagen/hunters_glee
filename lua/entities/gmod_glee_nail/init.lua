@@ -103,6 +103,8 @@ end
 
 function ENT:Break()
 
+    self.glee_Broken = true -- it's out, nothing left to pull
+
     SafeRemoveEntity( self.realConstraint )
 
     local Sparks = EffectData()
@@ -131,6 +133,10 @@ function ENT:Break()
 
     SafeRemoveEntityDelayed( self, 10 )
 
+    if self.glee_OnBroken then
+        self:glee_OnBroken()
+
+    end
 end
 
 local dmgAbsorb
@@ -191,13 +197,13 @@ hook.Add( "EntityTakeDamage", "nail_break_when_nailed_damaged", function( target
         done = done + 1
         -- nail's health, breaks if this roll is less than damage
         local bite = math.random( 1, maxDamageToBreak )
-        tempDamage = damage - bite
         if not target.huntersglee_breakablenails then
             break
 
         end
         local randNail, nailsKey = table.Random( target.huntersglee_breakablenails )
         if IsValid( randNail ) then
+            local tempDamage = damage - bite * ( randNail.glee_NailStrength or 1 ) -- tougher nails take a bigger bite
             if tempDamage > 0 then
                 randNail:Break()
                 local amountPropAbsorbs = 1 - dmgAbsorb

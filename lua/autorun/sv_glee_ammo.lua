@@ -8,6 +8,15 @@ game.AddAmmoType( {
 
 } )
 
+-- the prototype physgun's
+game.AddAmmoType( {
+    name = "GLEE_STRONG_NAILS",
+    dmgtype = DMG_BULLET,
+    tracer = TRACER_NONE,
+    maxcarry = 9999,
+
+} )
+
 game.AddAmmoType( {
     name = "GLEE_BEARTRAP",
     dmgtype = DMG_CRUSH,

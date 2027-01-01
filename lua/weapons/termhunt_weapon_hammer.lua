@@ -450,7 +450,9 @@ function SWEP:SecondaryAttack() -- pull nails or melee attack
     local smallestDistSqr = nailFindDist^2
     local nearestNail
     for _, nail in ipairs( nearNails ) do
-        if nail:GetClass() ~= "gmod_glee_nail" then continue end
+        local class = nail:GetClass()
+        -- heavy nails stuck in just one thing can be pulled too
+        if class ~= "gmod_glee_nail" and not ( class == "glee_prototype_nail" and nail:GetNW2Bool( "glee_Pullable", false ) ) then continue end
         local distSqr = nail:GetPos():DistToSqr( vOrigin )
         if distSqr < smallestDistSqr then
             nearestNail = nail

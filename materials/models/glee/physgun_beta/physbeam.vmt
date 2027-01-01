@@ -1,0 +1,8 @@
+"UnlitGeneric"
+{
+    "$basetexture" "models/glee/physgun_beta/physbeam"
+    "$nocull" "1"
+    "$additive" "1"
+    "$vertexcolor" "1"
+    "$vertexalpha" "1"
+}

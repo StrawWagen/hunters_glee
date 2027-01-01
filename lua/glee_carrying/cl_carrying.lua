@@ -285,6 +285,10 @@ hook.Add( "CreateMove", "glee_carrying_holduse", function( cmd )
 
         if not ply:Alive() or ply:InVehicle() then return end
 
+        -- eg, the prototype physgun turning what it holds
+        local wep = ply:GetActiveWeapon()
+        if IsValid( wep ) and wep.OwnsUseKey and wep:OwnsUseKey() then return end
+
         local target = findTarget( ply )
 
         -- GleeUseWheelOnly, a plain +use does nothing on these, so there's nothing to wait out
