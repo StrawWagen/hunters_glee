@@ -137,28 +137,30 @@ local function settleCorpse( corpse, phys, localPos, point, normal )
     end
 end
 
-local function wakeCorpse( corpse, push )
+-- the engine puts a clientside ragdoll straight back to sleep if it's been still a while
+-- and hasn't moved a whole unit since last frame, so a push isn't enough, it has to be shifted
+local function shiftAndWake( corpse, shift, push )
     corpse:PhysWake()
     for _, body in ipairs( bodiesOf( corpse ) ) do
+        body:SetPos( body:GetPos() + shift )
         body:EnableMotion( true )
         body:Wake()
-        -- unfreezing isn't enough for one that's gone to sleep, it has to be moved
-        if body:GetVelocity():LengthSqr() < 20^2 then
-            body:SetVelocity( push )
+        body:SetVelocity( push )
 
-        end
     end
 end
 
 local function releaseCorpse( corpse, normal )
-    local push = normal * 60 + Vector( 0, 0, -80 ) -- off the wall and down
-    wakeCorpse( corpse, push )
+    local shift = normal:IsZero() and Vector( 0, 0, 4 ) or normal * 4 -- off the surface
+    local push = normal * 60 + Vector( 0, 0, -80 )
+    shiftAndWake( corpse, shift, push )
 
-    -- clientside ones can drop straight back off to sleep, so ask a few more times
     for _, delay in ipairs( { 0.05, 0.2, 0.5 } ) do
         timer.Simple( delay, function()
-            if IsValid( corpse ) then
-                wakeCorpse( corpse, push )
+            if not IsValid( corpse ) then return end
+            local root = corpse:GetPhysicsObjectNum( 0 )
+            if IsValid( root ) and root:IsAsleep() then
+                shiftAndWake( corpse, shift, push )
 
             end
         end )
@@ -458,6 +460,23 @@ function ENT:NailThrough( ent, tr, dir, nailPos )
 
 end
 
+-- bullet hole where it went in, done with a harmless bullet like the Nailer does
+function ENT:MarkSurface( tr, dir )
+    self:FireBullets( {
+        Num = 1,
+        Src = tr.HitPos - dir * 4,
+        Dir = dir,
+        Distance = 8,
+        Spread = vector_origin,
+        Tracer = 0,
+        Force = 10,
+        Damage = 0,
+        Attacker = IsValid( self.glee_Shooter ) and self.glee_Shooter or self,
+        IgnoreEntity = self.glee_Corpse, -- the body it's carrying is in the way
+    } )
+
+end
+
 function ENT:StickIn( ent, tr, nailPos, dir )
     self.glee_Velocity = nil
     self.glee_Stuck = true
@@ -465,6 +484,7 @@ function ENT:StickIn( ent, tr, nailPos, dir )
     self:SetPos( nailPos )
     self:SetAngles( dir:Angle() )
     self:SetNW2Bool( "glee_Pullable", true ) -- the Nailer can pull these too
+    self:MarkSurface( tr, dir )
 
     if IsValid( ent ) then
         self:SetParentPhysNum( tr.PhysicsBone )
@@ -506,6 +526,7 @@ function ENT:Impact( tr, dir )
 
     if IsValid( ent ) then
         if self:NailThrough( ent, tr, dir, nailPos ) then
+            self:MarkSurface( tr, dir )
             self:Remove()
             return
 
