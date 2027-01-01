@@ -109,6 +109,9 @@ function ENT:Initialize()
         self.BurnSound:Play()
         self.BurnSound:ChangePitch( 80, self.Lifetime )
 
+        -- really on fire, so anything that looks for fire finds it, like other addons' burnable goo
+        self:Ignite( self.Lifetime, 0, self.MyOwner, self )
+
     end )
 
     self:AdditionalInitialize()
@@ -153,11 +156,16 @@ function ENT:PhysicsCollide( colData, _ )
     local hitEnt = colData.HitEntity
     if not IsValid( hitEnt ) then return end
 
+    self:BurnHitEnt( hitEnt, colData.Speed )
+
+end
+
+function ENT:BurnHitEnt( hitEnt, speed )
     local nextDealBurnDamage = hitEnt.glee_Flaregun_NextDealBurnDamage or 0
     if nextDealBurnDamage > CurTime() then return end
     hitEnt.glee_Flaregun_NextDealBurnDamage = CurTime() + 0.1
 
-    local impactDamage = colData.Speed / 30
+    local impactDamage = speed / 30
     impactDamage = math.Clamp( impactDamage, 0, 45 )
 
     if impactDamage >= 5 then
@@ -181,6 +189,47 @@ function ENT:PhysicsCollide( colData, _ )
     end
 
     hitEnt:Ignite( igniteTime )
+
+end
+
+local sweepMins = Vector( -4, -4, -4 )
+local sweepMaxs = Vector( 4, 4, 4 )
+
+-- things without a physics object, like most addons' nextbots, never reach PhysicsCollide, the flare flies right through
+function ENT:BurnWhatWeFlewThrough( myPos )
+    local owner = self.MyOwner
+    -- the first think can be after we've already flown through someone point blank
+    local sweepStart = self.lastSweptPos or ( IsValid( owner ) and owner:GetShootPos() ) or myPos
+    self.lastSweptPos = myPos
+
+    self.burntInPassing = self.burntInPassing or {}
+    local burntInPassing = self.burntInPassing
+
+    local swept = util.TraceHull( {
+        start = sweepStart,
+        endpos = myPos,
+        mins = sweepMins,
+        maxs = sweepMaxs,
+        mask = MASK_SHOT_HULL,
+        ignoreworld = true,
+        filter = function( ent )
+            if burntInPassing[ent] then return false end
+            if ent:IsPlayer() then return false end
+            return not IsValid( ent:GetPhysicsObject() )
+
+        end,
+    } )
+
+    local hitEnt = swept.Entity
+    if not IsValid( hitEnt ) then return end
+    burntInPassing[hitEnt] = true
+
+    local phys = self:GetPhysicsObject()
+    if not IsValid( phys ) then return end
+
+    local vel = phys:GetVelocity()
+    self:BurnHitEnt( hitEnt, vel:Length() )
+    phys:SetVelocity( vel * 0.1 ) -- drop at their feet, like it bumped into them
 
 end
 
@@ -210,9 +259,11 @@ function ENT:Think()
         SafeRemoveEntity( self )
 
     end
-    self:AdditionalThink()
+    if SERVER then
+        self:BurnWhatWeFlewThrough( myPos )
 
-    if not self.FastThinks then return end
+    end
+    self:AdditionalThink()
 
     self:NextThink( CurTime() )
     return true

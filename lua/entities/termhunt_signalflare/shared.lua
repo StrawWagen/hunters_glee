@@ -71,8 +71,6 @@ if SERVER and terminator_Extras then
 
     end
 
-    ENT.FastThinks = true
-
     function ENT:AdditionalThink()
         if self.wastedFlare then return end
         if self.calledForHeli then return end
