@@ -214,8 +214,12 @@ function SWEP:ShootBullet( owner )
 
             if not IsValid( ent ) then return end
 
+            local bloodColor = ent:GetBloodColor()
+
             if not hitLiving then
-                hitLiving =  ent:IsPlayer() or ent:IsNPC() or ent:IsNextBot()
+                local bleeds = bloodColor and bloodColor ~= DONT_BLEED
+                -- some addons' creatures aren't npcs or nextbots, but they bleed, or glee spawned them as a hunter
+                hitLiving = ent:IsPlayer() or ent:IsNPC() or ent:IsNextBot() or bleeds or ent:GetNW2Bool( "glee_IsHunter" )
                 timer.Simple( 0, function()
                     if not IsValid( self ) then return end
                     self:EmitSound( "weapons/shotgun/shotgun_dbl_fire.wav", 88, 100 / ( speedMult * 0.9 ), 0.5, CHAN_STATIC )
@@ -225,8 +229,6 @@ function SWEP:ShootBullet( owner )
 
             local pos = trace.HitPos
             local normal = trace.HitNormal
-
-            local bloodColor = ent:GetBloodColor()
 
             timer.Simple( 0, function()
                 if bloodColor == BLOOD_COLOR_MECH then

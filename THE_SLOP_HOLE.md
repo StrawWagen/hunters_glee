@@ -94,6 +94,8 @@ Every entity the map didn't spawn is removed, and the map's own come back fresh.
 - **Saving one of those files does nothing on its own, on purpose.** The gobblers use `CompileFile`, not `include`.
   That's so saving a shop item doesn't autorefresh the whole gamemode, see [sv_shopgobbler.lua](gamemodes/hunters_glee/gamemode/modules/shopitems/sv_shopgobbler.lua).
   The "Gobbled late" warning is telling you to run `gmod_admin_cleanup`, don't work around it.
+- **Set helpers, from `lua/glee_sethelpers/`, do autorefresh.** Save one, then run `gmod_admin_cleanup`, so the running misery picks it up.
+  No changelevel needed.
 - **Anything new and extensible should reload the same way.** Load it like the gobblers do, so `gmod_admin_cleanup` picks it up.
   A registry built once when its file loads goes stale, and only a restart fixes it.
 - **Make it a real fresh start.** Lua state isn't touched, tables, timers and hooks all carry on.
@@ -159,6 +161,21 @@ Making a boss harder on a full server? These all looked right, and weren't.
   The biomass's growth boost fades by itself, and gets cut back to 4 whenever it eats.
   A starting boost of 12 is 4 after its first meal, so glee_biomass holds the boost up for longer instead.
 - **Raising its size limit.** The biomass's stages go by how full it is, so a bigger limit makes every stage come later.
+
+---
+
+## Where a misery's hunters spawn
+
+Want something to spawn indoors, under the sky, by water, up high?
+Every nav area's already sorted by that, look through `NavEFlags` in [sv_navmeshcategorizer.lua](gamemodes/hunters_glee/gamemode/modules/navmesh/sv_navmeshcategorizer.lua) first.
+
+- **Writing an `areaFilter` that looks for the sky.** The biomass got one, with a random chance to let outdoor areas through, so it could still spawn on open maps.
+  All of that was already there:
+  ```lua
+  preferredEFlags = GAMEMODE.NavEFlags.LOCALE_DEEP_UNDERNOSKY, -- indoors
+  ```
+  It's a preference, so it bends when there's nowhere good, and it's ignored on maps with no indoors.
+- **`areaFilter` is for what no flag covers.** It never bends, so give it a `canSpawnOnMap` too.
 
 ---
 
@@ -382,7 +399,7 @@ The coughing baby did this, its line went straight through to the world behind i
 
 Scripted entities don't get the engine's prop behaviour for free.
 - **Physics damage:** call `self:TakePhysicsDamage( dmgInfo )` from `ENT:OnTakeDamage`. Without it, shots and blasts hurt it but never push it.
-  Like [the flare](lua/entities/termhunt_flare/shared.lua#L187).
+  Like [the flare](lua/entities/termhunt_flare/shared.lua#L236).
 
 ---
 
