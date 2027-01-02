@@ -134,6 +134,56 @@ function ENT:Break()
 
 end
 
+-- terminators bust a door by hiding it and everything on it, then dropping a physics copy
+function ENT:MoveToBustedDoor( busted )
+    local weld = self.realConstraint
+    if weld and not self.glee_Broken then -- nothing left to hold shut
+        if IsValid( weld ) and weld.huntersGLEE_NAILS then
+            table.RemoveByValue( weld.huntersGLEE_NAILS, self ) -- or removing it breaks us
+
+        end
+        SafeRemoveEntity( weld )
+        if IsValid( self.mainEnt ) then self:unregister( self.mainEnt ) end
+        if IsValid( self.secondEnt ) then self:unregister( self.secondEnt ) end
+        self.realConstraint, self.mainEnt, self.secondEnt = nil, nil, nil
+
+    end
+    self.glee_Stuck = true -- just stuck in it now, can still be pulled
+    self.terminator_busteddoor = nil
+    self:SetNoDraw( false )
+    self:SetNotSolid( false )
+    self:SetParent( nil )
+    self:SetParentPhysNum( 0 )
+    self:SetParent( busted )
+
+    -- runs before the engine deletes a removed entity's children, so we get off in time
+    busted:CallOnRemove( "glee_dropnail" .. self:GetCreationID(), function()
+        if IsValid( self ) then self:Break() end
+
+    end )
+end
+
+-- there's no hook for a door being busted, so wrap the function that does it
+local function watchForBustedDoors()
+    local dehinge = terminator_Extras.glee_OriginalDehingeDoor or terminator_Extras.DehingeDoor
+    if not dehinge then return end
+    terminator_Extras.glee_OriginalDehingeDoor = dehinge
+
+    terminator_Extras.DehingeDoor = function( attacker, door, noCollided )
+        local busted = dehinge( attacker, door, noCollided )
+        if IsValid( busted ) then
+            for _, child in ipairs( door:GetChildren() ) do
+                if child.MoveToBustedDoor then child:MoveToBustedDoor( busted ) end
+
+            end
+        end
+        return busted
+
+    end
+end
+hook.Add( "InitPostEntity", "glee_nails_busteddoors", watchForBustedDoors )
+watchForBustedDoors() -- for autorefresh
+
 local dmgAbsorb
 local dmgAbsorbDefault = 0.9
 local dmgAbsorbCvar = CreateConVar( "huntersglee_nail_damageabsorbratio", -1, { FCVAR_ARCHIVE, FCVAR_NOTIFY }, "How much damage should nails absorb? -1 for default, " .. tostring( dmgAbsorbDefault ), -1, 1 )

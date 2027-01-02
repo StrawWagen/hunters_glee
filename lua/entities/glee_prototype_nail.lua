@@ -821,6 +821,12 @@ function ENT:Break()
 
 end
 
+function ENT:MoveToBustedDoor( busted )
+    self:Unpin() -- a corpse pinned to the door drops off
+    BaseClass.MoveToBustedDoor( self, busted )
+
+end
+
 -- a Glee Nail leaves debris behind here, this one drops out itself
 function ENT:Detach()
     self:ComeLoose( self:GetForward() * -120 + vector_up * 80 )
