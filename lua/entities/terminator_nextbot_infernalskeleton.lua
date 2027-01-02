@@ -106,7 +106,7 @@ if CLIENT then
 
 end
 
-ENT.CoroutineThresh = terminator_Extras.baseCoroutineThresh / 75
+ENT.CoroutineThresh = terminator_Extras.baseCoroutineThresh / 20
 ENT.ThreshMulIfDueling = 3 -- thresh is multiplied by this amount if we're closer than DuelEnemyDist
 ENT.ThreshMulIfClose = 1.5 -- if we're closer than DuelEnemyDist * 2
 ENT.MaxPathingIterations = 2500

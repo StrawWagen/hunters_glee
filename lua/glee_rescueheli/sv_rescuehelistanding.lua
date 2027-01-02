@@ -20,7 +20,7 @@ function rescueHeli.MakeFeudWith( heli, thing )
 end
 
 -- the shop's heavy turret is a player ally, which hates the heli's real class
--- npc_helicopter's Classify ignores the m_iClass we set, so it's allied by hand
+-- npc_helicopter's Classify ignores m_iClass, so it's allied by hand
 local heavyTurretClass = "glee_heavyturret"
 
 -- the spawnmenu's Resistance Turret, which the shop's is, out of a class we otherwise hate
@@ -124,6 +124,22 @@ local toHate = {
     "npc_strider",
 }
 
+-- HACK, to the engine the heli's always a combine gunship, so it hates rebels, and they don't even hate it back
+-- SetNPCClass and m_iClass do nothing on an npc_helicopter, so every rebel's listed by hand
+local toLike = {
+    "npc_citizen",
+    "npc_alyx",
+    "npc_barney",
+    "npc_dog",
+    "npc_eli",
+    "npc_fisherman",
+    "npc_kleiner",
+    "npc_magnusson",
+    "npc_monk",
+    "npc_mossman",
+    "npc_vortigaunt",
+}
+
 -- call once, after the heli spawns
 function rescueHeli.SetupStanding( heli )
     for _, ply in player.Iterator() do
@@ -202,8 +218,10 @@ function rescueHeli.SetupStanding( heli )
         end
     end )
 
-    heli:SetSaveValue( "m_iClass", CLASS_PLAYER_ALLY_VITAL )
-    -- heli:SetNPCClass
+    for _, class in ipairs( toLike ) do
+        heli:AddRelationship( class .. " D_LI 99" )
+
+    end
 
     for _, class in ipairs( toHate ) do
         heli:AddRelationship( class .. " D_HT 99" )

@@ -7,7 +7,7 @@ ENT.Spawnable = false
 
 ENT.IsEldritch = true
 ENT.IsFodder = false
-ENT.CoroutineThresh = terminator_Extras.baseCoroutineThresh / 25
+ENT.CoroutineThresh = terminator_Extras.baseCoroutineThresh / 20
 ENT.glee_SkullWorthMul = 2
 ENT.InfernalSkeletonDeathPcf = "glee_infernal_skeleton_boss_death" -- death charge up
 

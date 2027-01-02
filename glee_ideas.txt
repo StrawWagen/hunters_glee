@@ -722,3 +722,6 @@ HIM is a strong case of apocryphal design
 
 -- TODO: nuclear bomb
 -- use m9k_monorepo davy crockett effects and logic
+
+-- weapon that needs beams to combine
+-- two people have to shoot at 1 thing to make it do extra damage or something

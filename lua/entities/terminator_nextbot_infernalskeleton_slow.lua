@@ -7,7 +7,7 @@ DEFINE_BASECLASS( ENT.Base )
 ENT.PrintName = "Infernal Ambler"
 ENT.Spawnable = false
 
-ENT.CoroutineThresh = terminator_Extras.baseCoroutineThresh / 100
+ENT.CoroutineThresh = terminator_Extras.baseCoroutineThresh / 20
 ENT.ThreshMulIfDueling = 2 -- thresh is multiplied by this amount if we're closer than DuelEnemyDist
 ENT.ThreshMulIfClose = 1 -- if we're closer than DuelEnemyDist * 2
 ENT.IsFodder = true

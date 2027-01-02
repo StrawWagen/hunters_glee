@@ -8,7 +8,6 @@ ENT.PrintName = "Infernal Rumbler"
 ENT.Spawnable = false
 
 ENT.IsFodder = false
-ENT.CoroutineThresh = terminator_Extras.baseCoroutineThresh / 50
 
 ENT.glee_SkullWorthMul = 1.5 -- makes dropped skull worth more
 
