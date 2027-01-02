@@ -1,0 +1,11 @@
+"VertexLitGeneric"
+{
+	// Original shader: VertexLitTexture
+	"$basetexture" "models/glee/physgun_beta/physgun_sheet"
+    "$bumpmap" "models/glee/physgun_beta/physgun_sheet_normal"
+	"$phong" "1"
+	"$phongexponent" "30"
+	"$phongboost"	"15"
+	"$phongfresnelranges"	"[0.1 1 1]"
+	//"$selfillum" "1"
+}

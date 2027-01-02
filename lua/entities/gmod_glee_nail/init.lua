@@ -93,6 +93,7 @@ function ENT:Detach()
     self:DeleteOnRemove( fake )
 
     self:UpdateConstraints()
+    SafeRemoveEntityDelayed( self, 10 )
 
 end
 
@@ -102,6 +103,8 @@ function ENT:Strain()
 end
 
 function ENT:Break()
+
+    self.glee_Broken = true -- it's out, nothing left to pull
 
     SafeRemoveEntity( self.realConstraint )
 
@@ -129,9 +132,57 @@ function ENT:Break()
 
     self:Detach()
 
-    SafeRemoveEntityDelayed( self, 10 )
-
 end
+
+-- terminators bust a door by hiding it and everything on it, then dropping a physics copy
+function ENT:MoveToBustedDoor( busted )
+    local weld = self.realConstraint
+    if weld and not self.glee_Broken then -- nothing left to hold shut
+        if IsValid( weld ) and weld.huntersGLEE_NAILS then
+            table.RemoveByValue( weld.huntersGLEE_NAILS, self ) -- or removing it breaks us
+
+        end
+        SafeRemoveEntity( weld )
+        if IsValid( self.mainEnt ) then self:unregister( self.mainEnt ) end
+        if IsValid( self.secondEnt ) then self:unregister( self.secondEnt ) end
+        self.realConstraint, self.mainEnt, self.secondEnt = nil, nil, nil
+
+    end
+    self.glee_Stuck = true -- just stuck in it now, can still be pulled
+    self.terminator_busteddoor = nil
+    self:SetNoDraw( false )
+    self:SetNotSolid( false )
+    self:SetParent( nil )
+    self:SetParentPhysNum( 0 )
+    self:SetParent( busted )
+
+    -- runs before the engine deletes a removed entity's children, so we get off in time
+    busted:CallOnRemove( "glee_dropnail" .. self:GetCreationID(), function()
+        if IsValid( self ) then self:Break() end
+
+    end )
+end
+
+-- there's no hook for a door being busted, so wrap the function that does it
+local function watchForBustedDoors()
+    local dehinge = terminator_Extras.glee_OriginalDehingeDoor or terminator_Extras.DehingeDoor
+    if not dehinge then return end
+    terminator_Extras.glee_OriginalDehingeDoor = dehinge
+
+    terminator_Extras.DehingeDoor = function( attacker, door, noCollided )
+        local busted = dehinge( attacker, door, noCollided )
+        if IsValid( busted ) then
+            for _, child in ipairs( door:GetChildren() ) do
+                if child.MoveToBustedDoor then child:MoveToBustedDoor( busted ) end
+
+            end
+        end
+        return busted
+
+    end
+end
+hook.Add( "InitPostEntity", "glee_nails_busteddoors", watchForBustedDoors )
+watchForBustedDoors() -- for autorefresh
 
 local dmgAbsorb
 local dmgAbsorbDefault = 0.9
@@ -166,6 +217,17 @@ handleMaxDamageToBreak()
 cvars.AddChangeCallback( "huntersglee_nail_maxdamagetobreak", handleMaxDamageToBreak, "updatecvar" )
 
 
+-- tough nails hold through some of the hits that would break a normal one
+-- counted in hits, a hunter's hit beats any bigger roll
+local function nailGivesWay( nail )
+    if not nail.glee_NailStrength then return true end
+
+    -- 2.5 is 2 or 3 hits
+    nail.glee_HitsLeft = ( nail.glee_HitsLeft or math.floor( nail.glee_NailStrength + math.random() ) ) - 1
+    return nail.glee_HitsLeft <= 0
+
+end
+
 hook.Add( "EntityTakeDamage", "nail_break_when_nailed_damaged", function( target, dmg )
     if not target.huntersglee_breakablenails then return end
 
@@ -198,7 +260,7 @@ hook.Add( "EntityTakeDamage", "nail_break_when_nailed_damaged", function( target
         end
         local randNail, nailsKey = table.Random( target.huntersglee_breakablenails )
         if IsValid( randNail ) then
-            if tempDamage > 0 then
+            if tempDamage > 0 and nailGivesWay( randNail ) then
                 randNail:Break()
                 local amountPropAbsorbs = 1 - dmgAbsorb
                 dmg:ScaleDamage( amountPropAbsorbs ) -- nails absorb damage!
