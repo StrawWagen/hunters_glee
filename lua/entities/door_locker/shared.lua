@@ -111,7 +111,7 @@ function LockDoorAndRunAFunctionWhenTheDoorIsUsed( door, playerAttaching, functi
     local function UsedCheckIfIsDoor( thingUsingTheDoor, entity )
         if not IsValid( door ) then
             hook.Remove( "PlayerUse", hookName )
-            hook.Remove( "TerminatorUse", hookName )
+            hook.Remove( "TerminatorBlockUse", hookName )
             return
 
         end
@@ -127,7 +127,7 @@ function LockDoorAndRunAFunctionWhenTheDoorIsUsed( door, playerAttaching, functi
 
             end
             hook.Remove( "PlayerUse", hookName )
-            hook.Remove( "TerminatorUse", hookName )
+            hook.Remove( "TerminatorBlockUse", hookName )
 
             -- clear the table
             door.doorPlayers = {}
@@ -137,7 +137,7 @@ function LockDoorAndRunAFunctionWhenTheDoorIsUsed( door, playerAttaching, functi
 
     -- add a hook to run when a player uses an entity
     hook.Add( "PlayerUse", hookName, UsedCheckIfIsDoor )
-    hook.Add( "TerminatorUse", hookName, UsedCheckIfIsDoor )
+    hook.Add( "TerminatorBlockUse", hookName, UsedCheckIfIsDoor )
 
     return wasOpen
 

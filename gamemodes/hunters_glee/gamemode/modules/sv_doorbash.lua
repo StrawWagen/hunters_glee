@@ -15,6 +15,11 @@ hook.Add( "EntityTakeDamage", "huntersglee_doorsexplode", function( target, dmg 
     -- real fake door
     if not terminator_Extras.CanBashDoor( target ) then terminator_Extras.StrainSound( target ) return end
 
+    -- whoever threw it can leave before it goes off
+    local inflictor = dmg:GetInflictor()
+    local attacker = dmg:GetAttacker()
+    if not IsValid( attacker ) then attacker = inflictor end
+
     local locked = target:GetInternalVariable( "m_bLocked" ) == true
 
     -- too weak?
@@ -31,7 +36,7 @@ hook.Add( "EntityTakeDamage", "huntersglee_doorsexplode", function( target, dmg 
 
         else
             terminator_Extras.DoorHitSound( target )
-            terminator_Extras.OpenDoorQuicklyAwayFrom( target, dmg:GetInflictor() )
+            terminator_Extras.OpenDoorQuicklyAwayFrom( target, inflictor, attacker )
 
         end
         return
@@ -43,6 +48,6 @@ hook.Add( "EntityTakeDamage", "huntersglee_doorsexplode", function( target, dmg 
 
     end
 
-    terminator_Extras.DehingeDoor( dmg:GetAttacker(), target )
+    terminator_Extras.DehingeDoor( attacker, target )
 
 end )
