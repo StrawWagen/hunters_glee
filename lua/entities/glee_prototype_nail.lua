@@ -412,7 +412,9 @@ function ENT:Hurt( ent, tr, dir )
 
 end
 
-local function canBeNailed( ent, physBone )
+-- the weld fails by itself on anything it can't hold
+-- dont check util.IsValidPhysicsObject, that says no to doors
+local function canBeNailed( ent )
     if ent:IsWorld() then return true end
     if not IsValid( ent ) then return false end
     if ent:IsPlayer() or ent:IsNPC() or ent:IsNextBot() then return false end
@@ -421,14 +423,14 @@ local function canBeNailed( ent, physBone )
     if class == "gmod_glee_nail" or class == "glee_prototype_nail" then return false end
     if IsValid( ent:GetParent() ) then return false end
 
-    return util.IsValidPhysicsObject( ent, physBone )
+    return true
 
 end
 
 -- nail ent to whatever's right behind it, true if it did
 function ENT:NailThrough( ent, tr, dir, nailPos )
     if not MakeNail then return false end -- global, from termhunt_weapon_hammer
-    if not canBeNailed( ent, tr.PhysicsBone ) then return false end
+    if not canBeNailed( ent ) then return false end
 
     local filter = table.Copy( self.glee_Filter )
     table.insert( filter, ent )
@@ -437,7 +439,7 @@ function ENT:NailThrough( ent, tr, dir, nailPos )
 
     local behind = util.TraceLine( { start = tr.HitPos, endpos = tr.HitPos + dir * reachThrough, filter = filter } )
     if not behind.Hit or behind.HitSky then return false end
-    if not canBeNailed( behind.Entity, behind.PhysicsBone ) then return false end
+    if not canBeNailed( behind.Entity ) then return false end
 
     local limit = nailerForceLimit * self.glee_NailStrength
     local weld, nail = MakeNail( ent, behind.Entity, tr.PhysicsBone, behind.PhysicsBone, limit, ent:WorldToLocal( nailPos ), ent:WorldToLocalAngles( dir:Angle() ), self:GetClass() )

@@ -167,6 +167,17 @@ handleMaxDamageToBreak()
 cvars.AddChangeCallback( "huntersglee_nail_maxdamagetobreak", handleMaxDamageToBreak, "updatecvar" )
 
 
+-- tough nails hold through some of the hits that would break a normal one
+-- counted in hits, a hunter's hit beats any bigger roll
+local function nailGivesWay( nail )
+    if not nail.glee_NailStrength then return true end
+
+    -- 2.5 is 2 or 3 hits
+    nail.glee_HitsLeft = ( nail.glee_HitsLeft or math.floor( nail.glee_NailStrength + math.random() ) ) - 1
+    return nail.glee_HitsLeft <= 0
+
+end
+
 hook.Add( "EntityTakeDamage", "nail_break_when_nailed_damaged", function( target, dmg )
     if not target.huntersglee_breakablenails then return end
 
@@ -192,14 +203,14 @@ hook.Add( "EntityTakeDamage", "nail_break_when_nailed_damaged", function( target
         done = done + 1
         -- nail's health, breaks if this roll is less than damage
         local bite = math.random( 1, maxDamageToBreak )
+        tempDamage = damage - bite
         if not target.huntersglee_breakablenails then
             break
 
         end
         local randNail, nailsKey = table.Random( target.huntersglee_breakablenails )
         if IsValid( randNail ) then
-            local tempDamage = damage - bite * ( randNail.glee_NailStrength or 1 ) -- tougher nails take a bigger bite
-            if tempDamage > 0 then
+            if tempDamage > 0 and nailGivesWay( randNail ) then
                 randNail:Break()
                 local amountPropAbsorbs = 1 - dmgAbsorb
                 dmg:ScaleDamage( amountPropAbsorbs ) -- nails absorb damage!
