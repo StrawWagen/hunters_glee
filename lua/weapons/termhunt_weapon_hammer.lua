@@ -289,6 +289,12 @@ function SWEP:FindNails( pos )
 
 end
 
+-- a Glee Nail, or a heavy one that's still stuck in something
+local function isNail( ent )
+    return ent:GetClass() == "gmod_glee_nail" or ent:GetNW2Bool( "glee_Pullable", false )
+
+end
+
 function SWEP:CanNailPos( owner, trace, hitting )
     local whatWeHit = trace.Entity
 
@@ -312,7 +318,7 @@ function SWEP:CanNailPos( owner, trace, hitting )
     local nearNails = self:FindNails( vOrigin )
 
     for _, nail in ipairs( nearNails ) do -- dont nail when there's already a nail there
-        if nail:GetClass() ~= "gmod_glee_nail" then continue end
+        if not isNail( nail ) then continue end
         local nailsPos = nail:GetPos()
         if nailsPos:DistToSqr( vOrigin ) > nailTooCloseDist^2 then continue end
         return false
@@ -450,9 +456,7 @@ function SWEP:SecondaryAttack() -- pull nails or melee attack
     local smallestDistSqr = nailFindDist^2
     local nearestNail
     for _, nail in ipairs( nearNails ) do
-        local class = nail:GetClass()
-        -- heavy nails stuck in just one thing can be pulled too
-        if class ~= "gmod_glee_nail" and not ( class == "glee_prototype_nail" and nail:GetNW2Bool( "glee_Pullable", false ) ) then continue end
+        if not isNail( nail ) then continue end
         local distSqr = nail:GetPos():DistToSqr( vOrigin )
         if distSqr < smallestDistSqr then
             nearestNail = nail
@@ -533,7 +537,7 @@ end
 
 
 ----------------------------------------------------------------------------------------------------------------|
-function MakeNail( Ent1, Ent2, Bone1, Bone2, forcelimit, Pos, LocalAng )
+function MakeNail( Ent1, Ent2, Bone1, Bone2, forcelimit, Pos, LocalAng, class )
 
     local theConstraint = constraint.Weld( Ent1, Ent2, Bone1, Bone2, forcelimit, false )
 
@@ -545,7 +549,7 @@ function MakeNail( Ent1, Ent2, Bone1, Bone2, forcelimit, Pos, LocalAng )
 
     Pos = Ent1:LocalToWorld( Pos )
 
-    local nail = ents.Create( "gmod_glee_nail" )
+    local nail = ents.Create( class or "gmod_glee_nail" )
     nail:Attach( Pos, Ent1:LocalToWorldAngles( LocalAng ), Ent1, Bone1, Ent2, theConstraint )
 
     nail:Spawn()

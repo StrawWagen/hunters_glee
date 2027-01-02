@@ -27,7 +27,11 @@ end
 
 -- The model -------------------------------------------------------------
 
-function SWEP:PreDrawViewModel( vm )
+-- both models show these, so they move on once a frame, whichever is drawn
+function SWEP:AnimateModel()
+    if self.glee_animFrame == FrameNumber() then return end
+    self.glee_animFrame = FrameNumber()
+
     local frameTime = FrameTime()
     local beaming = self:GetBeamActive() or IsValid( self:GetRipNail() )
     local revFraction = self:RevFraction()
@@ -35,7 +39,8 @@ function SWEP:PreDrawViewModel( vm )
 
     self.glee_claws = math.Approach( self.glee_claws or 0, beaming and 1 or 0, frameTime * 7 )
 
-    local rotorSpeed = beaming and 1 or 0.1
+    local idleSpeed = IsValid( self:GetOwner() ) and 0.1 or 0 -- lies still when dropped
+    local rotorSpeed = beaming and 1 or idleSpeed
     if revving then
         rotorSpeed = Lerp( revFraction, 1, 4 )
 
@@ -52,10 +57,33 @@ function SWEP:PreDrawViewModel( vm )
     end
     self.glee_gauge = math.Approach( self.glee_gauge or 0, gaugeTarget, frameTime * 1.5 )
 
+end
+
+function SWEP:PreDrawViewModel( vm )
+    self:AnimateModel()
+
     vm:SetPoseParameter( "active", self.glee_claws )
     vm:SetPoseParameter( "rotor", self.glee_rotor )
     vm:SetPoseParameter( "gauge", self.glee_gauge )
     vm:InvalidateBoneCache()
+
+end
+
+-- the world model has no rotor pose, its bone gets turned instead
+function SWEP:DrawWorldModel( flags )
+    self:AnimateModel()
+
+    local bone = self:LookupBone( "Physgun_Rotator" )
+    if bone then
+        local yaw = self.glee_rotor * 360
+        if yaw > 180 then -- 180, then round to -179
+            yaw = yaw - 360
+
+        end
+        self:ManipulateBoneAngles( bone, Angle( 0, yaw, 0 ) )
+
+    end
+    self:DrawModel( flags )
 
 end
 

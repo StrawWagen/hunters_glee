@@ -1,16 +1,16 @@
 -- The prototype physgun's nail. Flies like a weak crossbow bolt, then sticks.
--- Nailing two things together hands off to the Nailer's gmod_glee_nail, only stronger.
+-- Based on the Glee Nail, which does the work of holding two things together.
 -- Killing an NPC or hunter with one drags the corpse off and pins it to whatever's there.
 -- With keep corpses off, that corpse is clientside, so each client hauls its own copy.
 
 AddCSLuaFile()
 
-ENT.Type            = "anim"
-ENT.Base            = "base_anim"
-ENT.PrintName       = "Heavy Nail"
-ENT.Spawnable       = false
-ENT.DoNotDuplicate  = true
-ENT.PhysgunDisabled = true
+ENT.Base             = "gmod_glee_nail"
+ENT.PrintName        = "Heavy Nail"
+ENT.PhysgunDisabled  = true
+ENT.glee_NailStrength = 2.5 -- times as tough as a Glee Nail, the damage hook reads this
+
+DEFINE_BASECLASS( ENT.Base )
 
 function ENT:SetupDataTables()
     self:NetworkVar( "Bool", "Flying" )
@@ -29,6 +29,7 @@ local sinkDistance = 5     -- how far off the surface the nail's origin sits, li
 local corpseWait = 6       -- hunters can take a while to drop, with a death animation
 local dragSpeed = 1700     -- it flies at 2500, a body doesn't slow it much
 local dragPull = 20        -- how hard the hit bone chases the nail
+local tornKeep = 0.25      -- speed the nail and corpse keep when they come apart mid flight
 
 local CORPSE_NONE, CORPSE_CARRIED, CORPSE_PINNED = 0, 1, 2
 
@@ -167,6 +168,14 @@ local function releaseCorpse( corpse, normal )
     end
 end
 
+-- never got pinned, let it carry on a bit instead of sailing off
+local function tearCorpse( corpse )
+    for _, body in ipairs( bodiesOf( corpse ) ) do
+        body:SetVelocity( body:GetVelocity() * tornKeep )
+
+    end
+end
+
 if CLIENT then
     terminator_Extras.glee_CL_SetupSent( ENT, "glee_prototype_nail", "vgui/hud/killicon/glee_prototype_physgun.png" )
 
@@ -182,13 +191,19 @@ if CLIENT then
     function ENT:LetGoOfCorpse()
         local corpse = self.glee_Corpse
         if not corpse then return end
+        local pinned = self.glee_PinPos
         self.glee_Corpse = nil
         self.glee_CorpsePhys = nil
         self.glee_PinPos = nil
         self.glee_PinParent = nil
 
-        if IsValid( corpse ) then
+        if not IsValid( corpse ) then return end
+
+        if pinned then
             releaseCorpse( corpse, self:GetSurfaceNormal() )
+
+        else
+            tearCorpse( corpse )
 
         end
     end
@@ -270,7 +285,7 @@ if CLIENT then
 
         end
 
-        self:DrawModel()
+        BaseClass.Draw( self )
 
     end
     return
@@ -286,13 +301,12 @@ local flightTime = 8
 local returnSpeed = 900
 local reachThrough = 20    -- how far behind the first thing it looks for a second, like the Nailer's
 local nailerForceLimit = 50000
-local strength = 2.5       -- times as tough as the Nailer's
-local dragTime = 0.5       -- then the nail tears loose
+local dragTime = 0.1       -- then the nail tears loose, so only close walls catch a corpse
 local corpseReach = 24     -- stops this short of a wall, the body is out ahead of the nail
 local renderFxRagdoll = kRenderFxRagdoll or 23 -- the engine's mark for "now a clientside ragdoll"
 
 function ENT:Initialize()
-    self:SetModel( "models/crossbow_bolt.mdl" )
+    BaseClass.Initialize( self )
     self:SetMaterial( heavyMaterial )
     self:SetMoveType( MOVETYPE_NONE )
     self:SetSolid( SOLID_NONE )
@@ -411,28 +425,6 @@ local function canBeNailed( ent, physBone )
 
 end
 
--- something else knocked a welded heavy nail out, swap it for a loose one to pick up
-local function dropHeavyNail( nail )
-    nail.glee_OnBroken = nil
-
-    local weld = nail.realConstraint
-    if IsValid( weld ) and weld.huntersGLEE_NAILS then
-        table.RemoveByValue( weld.huntersGLEE_NAILS, nail )
-
-    end
-
-    local loosened = ents.Create( "glee_prototype_nail" )
-    if IsValid( loosened ) then
-        loosened:SetPos( nail:GetPos() )
-        loosened:SetAngles( nail:GetAngles() )
-        loosened:Spawn()
-        loosened:ComeLoose( nail:GetForward() * -120 + vector_up * 80 )
-
-    end
-    SafeRemoveEntity( nail )
-
-end
-
 -- nail ent to whatever's right behind it, true if it did
 function ENT:NailThrough( ent, tr, dir, nailPos )
     if not MakeNail then return false end -- global, from termhunt_weapon_hammer
@@ -447,13 +439,11 @@ function ENT:NailThrough( ent, tr, dir, nailPos )
     if not behind.Hit or behind.HitSky then return false end
     if not canBeNailed( behind.Entity, behind.PhysicsBone ) then return false end
 
-    local weld, nail = MakeNail( ent, behind.Entity, tr.PhysicsBone, behind.PhysicsBone, nailerForceLimit * strength, ent:WorldToLocal( nailPos ), ent:WorldToLocalAngles( dir:Angle() ) )
+    local limit = nailerForceLimit * self.glee_NailStrength
+    local weld, nail = MakeNail( ent, behind.Entity, tr.PhysicsBone, behind.PhysicsBone, limit, ent:WorldToLocal( nailPos ), ent:WorldToLocalAngles( dir:Angle() ), self:GetClass() )
     if not weld or not IsValid( nail ) then return false end
 
-    nail.glee_PrototypeNail = true
-    nail.glee_NailStrength = strength
-    nail:SetMaterial( heavyMaterial )
-    nail.glee_OnBroken = dropHeavyNail
+    nail:SetNW2Bool( "glee_Pullable", true )
     nail:EmitSound( "hammer_hitnail" )
 
     return true
@@ -688,7 +678,7 @@ function ENT:CarryStep()
     local phys = self.glee_CorpsePhys
     local gone = self.glee_Corpse and ( not IsValid( self.glee_Corpse ) or not IsValid( phys ) )
     if gone or CurTime() > self.glee_DragUntil then -- tears loose and drops nearby
-        self:ComeLoose( velocity * 0.25 )
+        self:ComeLoose( velocity * tornKeep )
         return
 
     end
@@ -753,6 +743,7 @@ end
 function ENT:Unpin()
     local corpse = self.glee_Corpse
     local phys = self.glee_CorpsePhys
+    local pinned = self.glee_Impaled
     self.glee_Corpse = nil
     self.glee_CorpsePhys = nil
     self.glee_PinPos = nil
@@ -764,7 +755,13 @@ function ENT:Unpin()
 
     if not IsValid( corpse ) then return end
 
-    releaseCorpse( corpse, self:GetSurfaceNormal() )
+    if pinned then
+        releaseCorpse( corpse, self:GetSurfaceNormal() )
+
+    else
+        tearCorpse( corpse )
+
+    end
     return phys
 
 end
@@ -815,10 +812,17 @@ function ENT:ComeLoose( velocity )
 
 end
 
--- the Nailer pulling it out
+-- pulled or knocked out of something
 function ENT:Break()
+    if self.glee_Broken or not ( self.glee_Stuck or self.realConstraint ) then return end -- already out
+    BaseClass.Break( self )
+
+end
+
+-- a Glee Nail leaves debris behind here, this one drops out itself
+function ENT:Detach()
     self:ComeLoose( self:GetForward() * -120 + vector_up * 80 )
-    self:EmitSound( "physics/metal/metal_box_strain" .. math.random( 1, 4 ) .. ".wav", 80, 200 )
+    self:UpdateConstraints()
 
 end
 
@@ -839,8 +843,8 @@ hook.Add( "PropBreak", "glee_prototype_nail_propbreak", function( _, prop )
     if not IsValid( prop ) then return end
 
     for _, nail in pairs( table.Copy( prop.huntersglee_breakablenails or {} ) ) do
-        if IsValid( nail ) and nail.glee_OnBroken == dropHeavyNail then
-            dropHeavyNail( nail, prop )
+        if IsValid( nail ) and nail:GetClass() == "glee_prototype_nail" then
+            nail:Break()
 
         end
     end

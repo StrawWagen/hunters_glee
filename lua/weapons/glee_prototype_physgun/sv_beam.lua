@@ -312,11 +312,9 @@ end )
 
 -- Ripping nails out -----------------------------------------------------
 
--- heavy nails in two things are the Nailer's nail entity, as are its own nails
 local function isRippable( nail )
-    if nail:GetClass() == "gmod_glee_nail" then return not nail.glee_Broken end
-
-    return nail.glee_Stuck or nail.glee_Loose
+    if nail.glee_Stuck or nail.glee_Loose then return true end -- a heavy nail in one thing, or none
+    return nail.realConstraint ~= nil and not nail.glee_Broken -- holding two things together
 
 end
 
@@ -395,40 +393,22 @@ function SWEP:StartRip( owner )
 end
 
 function SWEP:RipOut( owner, nail )
-    local returning = nail
-
-    if nail:GetClass() == "gmod_glee_nail" then
-        if not nail.glee_PrototypeNail then -- the Nailer's, pulled out but not ours to take
-            nail:Break()
-            nail:EmitSound( "physics/metal/metal_box_impact_hard" .. math.random( 1, 3 ) .. ".wav", 70, math.random( 90, 120 ) )
-            self:SetRipNail( NULL )
-            owner:SetNW2Bool( "glee_protophys_ripped", true )
-            return
-
-        end
-
-        returning = ents.Create( "glee_prototype_nail" )
-        if not IsValid( returning ) then return end
-
-        returning:SetPos( nail:GetPos() )
-        returning:SetAngles( nail:GetAngles() )
-        returning:Spawn()
-
-        -- off the weld's list first, or the weld going away breaks this nail a second time
-        local weld = nail.realConstraint
-        if IsValid( weld ) and weld.huntersGLEE_NAILS then
-            table.RemoveByValue( weld.huntersGLEE_NAILS, nail )
-
-        end
-        nail.glee_OnBroken = nil -- it's coming home, not falling
+    if nail:GetClass() == "gmod_glee_nail" then -- the Nailer's, pulled out but not ours to take
         nail:Break()
-        SafeRemoveEntity( nail )
+        nail:EmitSound( "physics/metal/metal_box_impact_hard" .. math.random( 1, 3 ) .. ".wav", 70, math.random( 90, 120 ) )
+        self:SetRipNail( NULL )
+        owner:SetNW2Bool( "glee_protophys_ripped", true )
+        return
 
     end
 
-    returning:ReturnTo( owner )
-    returning:EmitSound( "physics/metal/metal_solid_impact_bullet" .. math.random( 1, 4 ) .. ".wav", 75, 90 )
-    self:SetRipNail( returning )
+    if nail.realConstraint then -- let go of both things first
+        nail:Break()
+
+    end
+    nail:ReturnTo( owner )
+    nail:EmitSound( "physics/metal/metal_solid_impact_bullet" .. math.random( 1, 4 ) .. ".wav", 75, 90 )
+    self:SetRipNail( nail )
     owner:SetNW2Bool( "glee_protophys_ripped", true )
 
 end

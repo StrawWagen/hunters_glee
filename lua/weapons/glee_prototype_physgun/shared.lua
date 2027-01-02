@@ -49,6 +49,7 @@ local revAfter      = 0.25 -- held longer than this, it's not a tap
 local revTime       = 1.6
 local barrageDelay  = 0.25
 local nailSpeed     = 2500
+local nailSpread    = 0.012 -- under a degree
 SWEP.RevAfter = revAfter
 SWEP.RevTime  = revTime
 
@@ -110,7 +111,7 @@ end
 function SWEP:SpawnNail( owner )
     if not SERVER then return end
 
-    local aim = owner:GetAimVector()
+    local aim = ( owner:GetAimVector() + VectorRand() * nailSpread ):GetNormalized()
     local nail = ents.Create( "glee_prototype_nail" )
     if not IsValid( nail ) then return end
 
@@ -196,8 +197,6 @@ function SWEP:NailThink( owner )
     if heldFor < revAfter then return end
 
     if not self:GetRevving() then
-        if self:NailCount() <= 0 then return end
-
         self:SetRevving( true )
         if IsFirstTimePredicted() then
             self:EmitSound( spinUpSound, 95, 120, 1, CHAN_STATIC )
@@ -211,6 +210,7 @@ function SWEP:NailThink( owner )
 
     if heldFor < revAfter + revTime then return end
     if cur < self:GetNextSecondaryFire() then return end
+    if self:NailCount() <= 0 then return end -- empty, it just spins
 
     self:SetNextSecondaryFire( cur + barrageDelay )
     self:FireNail()

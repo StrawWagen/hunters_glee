@@ -93,6 +93,7 @@ function ENT:Detach()
     self:DeleteOnRemove( fake )
 
     self:UpdateConstraints()
+    SafeRemoveEntityDelayed( self, 10 )
 
 end
 
@@ -131,12 +132,6 @@ function ENT:Break()
 
     self:Detach()
 
-    SafeRemoveEntityDelayed( self, 10 )
-
-    if self.glee_OnBroken then
-        self:glee_OnBroken()
-
-    end
 end
 
 local dmgAbsorb
